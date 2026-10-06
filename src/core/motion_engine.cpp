@@ -105,6 +105,19 @@ struct TargetBasis {
     Vec3 right;
 };
 
+[[nodiscard]] std::optional<Vec3> contact_origin(const TargetContactFrame& spec, const Participant* item) {
+    const auto* anchor = bone(item, spec.origin_bone);
+    if (!anchor) return {};
+    auto position = anchor->position;
+    if (spec.origin_mode == "lateral_midpoint") {
+        const auto* left = bone(item, spec.left_bone);
+        const auto* right = bone(item, spec.right_bone);
+        if (!left || !right) return {};
+        position = scale(add(left->position, right->position), 0.5);
+    }
+    return add(position, rotate(anchor->rotation, spec.origin_offset_meters));
+}
+
 enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
 
 [[nodiscard]] ContactModel contact_model(const MotionFrame& frame, const bool bilateral) {
@@ -183,7 +196,8 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
     if (!frame.target_frame || item == nullptr) return std::nullopt;
     const auto& spec = *frame.target_frame;
     const auto* origin = bone(item, spec.origin_bone);
-    if (!origin) return std::nullopt;
+    const auto position = contact_origin(spec, item);
+    if (!origin || !position) return std::nullopt;
     if (!spec.orientation_bone.empty()) {
         const auto* oriented = bone(item, spec.orientation_bone);
         const auto valid_axis = [](const std::string& value) {
@@ -193,7 +207,16 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
         if (!oriented || !valid_axis(spec.orientation_up_axis) || !valid_axis(spec.orientation_right_axis)) return std::nullopt;
         const auto up = normalize(local_axis(oriented->rotation, spec.orientation_up_axis));
         const auto right = up ? normalize(project_on_plane(local_axis(oriented->rotation, spec.orientation_right_axis), *up)) : std::nullopt;
-        return right ? std::optional<TargetBasis>{{origin->position, *up, *right}} : std::nullopt;
+        return right ? std::optional<TargetBasis>{{*position, *up, *right}} : std::nullopt;
+    }
+    if (spec.contact_semantic == "mouth_origin" && !spec.orientation_origin_bone.empty()) {
+        const auto* head = bone(item, spec.orientation_origin_bone);
+        const auto* left = bone(item, spec.orientation_left_bone.empty() ? spec.left_bone : spec.orientation_left_bone);
+        const auto* right = bone(item, spec.orientation_right_bone.empty() ? spec.right_bone : spec.orientation_right_bone);
+        if (!head || !left || !right) return {};
+        const auto up = normalize(subtract(scale(add(left->position, right->position), 0.5), head->position));
+        const auto tangent = up ? normalize(project_on_plane(subtract(right->position, left->position), *up)) : std::nullopt;
+        return tangent ? std::optional<TargetBasis>{{*position, *up, *tangent}} : std::nullopt;
     }
     const auto* forward = bone(item, spec.forward_bone);
     const auto* left = bone(item, spec.left_bone);
@@ -202,14 +225,6 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
 
     const auto lateral = normalize(subtract(right->position, left->position));
     if (!lateral) return std::nullopt;
-    if (spec.contact_semantic == "mouth_origin" && !spec.orientation_origin_bone.empty()) {
-        const auto* head = bone(item, spec.orientation_origin_bone);
-        if (!head) return std::nullopt;
-        const auto eye_midpoint = scale(add(left->position, right->position), 0.5);
-        const auto up = normalize(subtract(eye_midpoint, head->position));
-        const auto tangent = up ? normalize(project_on_plane(*lateral, *up)) : std::nullopt;
-        return tangent ? std::optional<TargetBasis>{{origin->position, *up, *tangent}} : std::nullopt;
-    }
     if (spec.mode == "plane_normal" || spec.mode == "plane_intersection") {
         // Direction landmarks describe the surface independently from the
         // physical entrance anchor. For a body plane this is the line from the
@@ -225,13 +240,13 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
         // the plane. The other landmarks determine its orientation only. An
         // averaged landmark position would move the entrance toward the labia,
         // anal ring, or lips by an arbitrary rig-dependent offset.
-        return tangent ? std::optional<TargetBasis>{TargetBasis{origin->position, *up, *tangent}} : std::nullopt;
+        return tangent ? std::optional<TargetBasis>{TargetBasis{*position, *up, *tangent}} : std::nullopt;
     }
     if (spec.mode == "axis_tangent") {
         const auto up = normalize(subtract(origin->position, forward->position));
         if (!up) return std::nullopt;
         const auto tangent = normalize(project_on_plane(*lateral, *up));
-        return tangent ? std::optional<TargetBasis>{TargetBasis{origin->position, *up, *tangent}} : std::nullopt;
+        return tangent ? std::optional<TargetBasis>{TargetBasis{*position, *up, *tangent}} : std::nullopt;
     }
     return std::nullopt;
 }
@@ -532,10 +547,10 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         && (frame.target_frame->mode == "plane_intersection"
             || frame.target_frame->translation_mode == "plane_intersection");
     const auto vaginal_contact = entrance_contact && frame.target_frame->contact_semantic == "vaginal_origin";
-    const auto* contact_anchor = geometry_contact
-        ? bone(target_owner, frame.target_frame->origin_bone) : target;
+    const auto contact_anchor = geometry_contact ? contact_origin(*frame.target_frame, target_owner)
+        : std::optional<Vec3>{target->position};
     if (!contact_anchor) return std::nullopt;
-    auto anchor_position = contact_anchor->position;
+    auto anchor_position = *contact_anchor;
     if (geometry_contact && !entrance_contact && !frame.target_frame->secondary_origin_bone.empty()) {
         const auto* second = bone(target_owner, frame.target_frame->secondary_origin_bone);
         if (!second) return std::nullopt;
@@ -622,13 +637,21 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             + frame.target_frame->translation_mode + ":" + frame.target_frame->contact_semantic
             + ":" + frame.target_frame->orientation_origin_bone + ":" + frame.target_frame->orientation_bone
             + ":" + frame.target_frame->orientation_up_axis + ":" + frame.target_frame->orientation_right_axis
-            + ":" + frame.target_frame->secondary_origin_bone : "single_bone");
+            + ":" + frame.target_frame->secondary_origin_bone + ":" + frame.target_frame->origin_mode
+            + ":" + frame.target_frame->orientation_left_bone + ":" + frame.target_frame->orientation_right_bone
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.x)
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.y)
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.z) : "single_bone");
     const auto travel_profile_key = frame.game_id + "|" + frame.action_id + "|" + reference->skeleton_id + "|"
         + target_owner->skeleton_id + "|" + contact_.origin_bone + "|" + contact_.direction_bone + "|"
         + contact_.tip_bone + "|" + contact_.target_bone + "|" + contact_.target_secondary_bone + "|"
         + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"
             + frame.target_frame->origin_bone + ":" + frame.target_frame->translation_mode
             + ":" + frame.target_frame->contact_semantic + ":" + frame.target_frame->secondary_origin_bone
+            + ":" + frame.target_frame->origin_mode
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.x)
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.y)
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.z)
             + ":" + (frame.target_frame->l0_min_meters ? std::to_string(*frame.target_frame->l0_min_meters) : "")
             + ":" + (frame.target_frame->l0_max_meters ? std::to_string(*frame.target_frame->l0_max_meters) : "") : "single_bone");
     const auto binding_changed = binding_key != angle_binding_key_;

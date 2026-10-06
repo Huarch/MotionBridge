@@ -192,6 +192,29 @@ void test_stop_restarts_geometry_while_waiting_retains_continuity(){
     entrance(f,orientation(100,0,0));
     close(e.process(f).contact.twist_degrees,100,"A brief wait must not reset an ongoing seam crossing");
 }
+void test_mouth_center_and_local_offset_are_physical_positions(){
+    auto f=frame("mouth_origin");auto& spec=*f.target_frame;auto& p=f.participants[1];
+    spec.mode="plane_intersection";spec.origin_mode="lateral_midpoint";
+    spec.orientation_origin_bone="head";spec.orientation_left_bone="eye_left";spec.orientation_right_bone="eye_right";
+    p.bones["left"]={"left",{-.02,.1,0},{}};p.bones["right"]={"right",{.02,.1,0},{}};
+    p.bones["head"]={"head",{0,.03,0},{}};
+    const auto q=orientation(10,12,-8);
+    p.bones["eye_left"]={"eye_left",add({0,.03,0},rotate(q,{-.02,.06,0})),{}};
+    p.bones["eye_right"]={"eye_right",add({0,.03,0},rotate(q,{.02,.06,0})),{}};
+    MotionEngine a,b;const auto centered=a.process(f);
+    require(centered.contact.rotation_valid,"Separate eye direction landmarks must be usable");
+    close(centered.raw_axes[0],.5,"Mouth depth must use lip center rather than jaw pivot");
+    p.bones.at("contact").position={0,.18,0};p.bones.at("contact").rotation=turn({1,0,0},45);
+    equal_axes(centered,b.process(f));
+    p.bones.erase("eye_left");f.monotonic_time=std::chrono::milliseconds{20};
+    const auto missing_direction=a.process(f);
+    require(missing_direction.state==MotionState::Active&&!missing_direction.contact.rotation_valid,"Missing eye direction must preserve lip-center position");
+    close(missing_direction.raw_axes[0],.5,"Direction loss must not change mouth depth");
+    p.bones.erase("left");f.monotonic_time=std::chrono::milliseconds{40};
+    require(a.process(f).state==MotionState::Holding,"Missing required lip position must not fall back to the jaw");
+    auto offset=frame("anal_origin");entrance(offset,{});offset.target_frame->origin_offset_meters={0,.02,0};
+    MotionEngine shifted;close(shifted.process(offset).raw_axes[0],.85,"Declared local calibration offset must affect contact depth");
+}
 }
 int main(){try{
     test_anal_geometry_without_entry_phase_zero();test_mouth_uses_rigid_head_independently_of_jaw();
@@ -201,5 +224,6 @@ int main(){try{
     test_expired_orientation_does_not_choose_a_stale_twist_branch();
     test_invalid_numeric_geometry_uses_position_loss_safety();
     test_stop_restarts_geometry_while_waiting_retains_continuity();
+    test_mouth_center_and_local_offset_are_physical_positions();
     std::cout<<"Contact model geometry checks passed: "<<checks<<'\n';
 }catch(const std::exception& e){std::cerr<<"Contact model test failed after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

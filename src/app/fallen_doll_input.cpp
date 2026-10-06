@@ -89,11 +89,20 @@ QString validate_target_frames(const QJsonValue& value) {
         if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection")
             return QStringLiteral("Unknown target frame mode");
         for (const auto* field : {"translationMode", "contactSemantic", "orientationOriginBone", "orientationBone",
-                "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone"}) {
+                "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone", "originMode",
+                "orientationLeftBone", "orientationRightBone"}) {
             if (surface.contains(field) && !surface.value(field).isString())
                 return QStringLiteral("Invalid contact declaration type");
         }
         const auto translation = surface.value("translationMode").toString();
+        const auto origin_mode = surface.value("originMode").toString();
+        if (!origin_mode.isEmpty() && origin_mode != u"bone" && origin_mode != u"lateral_midpoint")
+            return QStringLiteral("Invalid contact origin mode");
+        if (surface.contains("originOffsetMeters")) {
+            const auto offset = vec3(surface.value("originOffsetMeters"));
+            if (!offset || !std::isfinite(offset->x) || !std::isfinite(offset->y) || !std::isfinite(offset->z))
+                return QStringLiteral("Invalid contact origin offset");
+        }
         if (!translation.isEmpty() && translation != u"plane_intersection") return QStringLiteral("Unknown translation mode");
         const auto oriented_bone = surface.value("orientationBone").toString();
         const auto up = surface.value("orientationUpAxis").toString();
@@ -140,6 +149,10 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
             raw.value("secondaryOriginBone").toString().trimmed().toStdString(),
             number(raw.value("l0MinMeters")),
             number(raw.value("l0MaxMeters")),
+            raw.value("originMode").toString().trimmed().toStdString(),
+            raw.value("orientationLeftBone").toString().trimmed().toStdString(),
+            raw.value("orientationRightBone").toString().trimmed().toStdString(),
+            vec3(raw.value("originOffsetMeters")).value_or(Vec3{}),
         };
         if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection")
             && !frame.source_bone.empty() && !frame.origin_bone.empty()

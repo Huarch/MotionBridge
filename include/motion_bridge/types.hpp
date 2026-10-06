@@ -55,6 +55,11 @@ struct TargetContactFrame {
     std::string secondary_origin_bone;
     std::optional<double> l0_min_meters;
     std::optional<double> l0_max_meters;
+    // Physical contact center and orientation landmarks are independent.
+    std::string origin_mode;
+    std::string orientation_left_bone;
+    std::string orientation_right_bone;
+    Vec3 origin_offset_meters;
 };
 
 struct Participant {
