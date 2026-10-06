@@ -345,6 +345,8 @@ void MotionEngine::reset_binding_state() {
     reset_live_binding_state();
 }
 void MotionEngine::reset_live_binding_state() {
+    stroke_phase_tracker_.reset();
+    learning_clock_key_.clear(); previous_learning_time_.reset();
     angle_binding_key_.clear();
     twist_baseline_.reset();
     roll_baseline_.reset();
@@ -628,7 +630,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     const auto target_up = bilateral ? *axis
         : contact_basis ? contact_basis->up
         : local_axis(target->rotation, frame.target_up_axis.empty() ? contact_.target_up_axis : frame.target_up_axis);
-    const auto binding_key = reference->stable_key + "|" + target_owner->stable_key + "|" + frame.action_id + "|"
+    const auto binding_key = reference->stable_key + "|" + target_owner->stable_key + "|" + frame.action_id + "|" + frame.action_phase + "|"
         + contact_.target_bone + "|" + contact_.target_secondary_bone + "|" + contact_.target_up_axis + "|" + contact_.target_right_axis
         + "|" + frame.target_up_axis + "|" + frame.target_right_axis
         + "|" + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"
@@ -642,7 +644,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.x)
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.y)
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.z) : "single_bone");
-    const auto travel_profile_key = frame.game_id + "|" + frame.action_id + "|" + reference->skeleton_id + "|"
+    const auto travel_profile_key = frame.game_id + "|" + frame.action_id + "|" + frame.action_phase + "|" + reference->skeleton_id + "|"
         + target_owner->skeleton_id + "|" + contact_.origin_bone + "|" + contact_.direction_bone + "|"
         + contact_.tip_bone + "|" + contact_.target_bone + "|" + contact_.target_secondary_bone + "|"
         + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"
@@ -655,6 +657,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             + ":" + (frame.target_frame->l0_min_meters ? std::to_string(*frame.target_frame->l0_min_meters) : "")
             + ":" + (frame.target_frame->l0_max_meters ? std::to_string(*frame.target_frame->l0_max_meters) : "") : "single_bone");
     const auto binding_changed = binding_key != angle_binding_key_;
+    if (binding_changed) stroke_phase_tracker_.reset();
     double twist{};
     double roll{};
     double pitch{};
@@ -737,9 +740,18 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     // Finite source coordinates can still overflow intermediate geometry.
     // Invalid results follow the same hold/return path as missing positions.
     for (const auto value : raw.values) if (!std::isfinite(value)) return std::nullopt;
+    const auto stroke_phase = stroke_phase_tracker_.update(axial / length, frame);
+    const auto learning_time = frame.capture_monotonic_us
+        ? std::chrono::microseconds{*frame.capture_monotonic_us} : frame.monotonic_time;
+    const auto learning_clock = frame.session_id + "|" + (frame.capture_monotonic_us ? frame.capture_clock_kind : "receiver");
+    if (learning_clock != learning_clock_key_ || (previous_learning_time_ && learning_time < *previous_learning_time_)) {
+        for (std::size_t index = 0; index < raw.values.size(); ++index) reset_axis_travel_live_state(index, travel_profile_key);
+        learning_clock_key_ = learning_clock;
+    }
+    previous_learning_time_ = learning_time;
     for (std::size_t index = 0; index < raw.values.size(); ++index) {
         raw[index] = frame.active_axes[index]
-            ? optimize_axis(index, raw[index], travel_profile_key, frame.monotonic_time)
+            ? optimize_axis(index, raw[index], travel_profile_key, learning_time)
             : 0.5;
     }
     std::array<PreferredTravelStatus, 6> travel_statuses;
@@ -759,7 +771,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
                 : plane_intersection_used ? "target_plane_intersection"
                 : plane_intersection_requested ? "target_plane_fallback"
                 : contact_basis ? "target_contact_frame" : "single_bone", rotation_valid},
-        frame.action_id, frame.action_category};
+        frame.action_id, frame.action_category, frame.action_phase, stroke_phase};
 }
 
 Axes MotionEngine::tune(const Axes& raw, const std::array<bool, 6>& active_axes, const std::string& binding_key) {
@@ -811,10 +823,10 @@ EngineSnapshot MotionEngine::process(const MotionFrame& frame) {
 }
 
 EngineSnapshot MotionEngine::process_missing(const std::chrono::microseconds now) {
-    if (!last_valid_) return {0, now, MotionState::Idle, {}, {}, {}, {false, false, "no_active_contact"}, {}, {}};
+    if (!last_valid_) return {0, now, MotionState::Idle, {}, {}, {}, {false, false, "no_active_contact"}, {}, {}, {}, {}};
     const auto elapsed = now - last_valid_time_;
     if (elapsed <= safety_.hold_for) {
-        auto snapshot = *last_valid_; snapshot.monotonic_time = now; snapshot.state = MotionState::Holding; snapshot.contact.valid = false; snapshot.contact.rotation_valid = false; snapshot.contact.reason = "hold"; return snapshot;
+        auto snapshot = *last_valid_; snapshot.monotonic_time = now; snapshot.state = MotionState::Holding; snapshot.contact.valid = false; snapshot.contact.rotation_valid = false; snapshot.contact.reason = "hold"; snapshot.stroke_phase = {}; return snapshot;
     }
     const auto return_elapsed = elapsed - safety_.hold_for;
     const auto ratio = safety_.return_for.count() <= 0 ? 1.0 : std::clamp(static_cast<double>(return_elapsed.count()) / (safety_.return_for.count() * 1000.0), 0.0, 1.0);
@@ -824,6 +836,7 @@ EngineSnapshot MotionEngine::process_missing(const std::chrono::microseconds now
     snapshot.contact.valid = false;
     snapshot.contact.rotation_valid = false;
     snapshot.contact.reason = ratio >= 1.0 ? "idle" : "returning";
+    snapshot.stroke_phase = {};
     for (std::size_t index = 0; index < 6; ++index) {
         snapshot.raw_axes[index] = snapshot.raw_axes[index] + (0.5 - snapshot.raw_axes[index]) * ratio;
         const auto return_position = safety_.return_positions[index];

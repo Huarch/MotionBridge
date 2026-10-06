@@ -62,6 +62,9 @@
         },
         "category": {
           "type": "string"
+        },
+        "phase": {
+          "type": "string"
         }
       }
     },

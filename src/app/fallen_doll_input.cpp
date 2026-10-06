@@ -689,6 +689,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         return;
     }
     const auto trailer = packet.value("trailer").toObject();
+    if (trailer.contains("hanimePhase") && !trailer.value("hanimePhase").isString()) { reset_pending_frame(); return; }
     if (trailer.contains("targetFrames") && !trailer.value("targetFrames").isNull()) {
         const auto error = validate_target_frames(trailer.value("targetFrames"));
         if (!error.isEmpty()) {
@@ -735,6 +736,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         pending_frame_.action_active = trailer.value("hanimeActive").toBool();
         pending_frame_.action_id = trailer.value("hanimeId").toString().toStdString();
         pending_frame_.action_category = trailer.value("hanimeCategory").toString().toStdString();
+        pending_frame_.action_phase = trailer.value("hanimePhase").toString().toStdString();
         pending_confirmed_target_bones_.clear();
         pending_participant_slots_.clear();
         pending_target_bones_by_slot_.clear();
@@ -746,6 +748,9 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     MotionFrame timing;
     read_capture_timing(timing, packet);
     if (!same_capture_timing(pending_frame_, timing)) { reset_pending_frame(); return; }
+    if (pending_frame_.action_phase != trailer.value("hanimePhase").toString().toStdString()
+        || pending_frame_.action_id != trailer.value("hanimeId").toString().toStdString()
+        || pending_frame_.action_active != trailer.value("hanimeActive").toBool()) { reset_pending_frame(); return; }
     const auto direct_geometry = trailer.value("directGeometry").toObject();
     Participant participant;
     participant.stable_key = packet.value("stableKey").toString().toStdString();
@@ -938,9 +943,11 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
     frame.reason = packet.value("reason").toString().toStdString();
     frame.edition = packet.value("edition").toString().toStdString();
     const auto action = packet.value("action").toObject();
+    if (action.contains("phase") && !action.value("phase").isString()) return;
     frame.action_active = action.value("active").toBool();
     frame.action_id = action.value("id").toString().toStdString();
     frame.action_category = action.value("category").toString().toStdString();
+    frame.action_phase = action.value("phase").toString().toStdString();
     const auto direct_geometry = packet.value("directGeometry").toObject();
     apply_geometry(frame, direct_geometry);
     const auto mapping = packet.value("contactMapping").toObject();

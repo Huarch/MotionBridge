@@ -1,6 +1,7 @@
 #pragma once
 
 #include "motion_bridge/types.hpp"
+#include "motion_bridge/stroke_phase_tracker.hpp"
 
 #include <chrono>
 #include <optional>
@@ -79,6 +80,9 @@ private:
     std::array<bool, 6> gain_envelope_valid_{};
     std::array<PreferredTravelConfig, 6> travel_configs_{};
     std::array<PreferredTravelRuntime, 6> travel_runtime_{};
+    StrokePhaseTracker stroke_phase_tracker_;
+    std::string learning_clock_key_;
+    std::optional<std::chrono::microseconds> previous_learning_time_;
 };
 
 [[nodiscard]] const char* to_string(MotionState state) noexcept;

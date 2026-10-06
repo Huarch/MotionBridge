@@ -215,6 +215,26 @@ void test_mouth_center_and_local_offset_are_physical_positions(){
     auto offset=frame("anal_origin");entrance(offset,{});offset.target_frame->origin_offset_meters={0,.02,0};
     MotionEngine shifted;close(shifted.process(offset).raw_axes[0],.85,"Declared local calibration offset must affect contact depth");
 }
+void test_action_phase_isolates_continuity_and_tracks_sampled_turns(){
+    auto f=frame("anal_origin");entrance(f,orientation(80,0,0));f.action_phase="normal";
+    MotionEngine e;auto tuning=e.axis_tuning();tuning[3].gain=2;e.set_axis_tuning(tuning);(void)e.process(f);
+    entrance(f,orientation(100,0,0));f.action_phase="finish";
+    MotionEngine fresh;fresh.set_axis_tuning(tuning);auto actual=e.process(f),expected=fresh.process(f);equal_axes(actual,expected);
+    close(actual.device_axes[3],expected.device_axes[3],"A stage change must reset the gain envelope as well as angle continuity");
+    require(e.process(f).action_phase=="finish","Snapshot must retain the declared action stage");
+    StrokePhaseTracker tracker;f.capture_clock_kind="ue_world_real_seconds";f.nominal_interval_us=20000;
+    const auto observe=[&](double position,std::int64_t time){f.capture_monotonic_us=time;return tracker.update(position,f);};
+    (void)observe(.2,0);(void)observe(.8,20000);
+    auto status=observe(.2,40000);
+    require(status.direction==StrokeDirection::Decreasing&&status.last_turn_source_us==20000,"Turn must retain extremum time rather than reversal arrival");
+    (void)observe(.8,60000);status=observe(.2,80000);
+    require(status.cycle_duration_us==40000,"Cycle period must use repeated measured extrema");
+    for(int i=5;i<=11;++i)status=observe(.2,i*20000);
+    require(status.direction==StrokeDirection::Paused&&!status.cycle_duration_us,"A hold must not retain a running cycle estimate");
+    status=observe(.6,1000);
+    require(status.direction==StrokeDirection::Unknown&&!status.last_turn_source_us,"Clock regression must discard old turns");
+    f.capture_monotonic_us.reset();require(tracker.update(.3,f).direction==StrokeDirection::Unknown,"Unclocked legacy input must not invent phase timing");
+}
 }
 int main(){try{
     test_anal_geometry_without_entry_phase_zero();test_mouth_uses_rigid_head_independently_of_jaw();
@@ -225,5 +245,6 @@ int main(){try{
     test_invalid_numeric_geometry_uses_position_loss_safety();
     test_stop_restarts_geometry_while_waiting_retains_continuity();
     test_mouth_center_and_local_offset_are_physical_positions();
+    test_action_phase_isolates_continuity_and_tracks_sampled_turns();
     std::cout<<"Contact model geometry checks passed: "<<checks<<'\n';
 }catch(const std::exception& e){std::cerr<<"Contact model test failed after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

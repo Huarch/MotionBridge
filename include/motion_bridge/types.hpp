@@ -126,6 +126,7 @@ struct MotionFrame {
     std::string clock_kind;
     std::string target_up_axis;
     std::string target_right_axis;
+    std::string action_phase;
 };
 
 struct Axes {
@@ -201,6 +202,14 @@ struct SafetyConfig {
 
 enum class MotionState { Idle, Active, Holding, Returning, Fault };
 
+enum class StrokeDirection { Unknown, Increasing, Decreasing, Paused };
+struct StrokePhase {
+    StrokeDirection direction{StrokeDirection::Unknown};
+    std::optional<std::int64_t> last_turn_source_us;
+    std::optional<std::int64_t> cycle_duration_us;
+    bool estimated_time{};
+};
+
 struct ContactStatus {
     bool valid{};
     bool contact_valid{};
@@ -226,6 +235,8 @@ struct EngineSnapshot {
     ContactStatus contact;
     std::string action_id;
     std::string action_category;
+    std::string action_phase;
+    StrokePhase stroke_phase;
 };
 
 } // namespace motion_bridge

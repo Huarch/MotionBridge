@@ -562,6 +562,17 @@ void discovery_tests(const QString& root) {
     reader.input.set_auto_discovery(true);
     require(reader.input.spool_path() == QDir::cleanPath(reader.path), "Fresh diagnostics must not steal motion input");
 }
+void action_phase_tests(const QString& root) {
+    auto packet=QJsonDocument::fromJson(lines(root+"/adapters/motion-frame-v1.example.ndjson").front()).object();
+    auto action=packet["action"].toObject();action["phase"]="finish";packet["action"]=action;
+    Reader reader;reader.packet(packet);
+    require(reader.frames.size()==1&&reader.frames.back().action_phase=="finish","Public action stage must reach the engine");
+    action["phase"]=7;packet["action"]=action;packet["sequence"]=2;reader.packet(packet);
+    require(reader.frames.size()==1,"Malformed action stage must be rejected");
+    auto native=lines(root+"/tests/fixtures/contact-models/demo-anal.ndjson");
+    Reader native_reader;for(const auto& line:native)native_reader.append(line+'\n');
+    require(native_reader.frames.size()==1&&native_reader.frames.back().action_phase=="normal","Native action stage must be retained");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -573,6 +584,7 @@ int main(int argc, char** argv) {
         contact_model_tests(root);
         framed_tests(argc > 1 ? QString::fromLocal8Bit(argv[1]) : root + "/tests/fixtures/motion-protocol");
         discovery_tests(root);
+        action_phase_tests(root);
         std::cout << "Input protocol integration checks passed: " << checks << '\n';
         return 0;
     } catch (const std::exception& error) {
