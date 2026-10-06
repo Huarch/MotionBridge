@@ -235,6 +235,24 @@ void test_action_phase_isolates_continuity_and_tracks_sampled_turns(){
     require(status.direction==StrokeDirection::Unknown&&!status.last_turn_source_us,"Clock regression must discard old turns");
     f.capture_monotonic_us.reset();require(tracker.update(.3,f).direction==StrokeDirection::Unknown,"Unclocked legacy input must not invent phase timing");
 }
+void test_auxiliary_hold_preserves_offsets_and_slow_motion(){
+    AuxiliaryAxisHold hold;Axes input;input[3]=.9;
+    std::array<bool,6> active{true,true,true,true,true,true};
+    close(hold.apply(input,active,true)[3],.9,"A stationary twist must retain its noncentral offset");
+    input[0]=.72;input[3]=.901;
+    auto held=hold.apply(input,active,true);
+    close(held[0],.72,"Stroke must bypass the auxiliary hold");close(held[3],.9,"Sub-position jitter must not disturb a held twist");
+    for(int i=1;i<=20;++i){input[3]=.9+i*.001;held=hold.apply(input,active,true);require(std::abs(held[3]-input[3])<=.0025,"Slow drift must accumulate and remain within the declared tolerance");}
+    input[5]=.85;close(hold.apply(input,active,true)[5],.85,"Strong pitch motion must remain measured independently of stroke");
+    input[3]=.919;close(hold.apply(input,active,false)[3],.919,"Orientation-loss safety must bypass auxiliary holding");
+    input[3]=.921;close(hold.apply(input,active,true)[3],.921,"Restored orientation must start from its fresh measured value");
+    hold.reset();input[3]=.1;close(hold.apply(input,active,true)[3],.1,"A new contact or action stage must not inherit the old offset");
+    auto f=frame("anal_origin");entrance(f,orientation(50,0,0));MotionEngine engine;
+    const auto start=engine.process(f);entrance(f,orientation(50.1,0,0));f.monotonic_time=std::chrono::milliseconds{20};
+    const auto noisy=engine.process(f);
+    require(noisy.raw_axes[3]!=start.raw_axes[3],"Contact geometry must remain visible before auxiliary holding");
+    close(noisy.device_axes[3],start.device_axes[3],"Explicit contact output must hold minor orientation jitter");
+}
 }
 int main(){try{
     test_anal_geometry_without_entry_phase_zero();test_mouth_uses_rigid_head_independently_of_jaw();
@@ -246,5 +264,6 @@ int main(){try{
     test_stop_restarts_geometry_while_waiting_retains_continuity();
     test_mouth_center_and_local_offset_are_physical_positions();
     test_action_phase_isolates_continuity_and_tracks_sampled_turns();
+    test_auxiliary_hold_preserves_offsets_and_slow_motion();
     std::cout<<"Contact model geometry checks passed: "<<checks<<'\n';
 }catch(const std::exception& e){std::cerr<<"Contact model test failed after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

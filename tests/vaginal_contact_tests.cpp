@@ -206,7 +206,8 @@ void test_small_angle_sweep_and_no_temporal_phase_replacement() {
         close(s.contact.twist_degrees,twist,"Slow twist must retain its independent phase");
         for(std::size_t j=0;j<6;++j) {
             require(std::isfinite(s.raw_axes[j]) && s.raw_axes[j]>=0 && s.raw_axes[j]<=1,"Geometry outputs must remain finite and bounded");
-            close(s.device_axes[j],s.raw_axes[j],"Default output must not require gain or curve changes");
+            if(j==0)close(s.device_axes[j],s.raw_axes[j],"Default stroke must retain the measured trajectory");
+            else require(std::abs(s.device_axes[j]-s.raw_axes[j])<=.0025+1e-12,"Auxiliary output deviation must stay within its numerical hold tolerance");
         }
     }
 }
