@@ -114,7 +114,10 @@
           }
         },
         "trailer": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "hanimePhase": { "type": "string" }
+          }
         },
         "nominalIntervalUs": {
           "type": "integer",

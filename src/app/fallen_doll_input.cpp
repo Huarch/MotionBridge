@@ -332,6 +332,8 @@ QString validate_public_packet(const QJsonObject& packet) {
         || packet.value("nominalIntervalUs").toDouble() <= 0)) return QStringLiteral("Invalid nominal sample interval");
     if (!packet.value("action").isObject() || !packet.value("action").toObject().value("active").isBool())
         return QStringLiteral("Invalid action state");
+    const auto action = packet.value("action").toObject();
+    if (action.contains("phase") && !action.value("phase").isString()) return QStringLiteral("Invalid action phase");
     if (packet.contains("state")) {
         const auto state = packet.value("state").toString();
         if (state != u"active" && state != u"inactive" && state != u"waiting"
@@ -943,7 +945,6 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
     frame.reason = packet.value("reason").toString().toStdString();
     frame.edition = packet.value("edition").toString().toStdString();
     const auto action = packet.value("action").toObject();
-    if (action.contains("phase") && !action.value("phase").isString()) return;
     frame.action_active = action.value("active").toBool();
     frame.action_id = action.value("id").toString().toStdString();
     frame.action_category = action.value("category").toString().toStdString();

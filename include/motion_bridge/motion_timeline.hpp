@@ -14,7 +14,7 @@ public:
     void push(const EngineSnapshot& snapshot, std::optional<std::int64_t> source_us,
         std::chrono::microseconds received_at, const std::string& clock_id,
         const std::string& binding_id, std::optional<std::int64_t> nominal_interval_us = {});
-    [[nodiscard]] std::optional<EngineSnapshot> sample(std::chrono::microseconds now) const;
+    [[nodiscard]] std::optional<EngineSnapshot> sample(std::chrono::microseconds now);
 
 private:
     struct Point { std::int64_t source_us; EngineSnapshot snapshot; };
@@ -26,6 +26,7 @@ private:
     std::int64_t period_us_{20000};
     std::int64_t delay_us_{10000};
     std::int64_t burst_start_us_{};
+    std::optional<std::int64_t> playhead_us_;
 };
 
 } // namespace motion_bridge

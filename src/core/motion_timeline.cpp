@@ -4,11 +4,25 @@
 #include <vector>
 
 namespace motion_bridge {
+namespace {
+double interior_slope(double before, double after, double before_step, double after_step) {
+    if (before == 0 || after == 0 || std::signbit(before) != std::signbit(after)) return 0;
+    const auto first_weight = 2 * after_step + before_step;
+    const auto second_weight = after_step + 2 * before_step;
+    return (first_weight + second_weight) / (first_weight / before + second_weight / after);
+}
+double endpoint_slope(double first, double second, double first_step, double second_step) {
+    const auto slope = ((2 * first_step + second_step) * first - first_step * second) / (first_step + second_step);
+    if (first == 0 || std::signbit(slope) != std::signbit(first)) return 0;
+    return std::copysign(std::min(std::abs(slope), 3 * std::abs(first)), first);
+}
+} // namespace
 
 void MotionTimeline::reset() {
     points_.clear(); offsets_.clear(); intervals_.clear();
     clock_id_.clear(); binding_id_.clear(); last_received_at_ = {};
     period_us_ = 20000; delay_us_ = 10000; burst_start_us_ = 0;
+    playhead_us_.reset();
 }
 
 bool MotionTimeline::clock_regressed(const std::string& clock_id, const std::int64_t source_us) const {
@@ -47,10 +61,14 @@ void MotionTimeline::push(const EngineSnapshot& snapshot, const std::optional<st
     if (points_.size() > 128) points_.pop_front();
 }
 
-std::optional<EngineSnapshot> MotionTimeline::sample(const std::chrono::microseconds now) const {
+std::optional<EngineSnapshot> MotionTimeline::sample(const std::chrono::microseconds now) {
     if (points_.empty()) return {};
     const auto offset = *std::min_element(offsets_.begin(), offsets_.end());
-    const auto source_now = now.count() - offset - delay_us_;
+    const auto wanted = std::clamp(now.count() - offset - delay_us_, points_.front().source_us, points_.back().source_us);
+    // Increasing the buffer delay may hold playback briefly, never replay a
+    // completed stroke backwards. Do not run this cursor beyond measured data.
+    const auto source_now = playhead_us_ ? std::max(wanted, *playhead_us_) : wanted;
+    playhead_us_ = source_now;
     const auto right = std::upper_bound(points_.begin(), points_.end(), source_now,
         [](const auto time, const Point& point) { return time < point.source_us; });
     if (right == points_.begin() || right == points_.end()) {
@@ -59,20 +77,46 @@ std::optional<EngineSnapshot> MotionTimeline::sample(const std::chrono::microsec
     }
     const auto& left = *std::prev(right);
     const auto fraction = static_cast<double>(source_now - left.source_us) / (right->source_us - left.source_us);
+    const auto span = static_cast<double>(right->source_us - left.source_us);
+    const auto interpolate = [&](const auto& value) {
+        const auto first = value(left.snapshot), second = value(right->snapshot);
+        const auto secant = (second - first) / span;
+        if (secant == 0) return first; // Exact stationary offsets stay stationary.
+        auto left_slope = secant, right_slope = secant;
+        const auto left_it = std::prev(right);
+        const auto after_it = std::next(right);
+        if (left_it != points_.begin()) {
+            const auto before_it = std::prev(left_it);
+            const auto step = static_cast<double>(left.source_us - before_it->source_us);
+            const auto slope = (first - value(before_it->snapshot)) / step;
+            left_slope = interior_slope(slope, secant, step, span);
+            if (after_it == points_.end()) right_slope = endpoint_slope(secant, slope, span, step);
+        }
+        if (after_it != points_.end()) {
+            const auto step = static_cast<double>(after_it->source_us - right->source_us);
+            const auto slope = (value(after_it->snapshot) - second) / step;
+            right_slope = interior_slope(secant, slope, span, step);
+            if (left_it == points_.begin()) left_slope = endpoint_slope(secant, slope, span, step);
+        }
+        const auto t2 = fraction * fraction, t3 = t2 * fraction;
+        const auto curve = (2*t3 - 3*t2 + 1)*first + (t3 - 2*t2 + fraction)*span*left_slope
+            + (-2*t3 + 3*t2)*second + (t3 - t2)*span*right_slope;
+        return std::clamp(curve, std::min(first, second), std::max(first, second));
+    };
     auto result = right->snapshot;
     result.monotonic_time = now;
     for (std::size_t axis = 0; axis < 6; ++axis) {
-        result.raw_axes[axis] = std::lerp(left.snapshot.raw_axes[axis], right->snapshot.raw_axes[axis], fraction);
-        result.device_axes[axis] = std::lerp(left.snapshot.device_axes[axis], right->snapshot.device_axes[axis], fraction);
+        result.raw_axes[axis] = interpolate([axis](const auto& s) { return s.raw_axes[axis]; });
+        result.device_axes[axis] = interpolate([axis](const auto& s) { return s.device_axes[axis]; });
     }
     auto& contact = result.contact;
     const auto& a = left.snapshot.contact;
     const auto& b = right->snapshot.contact;
-    contact.axial_meters = std::lerp(a.axial_meters, b.axial_meters, fraction);
-    contact.radial_meters = std::lerp(a.radial_meters, b.radial_meters, fraction);
-    contact.twist_degrees = std::lerp(a.twist_degrees, b.twist_degrees, fraction);
-    contact.roll_degrees = std::lerp(a.roll_degrees, b.roll_degrees, fraction);
-    contact.pitch_degrees = std::lerp(a.pitch_degrees, b.pitch_degrees, fraction);
+    contact.axial_meters = interpolate([](const auto& s) { return s.contact.axial_meters; });
+    contact.radial_meters = interpolate([](const auto& s) { return s.contact.radial_meters; });
+    contact.twist_degrees = interpolate([](const auto& s) { return s.contact.twist_degrees; });
+    contact.roll_degrees = interpolate([](const auto& s) { return s.contact.roll_degrees; });
+    contact.pitch_degrees = interpolate([](const auto& s) { return s.contact.pitch_degrees; });
     contact.rotation_valid = a.rotation_valid && b.rotation_valid;
     return result;
 }

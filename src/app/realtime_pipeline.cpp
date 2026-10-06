@@ -463,10 +463,9 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     }
     frame.monotonic_time = now();
     last_input_time_ = frame.monotonic_time;
-    // Consume every game frame so calibration/envelopes stay exact, but keep
-    // only the latest target for the fixed-rate device clock. File-system
-    // notifications may deliver several 20 ms frames in one batch and must
-    // never turn that batch into a burst of serial or socket writes.
+    // Consume every sampled frame into the shared source timeline. The fixed
+    // device clock samples that history without sending a delivery batch as
+    // a burst of serial or socket writes.
     target_snapshot_ = engine_.process(frame);
     if (!frame.action_active && (frame.state.empty() || frame.state == "inactive" || frame.state == "stopped")) timeline_.reset();
     if (target_snapshot_.state == MotionState::Active && target_snapshot_.contact.valid) {
@@ -485,6 +484,7 @@ void RealtimePipeline::on_output_tick() {
         if (auto timed = timeline_.sample(current)) {
             timed->state = snapshot_.state;
             if (snapshot_.state == MotionState::Holding) {
+                timed->stroke_phase = {};
                 timed->contact.valid = false;
                 timed->contact.rotation_valid = false;
                 timed->contact.reason = snapshot_.contact.reason;

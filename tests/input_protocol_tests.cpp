@@ -572,6 +572,12 @@ void action_phase_tests(const QString& root) {
     auto native=lines(root+"/tests/fixtures/contact-models/demo-anal.ndjson");
     Reader native_reader;for(const auto& line:native)native_reader.append(line+'\n');
     require(native_reader.frames.size()==1&&native_reader.frames.back().action_phase=="normal","Native action stage must be retained");
+    Reader mixed;for(int i=0;i<native.size();++i){
+        auto record=QJsonDocument::fromJson(native[i]).object();
+        if(i==1){auto trailer=record["trailer"].toObject();trailer["hanimePhase"]="finish";record["trailer"]=trailer;}
+        mixed.packet(record);
+    }
+    require(mixed.frames.empty(),"One sampled frame must not combine participants from different action stages");
 }
 } // namespace
 
