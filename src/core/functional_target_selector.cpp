@@ -32,6 +32,12 @@ void select_contact_frame(MotionFrame& frame, const Participant& participant, co
     if (found != participant.target_frames.end()) frame.target_frame = *found;
 }
 
+bool matches(const Participant& participant, const ContactCandidate& candidate) {
+    return (candidate.stable_key.empty() || participant.stable_key == candidate.stable_key)
+        && (candidate.participant_tag.empty() || participant.participant_tag == candidate.participant_tag)
+        && (candidate.catalog_id.empty() || participant.catalog_id == candidate.catalog_id);
+}
+
 } // namespace
 
 FunctionalTargetSelector::FunctionalTargetSelector(const std::size_t missing_grace_frames)
@@ -43,12 +49,19 @@ bool FunctionalTargetSelector::alias_target(
     const std::string& reference_origin_bone,
     const std::string& alias_bone,
     const std::string& preferred_reference_participant,
-    const std::unordered_map<std::string, std::vector<std::string>>& candidate_bones_by_reference) {
+    const std::unordered_map<std::string, std::vector<std::string>>& candidate_bones_by_reference,
+    const std::unordered_map<std::string, std::vector<ContactCandidate>>& contact_pairs_by_reference) {
     frame.target_frame.reset();
-    if (!frame.action_active || frame.action_id.empty() || candidate_bones.empty()) {
+    frame.target_participant_key.clear();
+    frame.resolved_reference_participant_key.clear();
+    frame.target_selection_required = true;
+    if (!frame.action_active || (candidate_bones.empty() && contact_pairs_by_reference.empty())) {
         reset();
         return false;
     }
+    // A public adapter may omit action.id. Resolve that frame independently
+    // so an unnamed action cannot retain another frame's target binding.
+    if (frame.action_id.empty()) reset();
     if (action_id_ != frame.action_id) {
         reset();
         action_id_ = frame.action_id;
@@ -58,6 +71,8 @@ bool FunctionalTargetSelector::alias_target(
     const BonePose* origin = nullptr;
     for (auto& participant : frame.participants) {
         if (!preferred_reference_participant.empty() && participant.stable_key != preferred_reference_participant) continue;
+        if (preferred_reference_participant.empty() && !contact_pairs_by_reference.empty()
+            && !contact_pairs_by_reference.contains(participant.stable_key)) continue;
         if (const auto* candidate = find_bone(participant, reference_origin_bone)) {
             reference = &participant;
             origin = candidate;
@@ -65,21 +80,47 @@ bool FunctionalTargetSelector::alias_target(
         }
     }
     if (reference == nullptr || origin == nullptr) return false;
+    frame.resolved_reference_participant_key = reference->stable_key;
 
     const auto exact_candidates = candidate_bones_by_reference.find(reference->stable_key);
+    const auto exact_pairs = contact_pairs_by_reference.find(reference->stable_key);
+    if (!contact_pairs_by_reference.empty() && exact_pairs == contact_pairs_by_reference.end()) return false;
+    const auto& active_pairs = exact_pairs == contact_pairs_by_reference.end()
+        ? std::vector<ContactCandidate>{} : exact_pairs->second;
     const auto& active_candidates = exact_candidates != candidate_bones_by_reference.end()
         && !exact_candidates->second.empty()
         ? exact_candidates->second
         : candidate_bones;
 
-    const auto selected_is_still_allowed = std::find(active_candidates.begin(), active_candidates.end(), bone_name_)
-        != active_candidates.end();
+    if (!active_pairs.empty() && !participant_key_.empty()) {
+        const auto previous_owner = std::find_if(frame.participants.begin(), frame.participants.end(),
+            [this](const Participant& item) { return item.stable_key == participant_key_; });
+        if (previous_owner != frame.participants.end()
+            && !std::any_of(active_pairs.begin(), active_pairs.end(), [&](const ContactCandidate& item) {
+                return item.bone == bone_name_ && matches(*previous_owner, item);
+            })) {
+            participant_key_.clear();
+            bone_name_.clear();
+            missing_frames_ = 0;
+        }
+    }
+
+    const auto selected_is_still_allowed = active_pairs.empty()
+        ? std::find(active_candidates.begin(), active_candidates.end(), bone_name_) != active_candidates.end()
+        : std::any_of(active_pairs.begin(), active_pairs.end(), [this](const ContactCandidate& item) {
+            return item.bone == bone_name_;
+        });
     if (!participant_key_.empty() && !bone_name_.empty() && selected_is_still_allowed) {
         for (auto& participant : frame.participants) {
             if (participant.stable_key != participant_key_) continue;
+            if (!active_pairs.empty() && !std::any_of(active_pairs.begin(), active_pairs.end(),
+                    [&participant, this](const ContactCandidate& item) {
+                        return item.bone == bone_name_ && matches(participant, item);
+                    })) break;
             if (const auto* selected = find_bone(participant, bone_name_)) {
                 insert_alias(participant, *selected, alias_bone);
                 select_contact_frame(frame, participant, bone_name_);
+                frame.target_participant_key = participant.stable_key;
                 missing_frames_ = 0;
                 return true;
             }
@@ -92,6 +133,33 @@ bool FunctionalTargetSelector::alias_target(
         participant_key_.clear();
         bone_name_.clear();
         missing_frames_ = 0;
+    }
+
+    if (!active_pairs.empty()) {
+        for (const auto& pair : active_pairs) {
+            Participant* selected_owner = nullptr;
+            const BonePose* selected = nullptr;
+            auto best_distance = std::numeric_limits<double>::infinity();
+            for (auto& participant : frame.participants) {
+                if (&participant == reference || !matches(participant, pair)) continue;
+                const auto* candidate = find_bone(participant, pair.bone);
+                if (candidate == nullptr) continue;
+                const auto distance = distance_squared(origin->position, candidate->position);
+                if (distance < best_distance) {
+                    selected_owner = &participant;
+                    selected = candidate;
+                    best_distance = distance;
+                }
+            }
+            if (selected_owner == nullptr) continue;
+            participant_key_ = selected_owner->stable_key;
+            bone_name_ = pair.bone;
+            insert_alias(*selected_owner, *selected, alias_bone);
+            select_contact_frame(frame, *selected_owner, pair.bone);
+            frame.target_participant_key = participant_key_;
+            return true;
+        }
+        return false;
     }
 
     // The game adapter sends functional bones in user-visible priority order
@@ -117,6 +185,7 @@ bool FunctionalTargetSelector::alias_target(
         bone_name_ = candidate_name;
         insert_alias(*selected_owner, *selected, alias_bone);
         select_contact_frame(frame, *selected_owner, candidate_name);
+        frame.target_participant_key = participant_key_;
         return true;
     }
     return false;

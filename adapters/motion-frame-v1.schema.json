@@ -1,42 +1,440 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MotionFrame v1",
-  "description": "One complete real-time skeleton frame for a Motion Bridge input adapter.",
+  "description": "One complete sample or lifecycle update per NDJSON line. Positions in metres in a shared world coordinate system; quaternions [w,x,y,z]. Unknown optional fields may be ignored; unknown required capabilities must be rejected.",
   "type": "object",
-  "required": ["schema", "gameId", "sequence", "monotonicUs", "action", "participants"],
+  "required": [
+    "schema",
+    "gameId",
+    "sequence",
+    "monotonicUs",
+    "action",
+    "participants"
+  ],
   "properties": {
-    "schema": { "const": "motion-frame/v1" },
-    "gameId": { "type": "string", "minLength": 1 },
-    "sequence": { "type": "integer", "minimum": 0 },
-    "monotonicUs": { "type": "integer", "minimum": 0 },
+    "schema": {
+      "const": "motion-frame/v1"
+    },
+    "gameId": {
+      "$ref": "#/$defs/nonempty"
+    },
+    "sessionId": {
+      "$ref": "#/$defs/nonempty"
+    },
+    "edition": {
+      "type": "string"
+    },
+    "sequence": {
+      "$ref": "#/$defs/counter"
+    },
+    "monotonicUs": {
+      "$ref": "#/$defs/counter"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "inactive",
+        "waiting",
+        "stopped",
+        "error"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/stringList"
+    },
+    "requiredCapabilities": {
+      "$ref": "#/$defs/stringList"
+    },
     "action": {
       "type": "object",
-      "required": ["active"],
+      "required": [
+        "active"
+      ],
       "properties": {
-        "active": { "type": "boolean" },
-        "id": { "type": "string" },
-        "category": { "type": "string" }
+        "active": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        }
+      }
+    },
+    "contactMapping": {
+      "type": "object",
+      "properties": {
+        "originBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "directionBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "tipBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "supportBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "targetBone": {
+          "$ref": "#/$defs/nonempty"
+        }
+      }
+    },
+    "directGeometry": {
+      "$ref": "#/$defs/directGeometry"
+    },
+    "contactBones": {
+      "$ref": "#/$defs/stringList"
+    },
+    "contactPairs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/contactPair"
       }
     },
     "participants": {
       "type": "array",
       "items": {
-        "type": "object",
-        "required": ["stableKey", "bones"],
-        "properties": {
-          "stableKey": { "type": "string" },
-          "role": { "type": "string" },
-          "skeletonId": { "type": "string" },
-          "bones": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["name", "pos", "rot"],
-              "properties": {
-                "name": { "type": "string" },
-                "pos": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "rot": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number" } }
-              }
+        "$ref": "#/$defs/participant"
+      },
+      "maxItems": 64
+    }
+  },
+  "$defs": {
+    "nonempty": {
+      "type": "string",
+      "minLength": 1
+    },
+    "counter": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "stringList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonempty"
+      },
+      "uniqueItems": true
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "quaternion": {
+      "description": "Normalized nonzero quaternion in [w,x,y,z] order; norm requires runtime validation.",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      }
+    },
+    "bone": {
+      "type": "object",
+      "required": [
+        "name",
+        "pos",
+        "rot"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "pos": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rot": {
+          "$ref": "#/$defs/quaternion"
+        }
+      }
+    },
+    "participant": {
+      "type": "object",
+      "required": [
+        "stableKey",
+        "bones"
+      ],
+      "properties": {
+        "stableKey": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "role": {
+          "type": "string"
+        },
+        "skeletonId": {
+          "type": "string"
+        },
+        "participantTag": {
+          "type": "string"
+        },
+        "participantSlot": {
+          "type": "string"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "bones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bone"
+          },
+          "maxItems": 512
+        },
+        "targetFrames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/targetFrame"
+          }
+        }
+      }
+    },
+    "contactPair": {
+      "type": "object",
+      "required": [
+        "reference",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "object",
+          "anyOf": [
+            {
+              "required": [
+                "stableKey"
+              ]
+            },
+            {
+              "required": [
+                "participantSlot"
+              ]
+            }
+          ],
+          "properties": {
+            "stableKey": {
+              "$ref": "#/$defs/nonempty"
+            },
+            "participantSlot": {
+              "$ref": "#/$defs/nonempty"
+            }
+          }
+        },
+        "target": {
+          "type": "object",
+          "required": [
+            "bone"
+          ],
+          "properties": {
+            "stableKey": {
+              "type": "string"
+            },
+            "participantTag": {
+              "type": "string"
+            },
+            "catalogId": {
+              "type": "string"
+            },
+            "semantic": {
+              "type": "string"
+            },
+            "bone": {
+              "$ref": "#/$defs/nonempty"
+            }
+          }
+        }
+      }
+    },
+    "referencePlane": {
+      "type": "object",
+      "required": [
+        "centerBone",
+        "forwardBone",
+        "leftBone",
+        "rightBone"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string"
+        },
+        "centerBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "forwardBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "leftBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "rightBone": {
+          "$ref": "#/$defs/nonempty"
+        }
+      }
+    },
+    "targetFrame": {
+      "type": "object",
+      "dependentRequired": {
+        "l0MinMeters": ["l0MaxMeters"],
+        "l0MaxMeters": ["l0MinMeters"]
+      },
+      "required": [
+        "mode",
+        "sourceBone",
+        "originBone",
+        "forwardBone",
+        "leftBone",
+        "rightBone"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "plane_normal",
+            "axis_tangent",
+            "plane_intersection"
+          ]
+        },
+        "translationMode": {
+          "enum": [
+            "",
+            "plane_intersection"
+          ]
+        },
+        "contactSemantic": {
+          "type": "string",
+          "description": "Explicit vaginal/anal/mouth entrance, left/right hand/foot, or breast contact semantics. Unknown optional semantics retain the generic model."
+        },
+        "orientationOriginBone": {
+          "type": "string"
+        },
+        "orientationBone": {
+          "type": "string"
+        },
+        "orientationUpAxis": {
+          "enum": ["", "+local_x", "-local_x", "+local_y", "-local_y", "+local_z", "-local_z"]
+        },
+        "orientationRightAxis": {
+          "enum": ["", "+local_x", "-local_x", "+local_y", "-local_y", "+local_z", "-local_z"]
+        },
+        "secondaryOriginBone": {
+          "type": "string"
+        },
+        "l0MinMeters": {
+          "type": "number"
+        },
+        "l0MaxMeters": {
+          "type": "number"
+        },
+        "sourceBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "originBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "forwardBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "leftBone": {
+          "$ref": "#/$defs/nonempty"
+        },
+        "rightBone": {
+          "$ref": "#/$defs/nonempty"
+        }
+      }
+    },
+    "directGeometry": {
+      "type": "object",
+      "properties": {
+        "referencePlane": {
+          "$ref": "#/$defs/referencePlane"
+        },
+        "l0Normalization": {
+          "enum": [
+            "activity_window",
+            "reference_length",
+            "generic"
+          ]
+        },
+        "l0MinMeters": {
+          "type": "number"
+        },
+        "l0MaxMeters": {
+          "type": "number"
+        },
+        "l0Inverted": {
+          "type": "boolean"
+        },
+        "targetSemantic": {
+          "type": "string"
+        },
+        "outputAxes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "R0",
+              "R1",
+              "R2"
+            ]
+          }
+        },
+        "axisFallback": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "mode",
+            "lengthCm"
+          ],
+          "properties": {
+            "mode": {
+              "const": "origin_local_x_reference_length"
+            },
+            "lengthCm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "evidence": {
+              "type": "string"
+            }
+          }
+        },
+        "targetBasis": {
+          "type": "object",
+          "properties": {
+            "up": {
+              "enum": [
+                "+local_x",
+                "-local_x",
+                "+local_y",
+                "-local_y",
+                "+local_z",
+                "-local_z"
+              ]
+            },
+            "right": {
+              "enum": [
+                "+local_x",
+                "-local_x",
+                "+local_y",
+                "-local_y",
+                "+local_z",
+                "-local_z"
+              ]
             }
           }
         }

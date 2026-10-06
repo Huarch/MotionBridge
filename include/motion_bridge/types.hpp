@@ -31,8 +31,8 @@ struct BonePose {
     Quaternion rotation;
 };
 
-// Optional adapter-declared contact surface. Nearby landmarks always supply a
-// stable orientation for R0/R1/R2. Adapters may additionally opt translations
+// Optional adapter-declared contact surface. Nearby landmarks supply an
+// orientation for R0/R1/R2 when the geometry is valid. Adapters may opt translations
 // into plane_intersection; an empty mode keeps the legacy single-point path.
 struct TargetContactFrame {
     std::string mode;
@@ -42,6 +42,19 @@ struct TargetContactFrame {
     std::string left_bone;
     std::string right_bone;
     std::string translation_mode;
+    // Explicit adapter opt-in. Never infer a motion model from a bone name,
+    // action category, or an alias shared by different contact types.
+    std::string contact_semantic;
+    // Mouth orientation can use rigid head landmarks independently of its
+    // physical entrance anchor. A calibrated bone basis has highest priority.
+    std::string orientation_origin_bone;
+    std::string orientation_bone;
+    std::string orientation_up_axis;
+    std::string orientation_right_axis;
+    // Explicit simultaneous surface contact; never inferred from proximity.
+    std::string secondary_origin_bone;
+    std::optional<double> l0_min_meters;
+    std::optional<double> l0_max_meters;
 };
 
 struct Participant {
@@ -53,6 +66,8 @@ struct Participant {
     std::string participant_tag;
     std::unordered_map<std::string, BonePose> bones;
     std::vector<TargetContactFrame> target_frames;
+    std::string catalog_id;
+    std::string participant_slot;
 };
 
 // A game adapter may provide a verified body plane with native bone names.
@@ -88,6 +103,22 @@ struct MotionFrame {
     std::optional<BodyReferencePlane> reference_plane;
     // Resolved after participant and functional-bone selection for this action.
     std::optional<TargetContactFrame> target_frame;
+    // Resolved adapter selection. Prevents a different participant with the
+    // same functional target bone from taking precedence in MotionEngine.
+    std::string target_participant_key;
+    std::string resolved_reference_participant_key;
+    bool target_selection_required{};
+    std::string session_id;
+    std::string state;
+    std::string reason;
+    std::string edition;
+    std::string runtime_variant;
+    std::string exporter_version;
+    std::optional<std::int64_t> sample_unix_ms;
+    std::optional<std::int64_t> capture_monotonic_us;
+    std::string clock_kind;
+    std::string target_up_axis;
+    std::string target_right_axis;
 };
 
 struct Axes {
@@ -175,6 +206,7 @@ struct ContactStatus {
     double roll_degrees{};
     double pitch_degrees{};
     std::string target_mode{"single_bone"};
+    bool rotation_valid{};
 };
 
 struct EngineSnapshot {

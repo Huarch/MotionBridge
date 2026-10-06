@@ -20,6 +20,7 @@ public:
     void set_axis_return_position(std::size_t axis, double position);
     void set_axis_travel_preference(std::size_t axis, PreferredTravelConfig config);
     void reset_axis_travel_learning(std::size_t axis);
+    void reset_binding_state();
     [[nodiscard]] const ContactConfig& contact_config() const noexcept;
     [[nodiscard]] const std::array<AxisTuning, 6>& axis_tuning() const noexcept;
     [[nodiscard]] const std::array<PreferredTravelConfig, 6>& axis_travel_preferences() const noexcept;
@@ -28,6 +29,7 @@ public:
     [[nodiscard]] EngineSnapshot process_missing(std::chrono::microseconds now);
 
 private:
+    void reset_live_binding_state();
     [[nodiscard]] std::optional<EngineSnapshot> calculate(const MotionFrame& frame);
     [[nodiscard]] Axes tune(const Axes& raw, const std::array<bool, 6>& active_axes, const std::string& binding_key);
     [[nodiscard]] EngineSnapshot apply_safety(EngineSnapshot next, std::chrono::microseconds now);
@@ -64,6 +66,8 @@ private:
     std::optional<double> twist_baseline_;
     std::optional<double> roll_baseline_;
     std::optional<double> pitch_baseline_;
+    std::optional<std::array<double, 3>> contact_angles_;
+    std::chrono::microseconds contact_angles_time_{};
     // Gain expands an animation about its observed neutral position, rather
     // than the arbitrary global 0.5.  The envelope is reset only when the
     // reference/target/action binding changes, so it cannot drift while a

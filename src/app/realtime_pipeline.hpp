@@ -112,6 +112,7 @@ private:
     bool device_output_active_{};
     int output_rate_hz_{50};
     QString spool_path_;
+    std::string active_session_id_;
     QString usb_port_;
     QString wifi_host_{"tcode.local"};
     int wifi_port_{8000};

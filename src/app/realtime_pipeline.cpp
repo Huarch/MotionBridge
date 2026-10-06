@@ -54,6 +54,14 @@ void RealtimePipeline::start() {
     output_processor_.arm(now());
     connect(input_, &FallenDollInput::frame_ready, this, &RealtimePipeline::on_frame);
     connect(input_, &FallenDollInput::connection_changed, this, [this](const bool connected, const QString& detail) { emit stream_status_changed(connected, detail); });
+    connect(input_, &FallenDollInput::active_spool_path_changed, this, [this](const QString& path) {
+        spool_path_ = path;
+        active_session_id_.clear();
+        engine_.reset_binding_state();
+        reset_participant_cache();
+        emit reference_participants_changed(reference_participants_);
+        emit spool_path_changed(path);
+    });
     connect(device_, &DeviceRouter::status_changed, this, [this](const QString& status, const bool) {
         if (device_->armed() && !device_output_active_) {
             const auto current = now();
@@ -392,12 +400,14 @@ void RealtimePipeline::set_axis_smart_limit_curve(const int axis, const double l
 
 void RealtimePipeline::set_stream_path(const QString& path) {
     spool_path_ = path;
+    input_->set_auto_discovery(false);
     input_->set_spool_path(path);
     input_->start();
     reset_participant_cache();
     emit reference_participants_changed(reference_participants_);
     auto settings = motion_bridge_settings();
     settings.setValue("input/spoolPath", path);
+    settings.setValue("input/autoDiscoverStreams", false);
     emit spool_path_changed(path);
 }
 
@@ -429,6 +439,10 @@ void RealtimePipeline::set_reference_participant(const QString& reference) {
 }
 
 void RealtimePipeline::on_frame(MotionFrame frame) {
+    if (!frame.session_id.empty() && frame.session_id != active_session_id_) {
+        engine_.reset_binding_state();
+        active_session_id_ = frame.session_id;
+    }
     reference_plane_label_.clear();
     if (frame.reference_plane) {
         const auto& plane = *frame.reference_plane;
@@ -507,9 +521,13 @@ void RealtimePipeline::save_settings() {
 void RealtimePipeline::load_settings() {
     auto settings = motion_bridge_settings();
     theme_ = settings.value("ui/theme", "dark").toString().toLower() == u"light" ? QStringLiteral("light") : QStringLiteral("dark");
-    const auto default_path = QDir::homePath() + "/.f8/studio/games/fallen-doll/runtime/fd-skeleton.ndjson";
+    const auto games_root = QDir::homePath() + "/.f8/studio/games";
+    const auto default_path = games_root + "/fallen-doll/runtime/fd-skeleton.ndjson";
     spool_path_ = settings.value("input/spoolPath", default_path).toString();
     input_->set_spool_path(spool_path_);
+    input_->set_discovery_root(settings.value("input/discoveryRoot", games_root).toString());
+    input_->set_auto_discovery(settings.value("input/autoDiscoverStreams", true).toBool());
+    spool_path_ = input_->spool_path();
     const auto saved_mode = settings.value("device/mode", "none").toString().toLower();
     const auto migrated_mode = saved_mode == u"handy" ? QStringLiteral("intiface") : saved_mode;
     if (migrated_mode != saved_mode) settings.setValue("device/mode", migrated_mode);

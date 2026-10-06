@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -12,12 +13,16 @@
 #include <array>
 #include <cmath>
 #include <vector>
+#include <unordered_set>
 
 using namespace motion_bridge;
 
 namespace {
 
 constexpr qint64 kFreshFrameTimeoutMs = 1000;
+constexpr qint64 kDiscoverySelectionWindowMs = 1250;
+constexpr int kDiscoveryIntervalMs = 250;
+constexpr qsizetype kMaximumLineBytes = 4 * 1024 * 1024;
 
 std::optional<double> number(const QJsonValue& value) {
     return value.isDouble() ? std::optional<double>{value.toDouble()} : std::nullopt;
@@ -74,6 +79,47 @@ std::vector<std::string> contact_target_candidates(const QStringList& confirmed_
     return candidates;
 }
 
+QString validate_target_frames(const QJsonValue& value) {
+    if (!value.isArray()) return QStringLiteral("Invalid target frames");
+    std::unordered_set<std::string> sources;
+    for (const auto& raw_frame : value.toArray()) {
+        if (!raw_frame.isObject()) return QStringLiteral("Invalid target frame");
+        const auto surface = raw_frame.toObject();
+        const auto mode = surface.value("mode").toString();
+        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection")
+            return QStringLiteral("Unknown target frame mode");
+        for (const auto* field : {"translationMode", "contactSemantic", "orientationOriginBone", "orientationBone",
+                "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone"}) {
+            if (surface.contains(field) && !surface.value(field).isString())
+                return QStringLiteral("Invalid contact declaration type");
+        }
+        const auto translation = surface.value("translationMode").toString();
+        if (!translation.isEmpty() && translation != u"plane_intersection") return QStringLiteral("Unknown translation mode");
+        const auto oriented_bone = surface.value("orientationBone").toString();
+        const auto up = surface.value("orientationUpAxis").toString();
+        const auto right = surface.value("orientationRightAxis").toString();
+        const auto valid_axis = [](const QString& axis) {
+            return axis == u"+local_x" || axis == u"-local_x" || axis == u"+local_y"
+                || axis == u"-local_y" || axis == u"+local_z" || axis == u"-local_z";
+        };
+        if ((!oriented_bone.isEmpty() || !up.isEmpty() || !right.isEmpty())
+            && (oriented_bone.trimmed().isEmpty() || !valid_axis(up) || !valid_axis(right) || up.mid(1) == right.mid(1)))
+            return QStringLiteral("Invalid calibrated contact basis");
+        if (surface.contains("l0MinMeters") || surface.contains("l0MaxMeters")) {
+            const auto minimum = number(surface.value("l0MinMeters"));
+            const auto maximum = number(surface.value("l0MaxMeters"));
+            if (!minimum || !maximum || !std::isfinite(*minimum) || !std::isfinite(*maximum) || *maximum <= *minimum)
+                return QStringLiteral("Invalid contact L0 calibration");
+        }
+        for (const auto* field : {"sourceBone", "originBone", "forwardBone", "leftBone", "rightBone"}) {
+            if (surface.value(field).toString().trimmed().isEmpty()) return QStringLiteral("Invalid target frame bones");
+        }
+        if (!sources.insert(surface.value("sourceBone").toString().trimmed().toStdString()).second)
+            return QStringLiteral("Duplicate contact source declaration");
+    }
+    return {};
+}
+
 std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
     std::vector<TargetContactFrame> result;
     for (const auto& raw_value : value.toArray()) {
@@ -86,6 +132,14 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
             raw.value("leftBone").toString().trimmed().toStdString(),
             raw.value("rightBone").toString().trimmed().toStdString(),
             raw.value("translationMode").toString().trimmed().toStdString(),
+            raw.value("contactSemantic").toString().trimmed().toStdString(),
+            raw.value("orientationOriginBone").toString().trimmed().toStdString(),
+            raw.value("orientationBone").toString().trimmed().toStdString(),
+            raw.value("orientationUpAxis").toString().trimmed().toStdString(),
+            raw.value("orientationRightAxis").toString().trimmed().toStdString(),
+            raw.value("secondaryOriginBone").toString().trimmed().toStdString(),
+            number(raw.value("l0MinMeters")),
+            number(raw.value("l0MaxMeters")),
         };
         if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection")
             && !frame.source_bone.empty() && !frame.origin_bone.empty()
@@ -94,6 +148,240 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
         }
     }
     return result;
+}
+
+void apply_geometry(MotionFrame& frame, const QJsonObject& geometry, const bool legacy_empty_axes_default = false) {
+    const auto plane = geometry.value("referencePlane").toObject();
+    if (!plane.value("centerBone").toString().isEmpty() && !plane.value("forwardBone").toString().isEmpty()
+        && !plane.value("leftBone").toString().isEmpty() && !plane.value("rightBone").toString().isEmpty()) {
+        frame.reference_plane = BodyReferencePlane{
+            plane.value("mode").toString().toStdString(), plane.value("centerBone").toString().toStdString(),
+            plane.value("forwardBone").toString().toStdString(), plane.value("leftBone").toString().toStdString(),
+            plane.value("rightBone").toString().toStdString()};
+    }
+    if (geometry.contains("l0Normalization")) {
+        const auto normalization = geometry.value("l0Normalization").toString();
+        frame.l0_reference_length = normalization == u"reference_length" || normalization == u"activity_window"
+            || (normalization.isEmpty() && !geometry.value("targetSemantic").toString().isEmpty());
+    } else if (geometry.contains("targetSemantic")) {
+        frame.l0_reference_length = !geometry.value("targetSemantic").toString().isEmpty();
+    }
+    const auto min = number(geometry.value("l0MinMeters"));
+    const auto max = number(geometry.value("l0MaxMeters"));
+    if (min && max && std::isfinite(*min) && std::isfinite(*max) && *max > *min) {
+        frame.direct_l0_min_meters = *min;
+        frame.direct_l0_max_meters = *max;
+    }
+    if (geometry.contains("l0Inverted")) frame.direct_l0_inverted = geometry.value("l0Inverted").toBool();
+    const auto axes = geometry.value("outputAxes").toArray();
+    if (geometry.contains("outputAxes") && (!legacy_empty_axes_default || !axes.isEmpty())) {
+        frame.active_axes.fill(false);
+        for (const auto& raw_axis : axes) {
+            for (std::size_t index = 0; index < kAxisNames.size(); ++index) {
+                if (raw_axis.toString() == QString::fromLatin1(kAxisNames[index])) frame.active_axes[index] = true;
+            }
+        }
+    }
+    const auto basis = geometry.value("targetBasis").toObject();
+    if (!basis.isEmpty()) {
+        frame.target_up_axis = basis.value("up").toString().toStdString();
+        frame.target_right_axis = basis.value("right").toString().toStdString();
+    }
+}
+
+void alias_contact_mapping(Participant& participant, const QJsonObject& mapping) {
+    constexpr std::array<std::pair<const char*, const char*>, 4> names{{
+        {"originBone", "Penis01"}, {"directionBone", "Penis02"},
+        {"tipBone", "Penis09"}, {"supportBone", "M_Hips"}}};
+    const auto source_bones = participant.bones;
+    for (const auto& [field, alias] : names) {
+        const auto source = mapping.value(field).toString().trimmed().toStdString();
+        if (source.empty()) continue;
+        const auto found = source_bones.find(source);
+        if (found == source_bones.end()) continue;
+        auto pose = found->second;
+        pose.name = alias;
+        participant.bones.insert_or_assign(alias, std::move(pose));
+    }
+}
+
+void apply_axis_fallback(Participant& participant, const QJsonObject& geometry) {
+    const auto fallback = geometry.value("axisFallback").toObject();
+    if (fallback.value("mode").toString() != u"origin_local_x_reference_length") return;
+    const auto length = fallback.value("lengthCm").toDouble() / 100.0;
+    const auto origin = participant.bones.find("Penis01");
+    if (origin == participant.bones.end() || length <= 1e-5) return;
+    const auto axis = rotate(origin->second.rotation, {1.0, 0.0, 0.0});
+    auto pose = origin->second;
+    pose.position = add_scaled(origin->second.position, axis, length);
+    pose.name = "Penis02";
+    participant.bones.insert_or_assign("Penis02", pose);
+    pose.name = "Penis09";
+    participant.bones.insert_or_assign("Penis09", std::move(pose));
+}
+
+ContactCandidate contact_candidate(const QJsonObject& target) {
+    return {target.value("bone").toString().trimmed().toStdString(),
+        target.value("stableKey").toString().trimmed().toStdString(),
+        target.value("participantTag").toString().trimmed().toStdString(),
+        target.value("catalogId").toString().trimmed().toStdString()};
+}
+
+bool valid_counter(const QJsonValue& value) {
+    if (!value.isDouble()) return false;
+    const auto n = value.toDouble();
+    return std::isfinite(n) && n >= 0 && n <= 9007199254740991.0 && std::floor(n) == n;
+}
+
+bool valid_axis(const QString& axis) {
+    return axis == u"+local_x" || axis == u"-local_x" || axis == u"+local_y"
+        || axis == u"-local_y" || axis == u"+local_z" || axis == u"-local_z";
+}
+
+bool valid_geometry(const QJsonObject& geometry) {
+    if (geometry.contains("l0Normalization")) {
+        const auto normalization = geometry.value("l0Normalization").toString();
+        if (normalization != u"activity_window" && normalization != u"reference_length"
+            && normalization != u"generic") return false;
+    }
+    if (geometry.contains("l0MinMeters") != geometry.contains("l0MaxMeters")) return false;
+    if (geometry.contains("l0MinMeters")) {
+        const auto min = number(geometry.value("l0MinMeters"));
+        const auto max = number(geometry.value("l0MaxMeters"));
+        if (!min || !max || !std::isfinite(*min) || !std::isfinite(*max) || *max <= *min) return false;
+    }
+    if (geometry.contains("l0Inverted") && !geometry.value("l0Inverted").isBool()) return false;
+    if (geometry.contains("referencePlane")) {
+        if (!geometry.value("referencePlane").isObject()) return false;
+        const auto plane = geometry.value("referencePlane").toObject();
+        for (const auto* name : {"centerBone", "forwardBone", "leftBone", "rightBone"}) {
+            if (plane.value(name).toString().trimmed().isEmpty()) return false;
+        }
+    }
+    if (geometry.contains("outputAxes")) {
+        if (!geometry.value("outputAxes").isArray()) return false;
+        std::unordered_set<std::string> seen;
+        for (const auto& raw : geometry.value("outputAxes").toArray()) {
+            const auto axis = raw.toString().toStdString();
+            if (std::find_if(kAxisNames.begin(), kAxisNames.end(), [&axis](const char* name) { return axis == name; })
+                    == kAxisNames.end() || !seen.insert(axis).second) return false;
+        }
+    }
+    if (geometry.contains("targetBasis")) {
+        if (!geometry.value("targetBasis").isObject()) return false;
+        const auto basis = geometry.value("targetBasis").toObject();
+        for (const auto* name : {"up", "right"}) {
+            if (basis.contains(name) && !valid_axis(basis.value(name).toString())) return false;
+        }
+    }
+    if (geometry.contains("axisFallback") && !geometry.value("axisFallback").isNull()) {
+        if (!geometry.value("axisFallback").isObject()) return false;
+        const auto fallback = geometry.value("axisFallback").toObject();
+        if (fallback.value("mode").toString() != u"origin_local_x_reference_length"
+            || !fallback.value("lengthCm").isDouble() || fallback.value("lengthCm").toDouble() <= 0)
+            return false;
+    }
+    return true;
+}
+
+QString validate_public_packet(const QJsonObject& packet) {
+    if (packet.value("gameId").toString().trimmed().isEmpty()) return QStringLiteral("Missing gameId");
+    if (!valid_counter(packet.value("sequence")) || !valid_counter(packet.value("monotonicUs")))
+        return QStringLiteral("Invalid frame counter or time");
+    if (!packet.value("action").isObject() || !packet.value("action").toObject().value("active").isBool())
+        return QStringLiteral("Invalid action state");
+    if (packet.contains("state")) {
+        const auto state = packet.value("state").toString();
+        if (state != u"active" && state != u"inactive" && state != u"waiting"
+            && state != u"stopped" && state != u"error") return QStringLiteral("Unknown lifecycle state");
+        if (packet.value("action").toObject().value("active").toBool() != (state == u"active"))
+            return QStringLiteral("Conflicting lifecycle state");
+    }
+    if (!packet.value("participants").isArray()) return QStringLiteral("Missing participants");
+    if (packet.contains("directGeometry") && (!packet.value("directGeometry").isObject()
+        || !valid_geometry(packet.value("directGeometry").toObject()))) return QStringLiteral("Invalid direct geometry");
+    if (packet.contains("requiredCapabilities") && !packet.value("requiredCapabilities").isArray())
+        return QStringLiteral("Invalid required capabilities");
+    if (packet.contains("contactPairs") && !packet.value("contactPairs").isArray())
+        return QStringLiteral("Invalid contact pairs");
+    if (packet.contains("contactMapping") && !packet.value("contactMapping").isObject())
+        return QStringLiteral("Invalid contact mapping");
+    const auto mapping = packet.value("contactMapping").toObject();
+    for (const auto* field : {"originBone", "directionBone", "tipBone", "supportBone", "targetBone"}) {
+        if (mapping.contains(field) && mapping.value(field).toString().trimmed().isEmpty())
+            return QStringLiteral("Invalid contact mapping bone");
+    }
+    if (packet.contains("contactBones")) {
+        if (!packet.value("contactBones").isArray()) return QStringLiteral("Invalid contact bones");
+        for (const auto& raw : packet.value("contactBones").toArray()) {
+            if (raw.toString().trimmed().isEmpty()) return QStringLiteral("Invalid contact bone");
+        }
+    }
+    const auto participants = packet.value("participants").toArray();
+    if (participants.size() > 64) return QStringLiteral("Too many participants");
+    std::unordered_set<std::string> seen_participants;
+    for (const auto& raw : participants) {
+        if (!raw.isObject()) return QStringLiteral("Invalid participant");
+        const auto participant = raw.toObject();
+        for (const auto* field : {"role", "skeletonId", "participantTag", "participantSlot", "catalogId"}) {
+            if (participant.contains(field) && !participant.value(field).isString())
+                return QStringLiteral("Invalid participant metadata");
+        }
+        const auto key = participant.value("stableKey").toString().trimmed().toStdString();
+        if (key.empty() || !seen_participants.insert(key).second || !participant.value("bones").isArray())
+            return QStringLiteral("Invalid participant identity or bones");
+        const auto bones = participant.value("bones").toArray();
+        if (bones.size() > 512) return QStringLiteral("Too many bones");
+        std::unordered_set<std::string> seen_bones;
+        for (const auto& raw_bone : bones) {
+            if (!raw_bone.isObject()) return QStringLiteral("Invalid bone");
+            const auto bone = raw_bone.toObject();
+            const auto name = bone.value("name").toString().trimmed().toStdString();
+            const auto position = vec3(bone.value("pos"));
+            const auto rotation = quaternion(bone.value("rot"));
+            if (name.empty() || !seen_bones.insert(name).second || !position || !rotation)
+                return QStringLiteral("Invalid or duplicate bone");
+            if (!std::isfinite(position->x) || !std::isfinite(position->y) || !std::isfinite(position->z))
+                return QStringLiteral("Invalid bone position");
+            const auto norm2 = rotation->w * rotation->w + rotation->x * rotation->x
+                + rotation->y * rotation->y + rotation->z * rotation->z;
+            if (!std::isfinite(norm2) || norm2 < 1e-12 || std::abs(norm2 - 1.0) > 0.02)
+                return QStringLiteral("Invalid bone rotation");
+        }
+        if (participant.contains("targetFrames")) {
+            const auto error = validate_target_frames(participant.value("targetFrames"));
+            if (!error.isEmpty()) return error;
+        }
+    }
+    for (const auto& raw_pair : packet.value("contactPairs").toArray()) {
+        if (!raw_pair.isObject()) return QStringLiteral("Invalid contact pair");
+        const auto pair = raw_pair.toObject();
+        if (!pair.value("reference").isObject() || !pair.value("target").isObject())
+            return QStringLiteral("Invalid contact pair identity");
+        const auto reference = pair.value("reference").toObject();
+        const auto target = pair.value("target").toObject();
+        for (const auto* field : {"stableKey", "participantSlot"}) {
+            if (reference.contains(field) && !reference.value(field).isString())
+                return QStringLiteral("Invalid reference identity");
+        }
+        for (const auto* field : {"stableKey", "participantTag", "catalogId", "semantic"}) {
+            if (target.contains(field) && !target.value(field).isString())
+                return QStringLiteral("Invalid target identity");
+        }
+        if (reference.value("stableKey").toString().trimmed().isEmpty()
+            && reference.value("participantSlot").toString().trimmed().isEmpty())
+            return QStringLiteral("Missing reference identity");
+        const auto key = reference.value("stableKey").toString().trimmed();
+        const auto slot = reference.value("participantSlot").toString().trimmed();
+        const auto matching_reference = std::any_of(participants.begin(), participants.end(), [&](const QJsonValue& raw) {
+            const auto participant = raw.toObject();
+            return (key.isEmpty() || participant.value("stableKey").toString() == key)
+                && (slot.isEmpty() || participant.value("participantSlot").toString() == slot);
+        });
+        if (!matching_reference) return QStringLiteral("Unresolved reference identity");
+        if (target.value("bone").toString().trimmed().isEmpty()) return QStringLiteral("Missing target bone");
+    }
+    return {};
 }
 
 } // namespace
@@ -106,10 +394,13 @@ FallenDollInput::FallenDollInput(QObject* parent) : QObject(parent) {
     coalesce_timer_ = new QTimer(this);
     coalesce_timer_->setSingleShot(true);
     coalesce_timer_->setInterval(1);
+    discovery_timer_ = new QTimer(this);
+    discovery_timer_->setInterval(kDiscoveryIntervalMs);
     connect(watcher_, &QFileSystemWatcher::fileChanged, this, &FallenDollInput::read_appended);
     connect(watcher_, &QFileSystemWatcher::directoryChanged, this, &FallenDollInput::read_appended);
     connect(poll_timer_, &QTimer::timeout, this, &FallenDollInput::read_appended);
     connect(coalesce_timer_, &QTimer::timeout, this, &FallenDollInput::emit_pending_frame);
+    connect(discovery_timer_, &QTimer::timeout, this, &FallenDollInput::discover_streams);
 }
 
 void FallenDollInput::set_spool_path(const QString& path) {
@@ -121,17 +412,45 @@ void FallenDollInput::set_spool_path(const QString& path) {
     stream_file_->setFileName(spool_path_);
     offset_ = 0;
     partial_line_.clear();
+    spool_head_fingerprint_.clear();
+    discarding_oversized_line_ = false;
     target_selector_.reset();
+    reset_pending_frame();
+    current_session_id_.clear();
+    last_published_sequence_.reset();
     initial_sync_pending_ = true;
     valid_frame_seen_ = false;
     valid_frame_timer_.invalidate();
     connection_known_ = false;
     watch_current_path();
+    emit active_spool_path_changed(spool_path_);
+}
+
+void FallenDollInput::set_discovery_root(const QString& path) {
+    const auto normalized = QDir::cleanPath(path);
+    if (discovery_root_ == normalized) return;
+    discovery_root_ = normalized;
+    discover_streams();
+}
+
+void FallenDollInput::set_auto_discovery(const bool enabled) {
+    if (auto_discovery_ == enabled) return;
+    auto_discovery_ = enabled;
+    if (auto_discovery_) {
+        discover_streams();
+        if (!discovery_timer_->isActive()) discovery_timer_->start();
+    } else {
+        discovery_timer_->stop();
+    }
 }
 
 QString FallenDollInput::spool_path() const { return spool_path_; }
 
 void FallenDollInput::start() {
+    if (auto_discovery_) {
+        discover_streams();
+        if (!discovery_timer_->isActive()) discovery_timer_->start();
+    }
     watch_current_path();
     if (initial_sync_pending_) {
         const QFileInfo info(spool_path_);
@@ -148,6 +467,44 @@ void FallenDollInput::start() {
     if (!poll_timer_->isActive()) poll_timer_->start();
 }
 
+void FallenDollInput::discover_streams() {
+    if (!auto_discovery_ || discovery_root_.isEmpty()) return;
+    const QDir root(discovery_root_);
+    if (!root.exists()) return;
+
+    const auto now = QDateTime::currentDateTimeUtc();
+    QFileInfo newest;
+    QDirIterator it(discovery_root_, {QStringLiteral("*.ndjson")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QFileInfo candidate(it.next());
+        if (candidate.lastModified().toUTC().msecsTo(now) > kDiscoverySelectionWindowMs) continue;
+        QFile probe(candidate.absoluteFilePath());
+        if (!probe.open(QIODevice::ReadOnly)) continue;
+        const auto first_line = probe.readLine(kMaximumLineBytes + 1);
+        if (first_line.size() > kMaximumLineBytes || !first_line.endsWith('\n')) continue;
+        const auto first_packet = QJsonDocument::fromJson(first_line).object();
+        const auto kind = first_packet.value("type").toString();
+        const auto public_frame = first_packet.value("schema").toString() == u"motion-frame/v1";
+        const auto legacy_bones = kind == u"skeleton_binary"
+            && (first_packet.value("schema").toString().isEmpty()
+                || first_packet.value("schema").toString() == u"fallen-doll-ue-world-v1");
+        const auto lifecycle = kind == u"skeleton_frame_end"
+            && !first_packet.value("sessionId").toString().isEmpty()
+            && valid_counter(first_packet.value("frameSequence"))
+            && first_packet.value("participantCount").toInt(-1) == 0;
+        if (!public_frame && !legacy_bones && !lifecycle) continue;
+        if (!newest.exists() || candidate.lastModified() > newest.lastModified()
+            || (candidate.lastModified() == newest.lastModified()
+                && candidate.absoluteFilePath() < newest.absoluteFilePath())) {
+            newest = candidate;
+        }
+    }
+    if (newest.exists() && newest.absoluteFilePath() != spool_path_) {
+        set_spool_path(newest.absoluteFilePath());
+    }
+}
+
 void FallenDollInput::watch_current_path() {
     if (spool_path_.isEmpty()) return;
     const QFileInfo info(spool_path_);
@@ -160,7 +517,7 @@ void FallenDollInput::read_appended() {
     watch_current_path();
     if (!QFileInfo::exists(spool_path_)) {
         if (stream_file_->isOpen()) stream_file_->close();
-        publish_connection(false, tr("Waiting for Fallen Doll bone stream"));
+        publish_connection(false, tr("Waiting for motion stream"));
         return;
     }
     if (!stream_file_->isOpen()) {
@@ -173,17 +530,48 @@ void FallenDollInput::read_appended() {
     if (stream_file_->size() < offset_) {
         offset_ = 0;
         partial_line_.clear();
+        discarding_oversized_line_ = false;
+        reset_pending_frame();
+        target_selector_.reset();
+        current_session_id_.clear();
+        last_published_sequence_.reset();
+        spool_head_fingerprint_.clear();
+    }
+    if (stream_file_->seek(0)) {
+        const auto head = stream_file_->readLine(kMaximumLineBytes + 1);
+        if (head.endsWith('\n') && !spool_head_fingerprint_.isEmpty()
+            && head != spool_head_fingerprint_) {
+            offset_ = 0;
+            partial_line_.clear();
+            discarding_oversized_line_ = false;
+            reset_pending_frame();
+            target_selector_.reset();
+            current_session_id_.clear();
+            last_published_sequence_.reset();
+        }
+        if (head.endsWith('\n')) spool_head_fingerprint_ = head;
     }
     if (!stream_file_->seek(offset_)) return;
-    partial_line_ += stream_file_->readAll();
-    offset_ = stream_file_->pos();
-    while (true) {
-        const auto newline = partial_line_.indexOf('\n');
-        if (newline < 0) break;
-        const auto line = partial_line_.left(newline);
-        partial_line_.remove(0, newline + 1);
-        consume_line(line);
+    while (!stream_file_->atEnd()) {
+        const auto chunk = stream_file_->read(64 * 1024);
+        if (chunk.isEmpty()) break;
+        for (const auto byte : chunk) {
+            if (byte == '\n') {
+                if (!discarding_oversized_line_) consume_line(partial_line_);
+                partial_line_.clear();
+                discarding_oversized_line_ = false;
+            } else if (!discarding_oversized_line_) {
+                if (partial_line_.size() >= kMaximumLineBytes) {
+                    partial_line_.clear();
+                    discarding_oversized_line_ = true;
+                    validation_error_ = tr("Motion frame exceeds input size limit");
+                } else {
+                    partial_line_.append(byte);
+                }
+            }
+        }
     }
+    offset_ = stream_file_->pos();
     publish_freshness();
 }
 
@@ -194,17 +582,28 @@ void FallenDollInput::set_reference_participant(const QString& reference) {
     target_selector_.reset();
 }
 
-void FallenDollInput::record_valid_frame() {
+void FallenDollInput::record_valid_frame(const MotionFrame& frame) {
+    validation_error_.clear();
     valid_frame_timer_.restart();
     valid_frame_seen_ = true;
-    publish_connection(true, tr("Fallen Doll stream connected"));
+    last_frame_detail_ = tr("Motion stream connected");
+    if (!frame.edition.empty()) last_frame_detail_ += " · " + QString::fromStdString(frame.edition);
+    if (!frame.state.empty() && frame.state != "active") {
+        last_frame_detail_ += " · " + QString::fromStdString(frame.state);
+        if (!frame.reason.empty()) last_frame_detail_ += " (" + QString::fromStdString(frame.reason) + ")";
+    }
+    publish_connection(true, last_frame_detail_);
 }
 
 void FallenDollInput::publish_freshness() {
+    if (!validation_error_.isEmpty()) {
+        publish_connection(false, validation_error_);
+        return;
+    }
     const auto fresh = valid_frame_seen_ && valid_frame_timer_.isValid()
         && valid_frame_timer_.elapsed() <= kFreshFrameTimeoutMs;
-    publish_connection(fresh, fresh ? tr("Fallen Doll stream connected")
-                                   : tr("Waiting for fresh Fallen Doll bone frames"));
+    publish_connection(fresh, fresh ? last_frame_detail_
+                                   : tr("Waiting for fresh motion frames"));
 }
 
 void FallenDollInput::publish_connection(const bool connected, const QString& detail) {
@@ -223,17 +622,67 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         consume_motion_frame(packet);
         return;
     }
+    const auto declared_schema = packet.value("schema").toString();
+    if (declared_schema.startsWith(u"motion-frame/") && declared_schema != u"motion-frame/v1") {
+        validation_error_ = tr("Unsupported motion schema: ") + declared_schema;
+        publish_connection(false, validation_error_);
+        return;
+    }
+    if (packet.value("type").toString() == u"skeleton_frame_end") {
+        consume_frame_end(packet);
+        return;
+    }
     if (packet.value("type").toString() != u"skeleton_binary") return;
+    const auto wire_schema = packet.value("schema").toString();
+    if (!wire_schema.isEmpty() && wire_schema != u"fallen-doll-ue-world-v1") {
+        validation_error_ = tr("Unsupported motion schema: ") + wire_schema;
+        publish_connection(false, validation_error_);
+        return;
+    }
     const auto timestamp = packet.value("timestampMs").toVariant().toLongLong();
     if (timestamp <= 0) return;
     const auto trailer = packet.value("trailer").toObject();
-    if (pending_timestamp_ >= 0 && pending_timestamp_ != timestamp) emit_pending_frame();
+    if (trailer.contains("targetFrames") && !trailer.value("targetFrames").isNull()) {
+        const auto error = validate_target_frames(trailer.value("targetFrames"));
+        if (!error.isEmpty()) {
+            validation_error_ = error;
+            publish_connection(false, validation_error_);
+            return;
+        }
+    }
+    const auto session_id = packet.value("sessionId").toString();
+    const auto frame_sequence = packet.value("frameSequence").toVariant().toLongLong();
+    const auto explicit_boundary = !session_id.isEmpty() && packet.value("frameSequence").isDouble()
+        && packet.value("frameParticipantCount").isDouble();
+    if (explicit_boundary && (!valid_counter(packet.value("frameSequence"))
+        || !valid_counter(packet.value("frameParticipantCount"))
+        || !valid_counter(packet.value("frameIndex"))
+        || packet.value("frameParticipantCount").toInt() > 64
+        || packet.value("frameIndex").toInt() >= packet.value("frameParticipantCount").toInt())) return;
+    if (explicit_boundary && session_id == current_session_id_ && last_published_sequence_
+        && static_cast<quint64>(frame_sequence) <= *last_published_sequence_) return;
+    if (pending_timestamp_ >= 0 && (pending_timestamp_ != timestamp || pending_session_id_ != session_id
+        || (explicit_boundary && pending_frame_sequence_ != frame_sequence))) {
+        if (pending_explicit_boundary_) reset_pending_frame();
+        else emit_pending_frame();
+    }
+    if (!session_id.isEmpty() && session_id != current_session_id_) {
+        target_selector_.reset();
+        current_session_id_ = session_id;
+        last_published_sequence_.reset();
+    }
     if (pending_timestamp_ < 0) {
         pending_timestamp_ = timestamp;
+        pending_session_id_ = session_id;
+        pending_frame_sequence_ = explicit_boundary ? frame_sequence : -1;
+        pending_participant_count_ = explicit_boundary ? packet.value("frameParticipantCount").toInt(-1) : -1;
+        pending_explicit_boundary_ = explicit_boundary;
         pending_frame_ = {};
         pending_frame_.game_id = "fallen-doll";
         pending_frame_.schema = "motion-frame/v1";
-        pending_frame_.sequence = ++sequence_;
+        pending_frame_.sequence = explicit_boundary ? static_cast<quint64>(frame_sequence) : ++sequence_;
+        pending_frame_.session_id = session_id.toStdString();
+        pending_frame_.state = trailer.value("hanimeActive").toBool() ? "active" : "inactive";
         pending_frame_.monotonic_time = std::chrono::milliseconds{timestamp};
         pending_frame_.action_active = trailer.value("hanimeActive").toBool();
         pending_frame_.action_id = trailer.value("hanimeId").toString().toStdString();
@@ -241,49 +690,22 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         pending_confirmed_target_bones_.clear();
         pending_participant_slots_.clear();
         pending_target_bones_by_slot_.clear();
+        pending_contact_pairs_.clear();
+        pending_geometry_by_participant_.clear();
+        pending_seen_keys_.clear();
+        pending_seen_indexes_.clear();
     }
     const auto direct_geometry = trailer.value("directGeometry").toObject();
-    const auto plane = direct_geometry.value("referencePlane").toObject();
-    const auto center_bone = plane.value("centerBone").toString();
-    const auto forward_bone = plane.value("forwardBone").toString();
-    const auto left_bone = plane.value("leftBone").toString();
-    const auto right_bone = plane.value("rightBone").toString();
-    if (!center_bone.isEmpty() && !forward_bone.isEmpty() && !left_bone.isEmpty() && !right_bone.isEmpty()) {
-        pending_frame_.reference_plane = motion_bridge::BodyReferencePlane{
-            plane.value("mode").toString().toStdString(),
-            center_bone.toStdString(),
-            forward_bone.toStdString(),
-            left_bone.toStdString(),
-            right_bone.toStdString(),
-        };
-    }
-    const auto target_semantic = direct_geometry.value("targetSemantic").toString();
-    if (!target_semantic.isEmpty()) {
-        pending_frame_.l0_reference_length = true;
-        const auto l0_min = direct_geometry.value("l0MinMeters");
-        const auto l0_max = direct_geometry.value("l0MaxMeters");
-        if (l0_min.isDouble() && l0_max.isDouble() && l0_max.toDouble() > l0_min.toDouble()) {
-            pending_frame_.direct_l0_min_meters = l0_min.toDouble();
-            pending_frame_.direct_l0_max_meters = l0_max.toDouble();
-        }
-        pending_frame_.direct_l0_inverted = direct_geometry.value("l0Inverted").toBool();
-        const auto output_axes = direct_geometry.value("outputAxes").toArray();
-        if (!output_axes.isEmpty()) {
-            pending_frame_.active_axes.fill(false);
-            constexpr std::array<const char*, 6> names{"L0", "L1", "L2", "R0", "R1", "R2"};
-            for (const auto& raw_axis : output_axes) {
-                const auto axis = raw_axis.toString();
-                for (std::size_t index = 0; index < names.size(); ++index) {
-                    if (axis == QString::fromLatin1(names[index])) pending_frame_.active_axes[index] = true;
-                }
-            }
-        }
-    }
     Participant participant;
     participant.stable_key = packet.value("stableKey").toString().toStdString();
     participant.skeleton_id = packet.value("modelName").toString().toStdString();
     participant.role = trailer.value("role").toString().toStdString();
     participant.participant_tag = trailer.value("participantTag").toString().toStdString();
+    participant.catalog_id = trailer.value("catalogId").toString().toStdString();
+    participant.participant_slot = trailer.value("participantSlot").toString().toStdString();
+    if (!participant.stable_key.empty() && !direct_geometry.isEmpty()) {
+        pending_geometry_by_participant_.insert_or_assign(participant.stable_key, direct_geometry);
+    }
     participant.target_frames = target_contact_frames(trailer.value("targetFrames"));
     for (const auto& raw_bone_name : trailer.value("contactBones").toArray()) {
         const auto bone_name = raw_bone_name.toString();
@@ -293,6 +715,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     }
     for (const auto& raw_pair : trailer.value("contactPairs").toArray()) {
         const auto pair = raw_pair.toObject();
+        pending_contact_pairs_.push_back(pair);
         const auto reference_slot = pair.value("reference").toObject().value("participantSlot").toString().trimmed().toStdString();
         const auto target_bone = pair.value("target").toObject().value("bone").toString().trimmed().toStdString();
         if (reference_slot.empty() || target_bone.empty()) continue;
@@ -325,8 +748,87 @@ void FallenDollInput::consume_line(const QByteArray& line) {
             participant.bones.insert_or_assign("Penis09", virtual_pose);
         }
     }
+    if (pending_explicit_boundary_) {
+        const auto index = packet.value("frameIndex").toInt(-1);
+        if (participant.stable_key.empty() || !pending_seen_keys_.insert(participant.stable_key).second
+            || !pending_seen_indexes_.insert(index).second) {
+            reset_pending_frame();
+            return;
+        }
+    }
     if (!participant.bones.empty()) pending_frame_.participants.push_back(std::move(participant));
-    if (!coalesce_timer_->isActive()) coalesce_timer_->start();
+    if (!pending_explicit_boundary_ && !coalesce_timer_->isActive()) coalesce_timer_->start();
+}
+
+void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
+    const auto session = packet.value("sessionId").toString();
+    const auto sequence = packet.value("frameSequence").toVariant().toLongLong();
+    const auto count = packet.value("participantCount").toInt(-1);
+    const auto state = packet.value("state").toString();
+    if (count == 0 && pending_timestamp_ >= 0
+        && (session != pending_session_id_ || sequence != pending_frame_sequence_)) reset_pending_frame();
+    if (count == 0 && pending_timestamp_ < 0 && !session.isEmpty()
+        && (state == u"inactive" || state == u"waiting" || state == u"stopped" || state == u"error")) {
+        if (current_session_id_ != session) {
+            target_selector_.reset();
+            current_session_id_ = session;
+            last_published_sequence_.reset();
+        }
+        if (last_published_sequence_ && static_cast<quint64>(sequence) <= *last_published_sequence_) return;
+        MotionFrame frame;
+        frame.game_id = "fallen-doll";
+        frame.session_id = session.toStdString();
+        frame.sequence = static_cast<quint64>(sequence);
+        frame.state = state.toStdString();
+        frame.reason = packet.value("reason").toString().toStdString();
+        frame.edition = packet.value("edition").toString().toStdString();
+        frame.runtime_variant = packet.value("runtimeVariant").toString().toStdString();
+        frame.exporter_version = packet.value("exporterVersion").toString().toStdString();
+        if (packet.value("sampleUnixMs").isDouble()) frame.sample_unix_ms = packet.value("sampleUnixMs").toVariant().toLongLong();
+        frame.clock_kind = packet.value("clockKind").toString().toStdString();
+        frame.monotonic_time = std::chrono::milliseconds{packet.value("timestampMs").toVariant().toLongLong()};
+        record_valid_frame(frame);
+        last_published_sequence_ = frame.sequence;
+        emit frame_ready(std::move(frame));
+        return;
+    }
+    if (!pending_explicit_boundary_ || pending_timestamp_ < 0 || session != pending_session_id_
+        || sequence != pending_frame_sequence_) return;
+    if (count < 0 || count != pending_participant_count_ || count != static_cast<int>(pending_frame_.participants.size())) {
+        reset_pending_frame();
+        return;
+    }
+    if (state != u"active" && state != u"inactive" && state != u"waiting"
+        && state != u"stopped" && state != u"error" && state != u"unavailable") {
+        reset_pending_frame();
+        return;
+    }
+    pending_frame_.state = state.toStdString();
+    pending_frame_.reason = packet.value("reason").toString().toStdString();
+    pending_frame_.edition = packet.value("edition").toString().toStdString();
+    pending_frame_.runtime_variant = packet.value("runtimeVariant").toString().toStdString();
+    pending_frame_.exporter_version = packet.value("exporterVersion").toString().toStdString();
+    if (packet.value("sampleUnixMs").isDouble()) pending_frame_.sample_unix_ms = packet.value("sampleUnixMs").toVariant().toLongLong();
+    pending_frame_.clock_kind = packet.value("clockKind").toString().toStdString();
+    pending_frame_.action_active = state == u"active" && pending_frame_.action_active;
+    emit_pending_frame();
+}
+
+void FallenDollInput::reset_pending_frame() {
+    coalesce_timer_->stop();
+    pending_frame_ = {};
+    pending_timestamp_ = -1;
+    pending_session_id_.clear();
+    pending_frame_sequence_ = -1;
+    pending_participant_count_ = -1;
+    pending_explicit_boundary_ = false;
+    pending_confirmed_target_bones_.clear();
+    pending_contact_pairs_.clear();
+    pending_geometry_by_participant_.clear();
+    pending_seen_keys_.clear();
+    pending_seen_indexes_.clear();
+    pending_participant_slots_.clear();
+    pending_target_bones_by_slot_.clear();
 }
 
 void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
@@ -334,18 +836,61 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
     // reader as Fallen Doll's compact stream. An external game only needs to
     // append one complete motion-frame/v1 JSON object per line; no DLL loading
     // or game-specific code is ever run inside Motion Bridge.
-    emit_pending_frame();
+    if (pending_explicit_boundary_) reset_pending_frame();
+    else emit_pending_frame();
+    const auto validation = validate_public_packet(packet);
+    if (!validation.isEmpty()) {
+        validation_error_ = tr("Invalid motion frame: ") + validation;
+        publish_connection(false, validation_error_);
+        return;
+    }
+    const auto required = packet.value("requiredCapabilities").toArray();
+    constexpr std::array<const char*, 5> supported{"contact-pairs/v1", "target-frames/v1", "direct-geometry/v1", "lifecycle/v1", "contact-mapping/v1"};
+    for (const auto& capability : required) {
+        if (!capability.isString()) {
+            validation_error_ = tr("Invalid required capability");
+            publish_connection(false, validation_error_);
+            return;
+        }
+        const auto value = capability.toString().toStdString();
+        if (std::find_if(supported.begin(), supported.end(), [&value](const char* item) { return value == item; }) == supported.end()) {
+            validation_error_ = tr("Unsupported required capability: ") + capability.toString();
+            publish_connection(false, validation_error_);
+            return;
+        }
+    }
+    if (packet.value("gameId").toString().trimmed().isEmpty()
+        || !packet.value("sequence").isDouble() || !packet.value("monotonicUs").isDouble()
+        || !packet.value("action").isObject() || !packet.value("participants").isArray()) return;
+    const auto state = packet.value("state").toString();
     MotionFrame frame;
     frame.schema = "motion-frame/v1";
     frame.game_id = packet.value("gameId").toString().toStdString();
     frame.sequence = packet.value("sequence").toVariant().toULongLong();
     frame.monotonic_time = std::chrono::microseconds{packet.value("monotonicUs").toVariant().toLongLong()};
+    frame.capture_monotonic_us = frame.monotonic_time.count();
+    frame.session_id = packet.value("sessionId").toString().toStdString();
+    frame.state = state.toStdString();
+    if (!frame.session_id.empty() && current_session_id_ != QString::fromStdString(frame.session_id)) {
+        target_selector_.reset();
+        current_session_id_ = QString::fromStdString(frame.session_id);
+        last_published_sequence_.reset();
+    }
+    if (!frame.session_id.empty() && last_published_sequence_ && frame.sequence <= *last_published_sequence_) return;
+    frame.reason = packet.value("reason").toString().toStdString();
+    frame.edition = packet.value("edition").toString().toStdString();
     const auto action = packet.value("action").toObject();
     frame.action_active = action.value("active").toBool();
     frame.action_id = action.value("id").toString().toStdString();
     frame.action_category = action.value("category").toString().toStdString();
     const auto direct_geometry = packet.value("directGeometry").toObject();
-    frame.direct_l0_inverted = direct_geometry.value("l0Inverted").toBool();
+    apply_geometry(frame, direct_geometry);
+    const auto mapping = packet.value("contactMapping").toObject();
+    if (!mapping.isEmpty()) {
+        for (const auto* field : {"originBone", "directionBone", "tipBone", "supportBone", "targetBone"}) {
+            if (mapping.contains(field) && mapping.value(field).toString().trimmed().isEmpty()) return;
+        }
+    }
     for (const auto& raw_participant : packet.value("participants").toArray()) {
         const auto raw = raw_participant.toObject();
         Participant participant;
@@ -353,6 +898,8 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
         participant.role = raw.value("role").toString().toStdString();
         participant.skeleton_id = raw.value("skeletonId").toString().toStdString();
         participant.participant_tag = raw.value("participantTag").toString().toStdString();
+        participant.catalog_id = raw.value("catalogId").toString().toStdString();
+        participant.participant_slot = raw.value("participantSlot").toString().toStdString();
         participant.target_frames = target_contact_frames(raw.value("targetFrames"));
         for (const auto& raw_bone : raw.value("bones").toArray()) {
             const auto bone = raw_bone.toObject();
@@ -362,16 +909,61 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
             if (name.isEmpty() || !position || !rotation) continue;
             participant.bones.emplace(name.toStdString(), BonePose{name.toStdString(), *position, *rotation});
         }
+        if (!mapping.isEmpty()) alias_contact_mapping(participant, mapping);
+        if (!direct_geometry.isEmpty()) apply_axis_fallback(participant, direct_geometry);
         if (!participant.bones.empty()) frame.participants.push_back(std::move(participant));
     }
-    if (frame.game_id.empty() || frame.participants.empty()) return;
-    if (frame.sequence == 0) frame.sequence = ++sequence_;
-    record_valid_frame();
+    if (frame.participants.empty() && frame.action_active) return;
+    std::vector<std::string> candidates;
+    const auto mapped_target = mapping.value("targetBone").toString().trimmed().toStdString();
+    if (!mapped_target.empty()) candidates.push_back(mapped_target);
+    for (const auto& raw : packet.value("contactBones").toArray()) {
+        const auto value = raw.toString().trimmed().toStdString();
+        if (!value.empty() && std::find(candidates.begin(), candidates.end(), value) == candidates.end()) candidates.push_back(value);
+    }
+    std::unordered_map<std::string, std::vector<ContactCandidate>> pairs_by_reference;
+    for (const auto& raw : packet.value("contactPairs").toArray()) {
+        const auto pair = raw.toObject();
+        const auto reference = pair.value("reference").toObject();
+        auto reference_key = reference.value("stableKey").toString().trimmed().toStdString();
+        if (reference_key.empty()) {
+            const auto slot = reference.value("participantSlot").toString().trimmed().toStdString();
+            for (const auto& participant : frame.participants) {
+                if (!slot.empty() && participant.participant_slot == slot) { reference_key = participant.stable_key; break; }
+            }
+        }
+        const auto candidate = contact_candidate(pair.value("target").toObject());
+        if (reference_key.empty() || candidate.bone.empty()) continue;
+        pairs_by_reference[reference_key].push_back(candidate);
+        if (std::find(candidates.begin(), candidates.end(), candidate.bone) == candidates.end()) candidates.push_back(candidate.bone);
+    }
+    if (candidates.empty()) {
+        for (const auto& participant : frame.participants) {
+            for (const auto& target_frame : participant.target_frames) {
+                if (std::find(candidates.begin(), candidates.end(), target_frame.source_bone) == candidates.end())
+                    candidates.push_back(target_frame.source_bone);
+            }
+        }
+    }
+    if (frame.action_active && !packet.value("contactPairs").toArray().isEmpty() && pairs_by_reference.empty()) {
+        frame.target_selection_required = true;
+    } else if (frame.action_active && !candidates.empty()) {
+        (void)target_selector_.alias_target(frame, candidates, "Penis01", "M_Gen",
+            preferred_reference_participant_, {}, pairs_by_reference);
+    } else if (!frame.action_active) {
+        target_selector_.reset();
+    }
+    record_valid_frame(frame);
+    if (!frame.session_id.empty()) last_published_sequence_ = frame.sequence;
     emit frame_ready(std::move(frame));
 }
 
 void FallenDollInput::emit_pending_frame() {
-    if (pending_timestamp_ < 0 || pending_frame_.participants.empty()) return;
+    if (pending_timestamp_ < 0) return;
+    if (pending_frame_.participants.empty()) {
+        reset_pending_frame();
+        return;
+    }
     // The UE4SS stream keeps each participant's real bone names.  MotionEngine
     // deliberately consumes a stable canonical target name, so resolve the
     // action/profile semantic once all same-timestamp participants have been
@@ -383,18 +975,51 @@ void FallenDollInput::emit_pending_frame() {
             candidate_bones_by_reference.emplace(participant_key, target_bones->second);
         }
     }
-    (void)target_selector_.alias_target(
-        pending_frame_,
-        contact_target_candidates(pending_confirmed_target_bones_),
-        "Penis01",
-        "M_Gen",
-        preferred_reference_participant_,
-        candidate_bones_by_reference);
-    record_valid_frame();
+    std::unordered_map<std::string, std::vector<ContactCandidate>> pairs_by_reference;
+    bool unresolved_pair = false;
+    for (const auto& pair : pending_contact_pairs_) {
+        const auto reference = pair.value("reference").toObject();
+        const auto candidate = contact_candidate(pair.value("target").toObject());
+        if (candidate.bone.empty()) continue;
+        auto reference_key = reference.value("stableKey").toString().trimmed().toStdString();
+        const auto slot = reference.value("participantSlot").toString().trimmed().toStdString();
+        if (reference_key.empty()) {
+            for (const auto& [key, current_slot] : pending_participant_slots_) {
+                if (slot == current_slot) { reference_key = key; break; }
+            }
+        }
+        const auto known_slot = pending_participant_slots_.find(reference_key);
+        if (reference_key.empty() || (!slot.empty()
+            && (known_slot == pending_participant_slots_.end() || known_slot->second != slot))) {
+            unresolved_pair = true;
+            continue;
+        }
+        pairs_by_reference[reference_key].push_back(candidate);
+    }
+    if (unresolved_pair || (!pending_contact_pairs_.empty() && pairs_by_reference.empty())) {
+        pending_frame_.target_selection_required = true;
+    } else {
+        (void)target_selector_.alias_target(
+            pending_frame_,
+            contact_target_candidates(pending_confirmed_target_bones_),
+            "Penis01",
+            "M_Gen",
+            preferred_reference_participant_,
+            candidate_bones_by_reference,
+            pairs_by_reference);
+    }
+    for (const auto& participant : pending_frame_.participants) {
+        if (!pending_frame_.resolved_reference_participant_key.empty()
+            && participant.stable_key != pending_frame_.resolved_reference_participant_key) continue;
+        if (pending_frame_.resolved_reference_participant_key.empty()
+            && !preferred_reference_participant_.empty() && participant.stable_key != preferred_reference_participant_) continue;
+        if (!participant.bones.contains("Penis01")) continue;
+        const auto geometry = pending_geometry_by_participant_.find(participant.stable_key);
+        if (geometry != pending_geometry_by_participant_.end()) apply_geometry(pending_frame_, geometry->second, true);
+        break;
+    }
+    record_valid_frame(pending_frame_);
+    if (pending_explicit_boundary_) last_published_sequence_ = pending_frame_.sequence;
     emit frame_ready(std::move(pending_frame_));
-    pending_frame_ = {};
-    pending_timestamp_ = -1;
-    pending_confirmed_target_bones_.clear();
-    pending_participant_slots_.clear();
-    pending_target_bones_by_slot_.clear();
+    reset_pending_frame();
 }

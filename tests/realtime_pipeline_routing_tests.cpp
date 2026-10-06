@@ -1,8 +1,13 @@
 #include "device_router.hpp"
+#include "fallen_doll_input.hpp"
 #include "motion_bridge_settings.hpp"
 #include "realtime_pipeline.hpp"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 
 #include <cstdlib>
 #include <iostream>
@@ -35,6 +40,42 @@ private:
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
     ReferenceParticipantSettingRestore restore_setting;
+
+    QTemporaryDir discovery_root;
+    if (!discovery_root.isValid()) {
+        std::cerr << "Could not create stream-discovery test directory\n";
+        return EXIT_FAILURE;
+    }
+    const auto older_dir = QDir(discovery_root.path()).filePath("older/runtime");
+    const auto newer_dir = QDir(discovery_root.path()).filePath("newer/runtime");
+    QDir().mkpath(older_dir);
+    QDir().mkpath(newer_dir);
+    const auto older_path = QDir(older_dir).filePath("older.ndjson");
+    const auto newer_path = QDir(newer_dir).filePath("newer.ndjson");
+    QFile older(older_path);
+    QFile newer(newer_path);
+    if (!older.open(QIODevice::WriteOnly) || !newer.open(QIODevice::WriteOnly)) {
+        std::cerr << "Could not create stream-discovery test files\n";
+        return EXIT_FAILURE;
+    }
+    older.close();
+    newer.write("{\"schema\":\"motion-frame/v1\",\"gameId\":\"newer\",\"sequence\":0,\"monotonicUs\":0,\"action\":{\"active\":false},\"participants\":[]}\n");
+    newer.close();
+    if (!older.open(QIODevice::ReadWrite)
+        || !older.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-2), QFileDevice::FileModificationTime)) {
+        std::cerr << "Could not age stream-discovery test file\n";
+        return EXIT_FAILURE;
+    }
+    older.close();
+    FallenDollInput discovery_input;
+    discovery_input.set_spool_path(older_path);
+    discovery_input.set_discovery_root(discovery_root.path());
+    discovery_input.set_auto_discovery(true);
+    if (discovery_input.spool_path() != QDir::cleanPath(newer_path)) {
+        std::cerr << "Auto-discovery did not select the newest stream\n";
+        return EXIT_FAILURE;
+    }
+
     RealtimePipeline pipeline;
     auto* router = pipeline.findChild<DeviceRouter*>();
     if (router == nullptr) {

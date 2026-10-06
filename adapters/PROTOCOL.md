@@ -1,0 +1,77 @@
+# Motion input contract
+
+## Responsibilities and coordinates
+
+The producer identifies the active action and exact participants, reads their functional bones, and declares contact semantics. The consumer validates a complete sample, resolves its contact, calculates motion, and applies user output settings. Recognition alone does not prove the contact mapping or resulting motion is correct.
+
+All positions in a frame share one world coordinate system and are measured in metres. Quaternions are normalized rotations in `[w,x,y,z]` order, consistent with those positions. A producer with a different basis must convert both positions and rotations coherently. No implicit centimetre conversion is performed on public bone positions. The legacy `axisFallback.lengthCm` field is explicitly centimetres.
+
+The six output axis names are `L0`, `L1`, `L2`, `R0`, `R1`, `R2`. An input axis declaration limits the calculated output; it does not add device transport capabilities. In particular, the current Intiface route sends its selected linear feature, while USB/Wi-Fi TCode can carry all six axes.
+
+## Public complete frames
+
+`motion-frame/v1` is one complete JSON object per NDJSON line. Required fields are `schema`, `gameId`, `sequence`, `monotonicUs`, `action`, and `participants`. `sequence` and `monotonicUs` are nonnegative integers; zero is valid. Use integers at most `9007199254740991` for interoperable JSON numeric handling.
+
+Use a new nonempty `sessionId` for every producer restart. Keep `sequence` increasing within the session. `monotonicUs` is the producer's capture clock in microseconds, not a receiver clock or a counter multiplied by a nominal frame period. Device timeout and return timing use the receiver's own elapsed clock; cross-process timestamps must not be subtracted without clock synchronization.
+
+`action.active` is a boolean. `action.id` and `action.category` identify the current action. Optional `state` is one of `active`, `inactive`, `waiting`, `stopped`, or `error`; `reason` explains a non-active state. Non-active updates can have an empty `participants` array. Publish a state transition promptly rather than leaving the receiver to infer every transition from a timeout. A crashed producer still requires timeout handling.
+
+Each participant has a nonempty unique `stableKey` and an array of uniquely named bones. `participantTag`, `participantSlot`, `catalogId`, `role`, and `skeletonId` provide additional identity and selection metadata. Stable keys distinguish simultaneous actors, including actors sharing the same skeleton. They are session-scoped and must not be recycled for a different live actor.
+
+The receiver limits a line to 4 MiB, a public frame to 64 participants, and each participant to 512 bones. Oversized lines are discarded through the next newline so their tail cannot be interpreted as a new record. These are defensive limits, not recommended sample sizes; export only functional bones.
+
+## Functional mapping and contact selection
+
+Optional root `contactMapping` supplies `originBone`, `directionBone`, `tipBone`, `supportBone`, and `targetBone` in the producer's native bone names. Omitted fields use the existing functional names `Penis01`, `Penis02`, `Penis09`, `M_Hips`, and `M_Gen`. This in-band mapping is the supported extension point; the descriptive `adapter.json` is not loaded as runtime configuration.
+
+`contactBones` is an ordered list of candidate contact bone names. `contactPairs` narrows those choices for a reference participant:
+
+```json
+{"reference":{"stableKey":"reference:1"},"target":{"stableKey":"target:1","bone":"entrance"}}
+```
+
+A reference can instead use `participantSlot`. A target may also declare `participantTag` and/or `catalogId`. Every supplied identity constraint must match. A missing explicitly named target must not be replaced by a different nearby actor. Without explicit identity, priority and distance selection remain available for older producers. A `semantic` label describes the contact; it does not authorize guessing a bone name.
+
+Participant `targetFrames` describes a contact surface using `sourceBone`, `originBone`, `forwardBone`, `leftBone`, and `rightBone`. Supported modes are `plane_normal`, `axis_tangent`, and `plane_intersection`. `translationMode: "plane_intersection"` additionally requests surface intersection for translation. These bone references remain native names. Selecting a target must select its corresponding contact frame before motion calculation.
+
+Public and Fallen Doll inputs validate declared contact models with the same rules: known fields must have the declared types, calibrated orientation axes must be complete and distinct, and paired L0 limits must increase. A participant cannot declare two frames for the same source bone. Missing sampled direction bones are allowed; a malformed declaration is rejected rather than silently changing the calculation. Older Fallen Doll records may omit contact frames or use a null placeholder.
+
+An entrance frame may explicitly declare `contactSemantic: "vaginal_origin"` together with plane intersection. This selects the vaginal contact model: L0 uses the live reference-axis length unless an adapter supplies an explicit calibrated L0 range; L1/L2 use shaft-local transverse displacement normalized by that same length. Rotation uses the relative entrance plane and reference basis, without an activation-frame zero. Swing is removed before calculating axial twist; opposite surface normals and the half-turn symmetry of the pelvic lateral line are equivalent. Reliable small-angle entrance motion is the intended domain, not unrestricted body revolutions. An unreliable entrance orientation holds and then returns only its rotations while available positions continue. `ContactStatus.rotation_valid` distinguishes current geometry from held/returning rotations. The adapter must use stable torso landmarks, not deforming surface bones. Unknown optional contact semantics retain the generic model. A bone alias or action name never opts into this model.
+
+`anal_origin` and `mouth_origin` select the corresponding entrance model with the same independent position/orientation handling. A mouth frame can declare `orientationOriginBone` as a rigid head origin and use `leftBone`/`rightBone` for the eyeball origins: head-to-eye-midpoint defines the face direction, independently of the jaw contact point. This is a geometric direction estimate; its anatomical offset and in-game validity still need edition-specific checks. It takes priority over lip-surface orientation.
+
+`right_hand`, `left_hand`, `right_foot`, `left_foot`, `right_breast_contact`, and `left_breast_contact` select surface contact. The surface normal is not treated as an insertion axis. Hands/feet retain the longitudinal tangent defined by their lateral landmarks and surface normal for swing, including rotation within the surface; their radial normal supplies twist. Breasts use the closest shaft direction in the surface for swing and their declared lateral tangent for twist. `orientationBone`, `orientationUpAxis`, and `orientationRightAxis` can instead supply an explicitly calibrated rigid-bone basis. That declaration must be complete and its signed axes distinct; it takes priority over surface landmarks.
+
+Held contact rotations expire after the hold/return interval. Restored geometry starts from its current angle rather than unwrapping against an expired angle. Demo and Playtest samplers keep a declared target contact when at least one source/origin position pair can be read, and emit only successfully read bones. Missing orientation landmarks and unselected-side candidates therefore reach the engine's rotation/selection degradation paths. References and older contracts without target frames still require their complete bone set. An explicitly required secondary contact remains an engine constraint; its absence never silently enables a single-sided contact.
+
+Explicit inactive/stopped frames reset angular continuity, gain envelopes and live travel learning while preserving the existing output hold/return path and cached travel profiles. A brief waiting/error frame retains bounded continuity, so a transient sampling gap does not reverse a rotation crossing its representation seam.
+
+Surface L0 retains the legacy input window unless the adapter supplies `l0MinMeters`/`l0MaxMeters` on the selected frame, root direct calibration, or explicit reference-length normalization. Root direct calibration has highest priority, followed by the selected contact's calibrated range. The historic Alet Hand01/02/03 declaration preserves 0.08–0.27 metres and its declared right-hand axes. Historical runtime/replay confirmation was recorded for Hand01; the inherited Hand02/03 declarations and their use in current editions do not establish fresh runtime validation. This range is not a universal physical shaft length. All declared contact models use shaft-local transverse positions, avoiding axial leakage into surge/sway.
+
+An explicit `secondaryOriginBone` on a surface contact requests the midpoint of two simultaneous contacts on the selected participant. If that required position is unavailable, the contact is held/returned rather than silently switching to one side. Merely emitting both side candidates never requests averaging: priority, contact pairing, and selection locking still determine the primary contact. Contact-basis fields are included in the binding identity so held rotations cannot cross different sides or calibrations.
+
+Root `directGeometry` supports a `referencePlane`, L0 normalization/calibrated minimum and maximum in metres, `l0Inverted`, `outputAxes`, and an optional axis fallback. A calibrated maximum must exceed the minimum. L0 inversion composes with the user's inversion override. An explicit axis list is authoritative; unknown names are invalid. Optional `targetBasis.up` and `targetBasis.right` declare signed local axes (`+local_x`, `-local_x`, `+local_y`, `-local_y`, `+local_z`, `-local_z`) for the single-bone orientation fallback. A selected contact surface takes precedence. Surface landmarks describe geometry, not a full skeleton.
+
+## Compatibility and required capabilities
+
+Optional `capabilities` advertises features. `requiredCapabilities` lists features necessary to interpret a frame correctly. Recognized feature identifiers are `contact-pairs/v1`, `target-frames/v1`, `direct-geometry/v1`, `contact-mapping/v1`, and `lifecycle/v1`. Unknown optional fields can be ignored. Unknown required capabilities are rejected rather than silently approximated.
+
+Existing v1 frames without capability declarations remain supported. Producers should require the features whose omission would select a different actor or calculate different geometry. Schema version changes are distinct from Mod release versions. An exporter version is useful diagnostics but is not a capability negotiation mechanism.
+
+## Fallen Doll compatibility stream
+
+Existing `fallen-doll-ue-world-v1` records use `type: "skeleton_binary"` despite carrying JSON bones. Older records contain one participant per line, grouped by `timestampMs`; this legacy format has no reliable complete-frame marker.
+
+Updated producers add `sessionId`, `frameSequence`, `frameParticipantCount`, and `frameIndex` to participant records, and finish a sample with a `skeleton_frame_end` record containing `sessionId`, `frameSequence`, `participantCount`, and `state`. The consumer must wait for the terminator and validate count and identities before publishing. Incomplete samples must never be joined to a different session or frame. Lifecycle terminators can describe a frame with no participants.
+
+Historical Fallen Doll serializers emit `outputAxes: []` when no axis restriction was supplied. The Fallen Doll compatibility reader retains the old unrestricted default in that case. Public `motion-frame/v1` uses the explicit empty-list meaning (all axes disabled); producers must not transfer the old placeholder convention to the public protocol.
+
+The current Lua runtime has no verified high-resolution monotonic wall-clock provider. Updated producers therefore report `sampleUnixMs = os.time() * 1000` and `clockKind: "wall_seconds"`: epoch milliseconds with **one-second resolution**, not high-precision sample timing. Sequence numbers identify samples. These values cannot measure 20 ms arrival jitter. No CPU-time clock is presented as capture wall time.
+
+Updated Mods bound spool growth with `skeleton_spool_max_bytes` (default 64 MiB; zero disables rotation). A completed, flushed frame may schedule rotation; the next sample opens a new spool and session before writing any participant. The receiver checks the first record as well as file size to detect restart/rotation even when the replacement has already grown past the old read offset. No partial sample may carry across that boundary.
+
+Demo, Playtest, and Legacy049 keep separate recognition and skeleton data. Common framing does not imply equal action coverage or interchangeable bone mappings. Retain edition/runtime identity in diagnostics and never infer one edition's runtime validation from another edition's tests.
+
+## Verification
+
+Validate structural examples against `motion-frame-v1.schema.json`, then exercise the real serializer, reader, contact resolver, and engine together. Important cases include native mappings, same-name bones on multiple actors, absent explicit targets, split writes, incomplete frames, lifecycle transitions, producer restart, old-format streams, and unsupported required capabilities. Schema validation does not establish in-game or physical-device fidelity.

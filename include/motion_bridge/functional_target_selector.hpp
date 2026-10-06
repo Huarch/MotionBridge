@@ -9,6 +9,13 @@
 
 namespace motion_bridge {
 
+struct ContactCandidate {
+    std::string bone;
+    std::string stable_key;
+    std::string participant_tag;
+    std::string catalog_id;
+};
+
 // Keeps an adapter-declared functional target stable for the lifetime of an
 // action. Candidate order is priority order; distance is used only to choose
 // between participants that expose the same candidate bone.
@@ -22,7 +29,8 @@ public:
         const std::string& reference_origin_bone = "Penis01",
         const std::string& alias_bone = "M_Gen",
         const std::string& preferred_reference_participant = {},
-        const std::unordered_map<std::string, std::vector<std::string>>& candidate_bones_by_reference = {});
+        const std::unordered_map<std::string, std::vector<std::string>>& candidate_bones_by_reference = {},
+        const std::unordered_map<std::string, std::vector<ContactCandidate>>& contact_pairs_by_reference = {});
     void reset();
 
     [[nodiscard]] const std::string& selected_participant() const noexcept;

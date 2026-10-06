@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fallen Doll framed NDJSON records",
+  "description": "Structural contract for upgraded participant/end records. Older unframed records remain accepted by the runtime compatibility reader and are outside this schema. Timestamps with clockKind wall_seconds have one-second precision.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "type",
+        "schema",
+        "modelName",
+        "stableKey",
+        "timestampMs",
+        "sessionId",
+        "frameSequence",
+        "sampleUnixMs",
+        "clockKind",
+        "frameParticipantCount",
+        "frameIndex",
+        "boneCount",
+        "bones",
+        "trailer"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frameSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sampleUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "clockKind": {
+          "const": "wall_seconds"
+        },
+        "edition": {
+          "type": "string"
+        },
+        "runtimeVariant": {
+          "type": "string"
+        },
+        "exporterVersion": {
+          "type": "string"
+        },
+        "timestampMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "type": {
+          "const": "skeleton_binary"
+        },
+        "schema": {
+          "const": "fallen-doll-ue-world-v1"
+        },
+        "modelName": {
+          "type": "string"
+        },
+        "stableKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frameParticipantCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "frameIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "boneCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "bones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "pos",
+              "rot"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pos": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "rot": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "trailer": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "type",
+        "sessionId",
+        "frameSequence",
+        "sampleUnixMs",
+        "clockKind",
+        "participantCount",
+        "state"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frameSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sampleUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "clockKind": {
+          "const": "wall_seconds"
+        },
+        "edition": {
+          "type": "string"
+        },
+        "runtimeVariant": {
+          "type": "string"
+        },
+        "exporterVersion": {
+          "type": "string"
+        },
+        "timestampMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "type": {
+          "const": "skeleton_frame_end"
+        },
+        "participantCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "enum": [
+            "active",
+            "inactive",
+            "waiting",
+            "stopped",
+            "error"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  ]
+}

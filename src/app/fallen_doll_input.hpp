@@ -6,12 +6,15 @@
 #include <QFileSystemWatcher>
 #include <QFile>
 #include <QElapsedTimer>
+#include <QJsonObject>
 #include <QObject>
 #include <QTimer>
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#include <optional>
 
 class FallenDollInput final : public QObject {
     Q_OBJECT
@@ -20,6 +23,8 @@ public:
     explicit FallenDollInput(QObject* parent = nullptr);
 
     void set_spool_path(const QString& path);
+    void set_discovery_root(const QString& path);
+    void set_auto_discovery(bool enabled);
     void set_reference_participant(const QString& reference);
     [[nodiscard]] QString spool_path() const;
     void start();
@@ -27,16 +32,20 @@ public:
 signals:
     void frame_ready(motion_bridge::MotionFrame frame);
     void connection_changed(bool connected, const QString& detail);
+    void active_spool_path_changed(const QString& path);
 
 private slots:
     void read_appended();
     void emit_pending_frame();
+    void discover_streams();
 
 private:
     void watch_current_path();
     void consume_line(const QByteArray& line);
     void consume_motion_frame(const QJsonObject& packet);
-    void record_valid_frame();
+    void consume_frame_end(const QJsonObject& packet);
+    void reset_pending_frame();
+    void record_valid_frame(const motion_bridge::MotionFrame& frame);
     void publish_freshness();
     void publish_connection(bool connected, const QString& detail);
 
@@ -47,21 +56,38 @@ private:
     // Windows file-system notifications are coalesced during scene transitions.
     QTimer* poll_timer_{};
     QTimer* coalesce_timer_{};
+    QTimer* discovery_timer_{};
     QString spool_path_;
+    QString discovery_root_;
+    bool auto_discovery_{};
     qint64 offset_{};
     QByteArray partial_line_;
+    QByteArray spool_head_fingerprint_;
+    bool discarding_oversized_line_{};
     bool initial_sync_pending_{true};
     QElapsedTimer valid_frame_timer_;
     bool valid_frame_seen_{};
     bool connection_known_{};
     bool connected_{};
     QString connection_detail_;
+    QString last_frame_detail_;
+    QString validation_error_;
     qint64 pending_timestamp_{-1};
     motion_bridge::MotionFrame pending_frame_;
     QStringList pending_confirmed_target_bones_;
+    std::vector<QJsonObject> pending_contact_pairs_;
+    std::unordered_map<std::string, QJsonObject> pending_geometry_by_participant_;
+    std::unordered_set<std::string> pending_seen_keys_;
+    std::unordered_set<int> pending_seen_indexes_;
     std::unordered_map<std::string, std::string> pending_participant_slots_;
     std::unordered_map<std::string, std::vector<std::string>> pending_target_bones_by_slot_;
     motion_bridge::FunctionalTargetSelector target_selector_;
     std::string preferred_reference_participant_;
     quint64 sequence_{};
+    QString pending_session_id_;
+    qint64 pending_frame_sequence_{-1};
+    int pending_participant_count_{-1};
+    bool pending_explicit_boundary_{};
+    QString current_session_id_;
+    std::optional<quint64> last_published_sequence_;
 };

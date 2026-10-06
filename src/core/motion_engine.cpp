@@ -26,10 +26,11 @@ constexpr auto kTravelTransitionDuration = std::chrono::microseconds{500000};
 [[nodiscard]] Vec3 cross(const Vec3 left, const Vec3 right) {
     return {left.y * right.z - left.z * right.y, left.z * right.x - left.x * right.z, left.x * right.y - left.y * right.x};
 }
-[[nodiscard]] double magnitude(const Vec3 value) { return std::sqrt(dot(value, value)); }
+[[nodiscard]] double magnitude(const Vec3 value) { return std::hypot(value.x, value.y, value.z); }
 [[nodiscard]] std::optional<Vec3> normalize(const Vec3 value) {
     const auto length = magnitude(value);
-    return length <= kEpsilon ? std::nullopt : std::optional<Vec3>{scale(value, 1.0 / length)};
+    return !std::isfinite(length) || length <= kEpsilon
+        ? std::nullopt : std::optional<Vec3>{scale(value, 1.0 / length)};
 }
 [[nodiscard]] Vec3 project_on_plane(const Vec3 value, const Vec3 normal) {
     const auto normalized = normalize(normal);
@@ -104,12 +105,96 @@ struct TargetBasis {
     Vec3 right;
 };
 
+enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
+
+[[nodiscard]] ContactModel contact_model(const MotionFrame& frame, const bool bilateral) {
+    if (bilateral || !frame.target_frame) return ContactModel::Generic;
+    const auto& spec = *frame.target_frame;
+    if ((spec.mode == "plane_intersection" || spec.translation_mode == "plane_intersection")
+        && (spec.contact_semantic == "vaginal_origin" || spec.contact_semantic == "anal_origin"
+            || spec.contact_semantic == "mouth_origin")) return ContactModel::Entrance;
+    if (spec.contact_semantic == "right_hand" || spec.contact_semantic == "left_hand") return ContactModel::Hand;
+    if (spec.contact_semantic == "right_foot" || spec.contact_semantic == "left_foot") return ContactModel::Foot;
+    if (spec.contact_semantic == "right_breast_contact" || spec.contact_semantic == "left_breast_contact") return ContactModel::Breast;
+    return ContactModel::Generic;
+}
+
+[[nodiscard]] std::optional<TargetBasis> surface_rotation_basis(
+    const TargetBasis& surface, const Vec3 axis, const ContactModel model) {
+    // A surface normal is not an insertion direction. Hands/feet retain the
+    // longitudinal tangent from their landmarks, including rotation within
+    // the surface. Breasts use the closest shaft direction in their surface.
+    const auto normal = normalize(surface.up);
+    if (!normal) return std::nullopt;
+    const auto along = model == ContactModel::Breast
+        ? normalize(project_on_plane(axis, *normal))
+        : normalize(cross(*normal, surface.right));
+    if (!along) return std::nullopt;
+    const auto right = model == ContactModel::Breast
+        ? normalize(project_on_plane(surface.right, *along)) : normal;
+    return right ? std::optional<TargetBasis>{{surface.origin, *along, *right}} : std::nullopt;
+}
+
+[[nodiscard]] std::optional<std::array<double, 3>> contact_frame_angles(
+    const TargetBasis& target,
+    const Vec3 axis,
+    const Vec3 reference_right,
+    const Vec3 reference_forward) {
+    auto normal = normalize(target.up);
+    if (!normal) return std::nullopt;
+    auto alignment = dot(axis, *normal);
+    // A surface plane has equivalent opposite normals. Resolve that symmetry
+    // from this frame's geometry, rather than from the first sampled pose.
+    if (alignment < 0.0) {
+        *normal = scale(*normal, -1.0);
+        alignment = -alignment;
+    }
+    // Near-parallel shaft/surface geometry cannot reliably describe an
+    // insertion orientation. Position axes remain usable in the caller.
+    if (alignment < kPlaneIntersectionBlendStartAlignment) return std::nullopt;
+
+    const auto swing_axis = cross(axis, *normal);
+    const auto swing = normalized(Quaternion{1.0 + alignment, swing_axis.x, swing_axis.y, swing_axis.z});
+    const auto unswung_right = rotate(Quaternion{swing.w, -swing.x, -swing.y, -swing.z}, target.right);
+    const auto tangent = normalize(project_on_plane(unswung_right, axis));
+    if (!tangent) return std::nullopt;
+    // The pelvic left/right landmarks describe a line. Its half-turn symmetry
+    // must not become a spurious 180-degree device twist in a facing pose.
+    auto twist = std::remainder(signed_angle_degrees(reference_right, *tangent, axis), 180.0);
+    // At the equivalent +/-90-degree line endpoint, rigid world transforms
+    // can change the sign of numerical roundoff. Choose one canonical tie;
+    // an existing binding's unwrapping still retains its direction of travel.
+    if (std::abs(std::abs(twist) - 90.0) < 1e-7) twist = 90.0;
+
+    Vec3 tilt{};
+    const auto sine = magnitude(swing_axis);
+    if (sine > kEpsilon) {
+        const auto degrees = std::atan2(sine, alignment) * 180.0 / std::numbers::pi;
+        tilt = scale(swing_axis, degrees / sine);
+    }
+    // Express the minimum swing in one shaft-local frame. Removing it before
+    // twist calculation prevents compound tilt from manufacturing axial twist.
+    return std::array<double, 3>{twist, -dot(tilt, reference_forward), dot(tilt, reference_right)};
+}
+
 [[nodiscard]] std::optional<TargetBasis> target_contact_basis(
     const MotionFrame& frame,
     const Participant* item) {
     if (!frame.target_frame || item == nullptr) return std::nullopt;
     const auto& spec = *frame.target_frame;
     const auto* origin = bone(item, spec.origin_bone);
+    if (!origin) return std::nullopt;
+    if (!spec.orientation_bone.empty()) {
+        const auto* oriented = bone(item, spec.orientation_bone);
+        const auto valid_axis = [](const std::string& value) {
+            return value == "+local_x" || value == "-local_x" || value == "+local_y"
+                || value == "-local_y" || value == "+local_z" || value == "-local_z";
+        };
+        if (!oriented || !valid_axis(spec.orientation_up_axis) || !valid_axis(spec.orientation_right_axis)) return std::nullopt;
+        const auto up = normalize(local_axis(oriented->rotation, spec.orientation_up_axis));
+        const auto right = up ? normalize(project_on_plane(local_axis(oriented->rotation, spec.orientation_right_axis), *up)) : std::nullopt;
+        return right ? std::optional<TargetBasis>{{origin->position, *up, *right}} : std::nullopt;
+    }
     const auto* forward = bone(item, spec.forward_bone);
     const auto* left = bone(item, spec.left_bone);
     const auto* right = bone(item, spec.right_bone);
@@ -117,6 +202,14 @@ struct TargetBasis {
 
     const auto lateral = normalize(subtract(right->position, left->position));
     if (!lateral) return std::nullopt;
+    if (spec.contact_semantic == "mouth_origin" && !spec.orientation_origin_bone.empty()) {
+        const auto* head = bone(item, spec.orientation_origin_bone);
+        if (!head) return std::nullopt;
+        const auto eye_midpoint = scale(add(left->position, right->position), 0.5);
+        const auto up = normalize(subtract(eye_midpoint, head->position));
+        const auto tangent = up ? normalize(project_on_plane(*lateral, *up)) : std::nullopt;
+        return tangent ? std::optional<TargetBasis>{{origin->position, *up, *tangent}} : std::nullopt;
+    }
     if (spec.mode == "plane_normal" || spec.mode == "plane_intersection") {
         // Direction landmarks describe the surface independently from the
         // physical entrance anchor. For a body plane this is the line from the
@@ -229,17 +322,23 @@ MotionEngine::MotionEngine(ContactConfig contact, SafetyConfig safety) : contact
 }
 void MotionEngine::set_contact_config(ContactConfig contact) {
     contact_ = std::move(contact);
+    for (auto& runtime : travel_runtime_) runtime.cache.clear();
+    reset_binding_state();
+}
+void MotionEngine::reset_binding_state() {
     last_valid_.reset();
+    reset_live_binding_state();
+}
+void MotionEngine::reset_live_binding_state() {
     angle_binding_key_.clear();
     twist_baseline_.reset();
     roll_baseline_.reset();
     pitch_baseline_.reset();
+    contact_angles_.reset();
+    contact_angles_time_ = {};
     gain_binding_key_.clear();
     gain_envelope_valid_.fill(false);
-    for (std::size_t axis = 0; axis < travel_runtime_.size(); ++axis) {
-        travel_runtime_[axis].cache.clear();
-        reset_axis_travel_live_state(axis, {});
-    }
+    for (std::size_t axis = 0; axis < travel_runtime_.size(); ++axis) reset_axis_travel_live_state(axis, {});
 }
 void MotionEngine::set_axis_tuning(std::array<AxisTuning, 6> tuning) { tuning_ = std::move(tuning); }
 void MotionEngine::set_axis_return_position(const std::size_t axis, const double position) {
@@ -407,8 +506,14 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
 }
 
 std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) {
-    const auto* reference = participant(frame, contact_.reference_participant, contact_.origin_bone);
-    const auto* target_owner = participant(frame, {}, contact_.target_bone);
+    if (frame.target_selection_required && frame.target_participant_key.empty()) return std::nullopt;
+    const auto reference_key = contact_.reference_participant.empty()
+        ? frame.resolved_reference_participant_key : contact_.reference_participant;
+    const auto* reference = participant(frame, reference_key, contact_.origin_bone);
+    if (!reference_key.empty() && (reference == nullptr || reference->stable_key != reference_key)) return std::nullopt;
+    const auto* target_owner = participant(frame, frame.target_participant_key, contact_.target_bone);
+    if (!frame.target_participant_key.empty() &&
+        (target_owner == nullptr || target_owner->stable_key != frame.target_participant_key)) return std::nullopt;
     const auto* origin = bone(reference, contact_.origin_bone);
     const auto* direction = bone(reference, contact_.direction_bone);
     const auto* tip = bone(reference, contact_.tip_bone);
@@ -416,13 +521,34 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     const auto* target = bone(target_owner, contact_.target_bone);
     if (!frame.action_active || !origin || !direction || !tip || !support || !target) return std::nullopt;
 
+    const auto* secondary_target = contact_.target_secondary_bone.empty()
+        ? nullptr : bone(target_owner, contact_.target_secondary_bone);
+    const auto bilateral = secondary_target != nullptr;
+    const auto model = contact_model(frame, bilateral);
+    const auto geometry_contact = model != ContactModel::Generic;
+    const auto entrance_contact = model == ContactModel::Entrance;
+    const auto plane_intersection_requested = !bilateral && frame.target_frame
+        && (frame.target_frame->mode == "plane_intersection"
+            || frame.target_frame->translation_mode == "plane_intersection");
+    const auto vaginal_contact = entrance_contact && frame.target_frame->contact_semantic == "vaginal_origin";
+    const auto* contact_anchor = geometry_contact
+        ? bone(target_owner, frame.target_frame->origin_bone) : target;
+    if (!contact_anchor) return std::nullopt;
+    auto anchor_position = contact_anchor->position;
+    if (geometry_contact && !entrance_contact && !frame.target_frame->secondary_origin_bone.empty()) {
+        const auto* second = bone(target_owner, frame.target_frame->secondary_origin_bone);
+        if (!second) return std::nullopt;
+        anchor_position = scale(add(anchor_position, second->position), 0.5);
+    }
+
     const auto axis = normalize(subtract(direction->position, origin->position));
     const auto length = magnitude(subtract(tip->position, origin->position));
-    if (!axis || length <= kEpsilon) return std::nullopt;
-    const auto delta = subtract(target->position, origin->position);
+    if (!axis || !std::isfinite(length) || length <= kEpsilon) return std::nullopt;
+    const auto delta = subtract(anchor_position, origin->position);
     auto axial = dot(delta, *axis);
+    if (!std::isfinite(axial)) return std::nullopt;
     const auto closest = add(origin->position, scale(*axis, std::clamp(axial, 0.0, length)));
-    const auto radial = subtract(target->position, closest);
+    const auto radial = subtract(anchor_position, closest);
     if (contact_.safety_distance_enabled &&
         magnitude(radial) > std::clamp(contact_.safety_distance_meters, 0.02, 0.50)) return std::nullopt;
 
@@ -438,20 +564,12 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     const auto reference_forward = normalize(cross(*reference_right, *axis));
     if (!reference_forward) return std::nullopt;
 
-    const auto* secondary_target = contact_.target_secondary_bone.empty()
-        ? nullptr
-        : bone(target_owner, contact_.target_secondary_bone);
-    const auto bilateral = secondary_target != nullptr;
     const auto contact_basis = bilateral ? std::optional<TargetBasis>{} : target_contact_basis(frame, target_owner);
     auto translation_delta = body_plane ? project_on_plane(delta, body_plane->normal) : radial;
     auto radial_distance = magnitude(radial);
-    const auto plane_intersection_requested = !bilateral
-        && frame.target_frame
-        && (frame.target_frame->mode == "plane_intersection"
-            || frame.target_frame->translation_mode == "plane_intersection");
     auto plane_intersection_used = false;
     auto plane_intersection_blended = false;
-    if (plane_intersection_requested && contact_basis) {
+    if (plane_intersection_requested && contact_basis && (entrance_contact || !geometry_contact)) {
         const auto alignment = dot(*axis, contact_basis->up);
         const auto absolute_alignment = std::abs(alignment);
         if (absolute_alignment > kEpsilon) {
@@ -476,61 +594,125 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             }
         }
     }
+    if (geometry_contact) {
+        // Only transverse displacement drives surge/sway. Projecting onto the
+        // reference pelvis plane can otherwise leak a pure axial stroke into
+        // a lateral axis when the shaft and pelvis are inclined.
+        translation_delta = project_on_plane(delta, *axis);
+        radial_distance = magnitude(translation_delta);
+    }
     const auto radius = length * contact_.radius_scale;
     const auto contact_valid = radial_distance <= radius && axial >= -radius && axial <= length + radius;
     if (contact_.require_contact && !contact_valid) return std::nullopt;
 
     const auto target_right = bilateral
         ? project_on_plane(subtract(target->position, secondary_target->position), *axis)
-        : project_on_plane(contact_basis ? contact_basis->right : local_axis(target->rotation, contact_.target_right_axis), *axis);
+        : project_on_plane(contact_basis ? contact_basis->right : local_axis(target->rotation,
+            frame.target_right_axis.empty() ? contact_.target_right_axis : frame.target_right_axis), *axis);
     const auto target_up = bilateral ? *axis
         : contact_basis ? contact_basis->up
-        : local_axis(target->rotation, contact_.target_up_axis);
-    if (magnitude(target_right) <= kEpsilon) return std::nullopt;
-    const auto wrapped_twist = signed_angle_degrees(*reference_right, target_right, *axis);
-    const auto wrapped_roll = -signed_angle_degrees(*axis, project_on_plane(target_up, *reference_forward), *reference_forward);
-    const auto wrapped_pitch = signed_angle_degrees(*axis, project_on_plane(target_up, *reference_right), *reference_right);
+        : local_axis(target->rotation, frame.target_up_axis.empty() ? contact_.target_up_axis : frame.target_up_axis);
     const auto binding_key = reference->stable_key + "|" + target_owner->stable_key + "|" + frame.action_id + "|"
         + contact_.target_bone + "|" + contact_.target_secondary_bone + "|" + contact_.target_up_axis + "|" + contact_.target_right_axis
+        + "|" + frame.target_up_axis + "|" + frame.target_right_axis
         + "|" + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"
             + frame.target_frame->origin_bone + ":" + frame.target_frame->forward_bone + ":"
             + frame.target_frame->left_bone + ":" + frame.target_frame->right_bone + ":"
-            + frame.target_frame->translation_mode : "single_bone");
+            + frame.target_frame->translation_mode + ":" + frame.target_frame->contact_semantic
+            + ":" + frame.target_frame->orientation_origin_bone + ":" + frame.target_frame->orientation_bone
+            + ":" + frame.target_frame->orientation_up_axis + ":" + frame.target_frame->orientation_right_axis
+            + ":" + frame.target_frame->secondary_origin_bone : "single_bone");
     const auto travel_profile_key = frame.game_id + "|" + frame.action_id + "|" + reference->skeleton_id + "|"
         + target_owner->skeleton_id + "|" + contact_.origin_bone + "|" + contact_.direction_bone + "|"
         + contact_.tip_bone + "|" + contact_.target_bone + "|" + contact_.target_secondary_bone + "|"
         + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"
-            + frame.target_frame->origin_bone + ":" + frame.target_frame->translation_mode : "single_bone");
+            + frame.target_frame->origin_bone + ":" + frame.target_frame->translation_mode
+            + ":" + frame.target_frame->contact_semantic + ":" + frame.target_frame->secondary_origin_bone
+            + ":" + (frame.target_frame->l0_min_meters ? std::to_string(*frame.target_frame->l0_min_meters) : "")
+            + ":" + (frame.target_frame->l0_max_meters ? std::to_string(*frame.target_frame->l0_max_meters) : "") : "single_bone");
     const auto binding_changed = binding_key != angle_binding_key_;
-    if (binding_changed || !twist_baseline_ || !roll_baseline_ || !pitch_baseline_) {
-        twist_baseline_ = wrapped_twist;
-        roll_baseline_ = wrapped_roll;
-        pitch_baseline_ = wrapped_pitch;
+    double twist{};
+    double roll{};
+    double pitch{};
+    bool rotation_valid = true;
+    if (geometry_contact) {
+        const auto orientation_age = std::max(std::chrono::microseconds::zero(),
+            frame.monotonic_time - contact_angles_time_);
+        // Once held rotations have returned, their old branch no longer
+        // describes continuity. This also covers a gap with no sampled frames.
+        if (binding_changed || (contact_angles_
+            && orientation_age >= safety_.hold_for + safety_.return_for)) contact_angles_.reset();
+        auto rotation_basis = contact_basis;
+        if (rotation_basis && !entrance_contact && frame.target_frame->orientation_bone.empty()) {
+            rotation_basis = surface_rotation_basis(*rotation_basis, *axis, model);
+        }
+        auto angles = rotation_basis
+            ? contact_frame_angles(*rotation_basis, *axis, *reference_right, *reference_forward)
+            : std::nullopt;
+        if (angles) {
+            if (contact_angles_) {
+                // A bounded actuator may saturate at a large body twist, but
+                // crossing the line's +/-90-degree representation seam must
+                // not command a jump to the opposite end of its travel.
+                (*angles)[0] = (*contact_angles_)[0]
+                    + std::remainder((*angles)[0] - (*contact_angles_)[0], 180.0);
+            }
+            contact_angles_ = angles;
+            contact_angles_time_ = frame.monotonic_time;
+        } else {
+            rotation_valid = false;
+        }
+        if (contact_angles_) {
+            auto retained = 1.0;
+            if (!rotation_valid) {
+                const auto elapsed = std::max(std::chrono::microseconds::zero(), frame.monotonic_time - contact_angles_time_);
+                if (elapsed > safety_.hold_for) {
+                    retained = safety_.return_for.count() <= 0 ? 0.0
+                        : 1.0 - std::clamp(static_cast<double>((elapsed - safety_.hold_for).count())
+                            / (safety_.return_for.count() * 1000.0), 0.0, 1.0);
+                }
+            }
+            twist = (*contact_angles_)[0] * retained;
+            roll = (*contact_angles_)[1] * retained;
+            pitch = (*contact_angles_)[2] * retained;
+        }
+    } else {
+        if (magnitude(target_right) <= kEpsilon) return std::nullopt;
+        const auto wrapped_twist = signed_angle_degrees(*reference_right, target_right, *axis);
+        const auto wrapped_roll = -signed_angle_degrees(*axis, project_on_plane(target_up, *reference_forward), *reference_forward);
+        const auto wrapped_pitch = signed_angle_degrees(*axis, project_on_plane(target_up, *reference_right), *reference_right);
+        if (binding_changed || !twist_baseline_ || !roll_baseline_ || !pitch_baseline_) {
+            twist_baseline_ = wrapped_twist;
+            roll_baseline_ = wrapped_roll;
+            pitch_baseline_ = wrapped_pitch;
+        }
+        twist = shortest_angle_delta(wrapped_twist, *twist_baseline_);
+        roll = shortest_angle_delta(wrapped_roll, *roll_baseline_);
+        pitch = shortest_angle_delta(wrapped_pitch, *pitch_baseline_);
     }
     angle_binding_key_ = binding_key;
-    const auto twist = shortest_angle_delta(wrapped_twist, *twist_baseline_);
-    // Signed angles are periodic. A physically continuous tilt can cross the
-    // -180/+180 representation seam, which previously changed R1/R2 by almost
-    // a full revolution in one frame. Like twist, express both tilts as the
-    // shortest displacement from this binding's activation orientation.
-    const auto roll = shortest_angle_delta(wrapped_roll, *roll_baseline_);
-    const auto pitch = shortest_angle_delta(wrapped_pitch, *pitch_baseline_);
 
     Axes raw;
     const auto absolute_l0 = frame.direct_l0_min_meters && frame.direct_l0_max_meters
         ? range01(axial, *frame.direct_l0_min_meters, *frame.direct_l0_max_meters)
-        : (bilateral || frame.l0_reference_length)
+        : geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters
+            ? range01(axial, *frame.target_frame->l0_min_meters, *frame.target_frame->l0_max_meters)
+        : (bilateral || frame.l0_reference_length || entrance_contact)
             ? range01(axial, 0.0, length)
             : range01(axial, contact_.l0_min_meters, contact_.l0_max_meters);
     raw[0] = absolute_l0;
     // Per-action calibration describes the game skeleton's local direction;
     // the global control remains a user override, so two inversions cancel.
     if (contact_.invert_l0 != frame.direct_l0_inverted) raw[0] = 1.0 - raw[0];
-    raw[1] = symmetric01(dot(translation_delta, *reference_forward), contact_.lateral_range_meters);
-    raw[2] = symmetric01(dot(translation_delta, *reference_right), contact_.lateral_range_meters);
+    const auto lateral_range = geometry_contact ? length * 0.5 : contact_.lateral_range_meters;
+    raw[1] = symmetric01(dot(translation_delta, *reference_forward), lateral_range);
+    raw[2] = symmetric01(dot(translation_delta, *reference_right), lateral_range);
     raw[3] = symmetric01(twist, contact_.twist_range_degrees);
     raw[4] = symmetric01(roll, contact_.tilt_range_degrees);
     raw[5] = symmetric01(pitch, contact_.tilt_range_degrees);
+    // Finite source coordinates can still overflow intermediate geometry.
+    // Invalid results follow the same hold/return path as missing positions.
+    for (const auto value : raw.values) if (!std::isfinite(value)) return std::nullopt;
     for (std::size_t index = 0; index < raw.values.size(); ++index) {
         raw[index] = frame.active_axes[index]
             ? optimize_axis(index, raw[index], travel_profile_key, frame.monotonic_time)
@@ -541,12 +723,18 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         travel_statuses[index] = travel_runtime_[index].status;
     }
     return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw, tune(raw, frame.active_axes, binding_key), travel_statuses,
-        {true, contact_valid, contact_valid ? "ok" : "outside_contact_radius", length, radius, axial, radial_distance, twist, roll, pitch,
-            bilateral ? "bilateral_reference_axis"
+        {true, contact_valid, !rotation_valid ? (vaginal_contact ? "vaginal_orientation_unavailable" : "contact_orientation_unavailable")
+                : contact_valid ? "ok" : "outside_contact_radius", length, radius, axial, radial_distance, twist, roll, pitch,
+            vaginal_contact ? "vaginal_contact_frame"
+                : entrance_contact ? (frame.target_frame->contact_semantic == "anal_origin" ? "anal_contact_frame" : "mouth_contact_frame")
+                : model == ContactModel::Hand ? "hand_contact_frame"
+                : model == ContactModel::Foot ? "foot_contact_frame"
+                : model == ContactModel::Breast ? "breast_contact_frame"
+                : bilateral ? "bilateral_reference_axis"
                 : plane_intersection_blended ? "target_plane_blended"
                 : plane_intersection_used ? "target_plane_intersection"
                 : plane_intersection_requested ? "target_plane_fallback"
-                : contact_basis ? "target_contact_frame" : "single_bone"},
+                : contact_basis ? "target_contact_frame" : "single_bone", rotation_valid},
         frame.action_id, frame.action_category};
 }
 
@@ -588,6 +776,12 @@ EngineSnapshot MotionEngine::apply_safety(EngineSnapshot next, const std::chrono
 
 EngineSnapshot MotionEngine::process(const MotionFrame& frame) {
     const auto now = frame.monotonic_time;
+    if (!frame.action_active && (frame.state.empty() || frame.state == "inactive" || frame.state == "stopped")) {
+        // An explicit stop ends angular continuity and live travel learning.
+        // Retain the last output for the existing hold/return safety path;
+        // transient waiting/error frames still preserve bounded continuity.
+        reset_live_binding_state();
+    }
     if (const auto calculated = calculate(frame)) return apply_safety(*calculated, now);
     return process_missing(now);
 }
@@ -596,7 +790,7 @@ EngineSnapshot MotionEngine::process_missing(const std::chrono::microseconds now
     if (!last_valid_) return {0, now, MotionState::Idle, {}, {}, {}, {false, false, "no_active_contact"}, {}, {}};
     const auto elapsed = now - last_valid_time_;
     if (elapsed <= safety_.hold_for) {
-        auto snapshot = *last_valid_; snapshot.monotonic_time = now; snapshot.state = MotionState::Holding; snapshot.contact.valid = false; snapshot.contact.reason = "hold"; return snapshot;
+        auto snapshot = *last_valid_; snapshot.monotonic_time = now; snapshot.state = MotionState::Holding; snapshot.contact.valid = false; snapshot.contact.rotation_valid = false; snapshot.contact.reason = "hold"; return snapshot;
     }
     const auto return_elapsed = elapsed - safety_.hold_for;
     const auto ratio = safety_.return_for.count() <= 0 ? 1.0 : std::clamp(static_cast<double>(return_elapsed.count()) / (safety_.return_for.count() * 1000.0), 0.0, 1.0);
@@ -604,6 +798,7 @@ EngineSnapshot MotionEngine::process_missing(const std::chrono::microseconds now
     snapshot.monotonic_time = now;
     snapshot.state = ratio >= 1.0 ? MotionState::Idle : MotionState::Returning;
     snapshot.contact.valid = false;
+    snapshot.contact.rotation_valid = false;
     snapshot.contact.reason = ratio >= 1.0 ? "idle" : "returning";
     for (std::size_t index = 0; index < 6; ++index) {
         snapshot.raw_axes[index] = snapshot.raw_axes[index] + (0.5 - snapshot.raw_axes[index]) * ratio;
