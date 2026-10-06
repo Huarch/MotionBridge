@@ -103,6 +103,11 @@
         "$ref": "#/$defs/participant"
       },
       "maxItems": 64
+    },
+    "nominalIntervalUs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     }
   },
   "$defs": {
@@ -285,8 +290,12 @@
     "targetFrame": {
       "type": "object",
       "dependentRequired": {
-        "l0MinMeters": ["l0MaxMeters"],
-        "l0MaxMeters": ["l0MinMeters"]
+        "l0MinMeters": [
+          "l0MaxMeters"
+        ],
+        "l0MaxMeters": [
+          "l0MinMeters"
+        ]
       },
       "required": [
         "mode",
@@ -321,10 +330,26 @@
           "type": "string"
         },
         "orientationUpAxis": {
-          "enum": ["", "+local_x", "-local_x", "+local_y", "-local_y", "+local_z", "-local_z"]
+          "enum": [
+            "",
+            "+local_x",
+            "-local_x",
+            "+local_y",
+            "-local_y",
+            "+local_z",
+            "-local_z"
+          ]
         },
         "orientationRightAxis": {
-          "enum": ["", "+local_x", "-local_x", "+local_y", "-local_y", "+local_z", "-local_z"]
+          "enum": [
+            "",
+            "+local_x",
+            "-local_x",
+            "+local_y",
+            "-local_y",
+            "+local_z",
+            "-local_z"
+          ]
         },
         "secondaryOriginBone": {
           "type": "string"

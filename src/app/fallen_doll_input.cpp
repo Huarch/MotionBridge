@@ -233,6 +233,33 @@ bool valid_counter(const QJsonValue& value) {
     return std::isfinite(n) && n >= 0 && n <= 9007199254740991.0 && std::floor(n) == n;
 }
 
+bool valid_capture_timing(const QJsonObject& packet) {
+    if (packet.contains("nominalIntervalUs") && (!valid_counter(packet.value("nominalIntervalUs"))
+        || packet.value("nominalIntervalUs").toDouble() <= 0)) return false;
+    if (packet.contains("captureMonotonicUs") != packet.contains("captureClockKind")) return false;
+    return !packet.contains("captureMonotonicUs") || (valid_counter(packet.value("captureMonotonicUs"))
+        && packet.value("captureClockKind").isString() && !packet.value("captureClockKind").toString().trimmed().isEmpty());
+}
+
+void read_capture_timing(MotionFrame& frame, const QJsonObject& packet) {
+    if (packet.contains("nominalIntervalUs")) frame.nominal_interval_us = packet.value("nominalIntervalUs").toVariant().toLongLong();
+    if (packet.contains("captureMonotonicUs")) {
+        frame.capture_monotonic_us = packet.value("captureMonotonicUs").toVariant().toLongLong();
+        frame.capture_clock_kind = packet.value("captureClockKind").toString().toStdString();
+    } else if (frame.nominal_interval_us) {
+        const auto milliseconds = packet.value("timestampMs").toVariant().toLongLong();
+        if (milliseconds >= 0 && milliseconds <= 9007199254740LL) {
+            frame.capture_monotonic_us = milliseconds * 1000;
+            frame.capture_clock_kind = "nominal_sampling";
+        }
+    }
+}
+
+bool same_capture_timing(const MotionFrame& left, const MotionFrame& right) {
+    return left.capture_monotonic_us == right.capture_monotonic_us
+        && left.capture_clock_kind == right.capture_clock_kind && left.nominal_interval_us == right.nominal_interval_us;
+}
+
 bool valid_axis(const QString& axis) {
     return axis == u"+local_x" || axis == u"-local_x" || axis == u"+local_y"
         || axis == u"-local_y" || axis == u"+local_z" || axis == u"-local_z";
@@ -288,6 +315,8 @@ QString validate_public_packet(const QJsonObject& packet) {
     if (packet.value("gameId").toString().trimmed().isEmpty()) return QStringLiteral("Missing gameId");
     if (!valid_counter(packet.value("sequence")) || !valid_counter(packet.value("monotonicUs")))
         return QStringLiteral("Invalid frame counter or time");
+    if (packet.contains("nominalIntervalUs") && (!valid_counter(packet.value("nominalIntervalUs"))
+        || packet.value("nominalIntervalUs").toDouble() <= 0)) return QStringLiteral("Invalid nominal sample interval");
     if (!packet.value("action").isObject() || !packet.value("action").toObject().value("active").isBool())
         return QStringLiteral("Invalid action state");
     if (packet.contains("state")) {
@@ -641,6 +670,11 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     }
     const auto timestamp = packet.value("timestampMs").toVariant().toLongLong();
     if (timestamp <= 0) return;
+    if (!valid_capture_timing(packet)) {
+        validation_error_ = tr("Invalid capture timing");
+        publish_connection(false, validation_error_);
+        return;
+    }
     const auto trailer = packet.value("trailer").toObject();
     if (trailer.contains("targetFrames") && !trailer.value("targetFrames").isNull()) {
         const auto error = validate_target_frames(trailer.value("targetFrames"));
@@ -684,6 +718,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         pending_frame_.session_id = session_id.toStdString();
         pending_frame_.state = trailer.value("hanimeActive").toBool() ? "active" : "inactive";
         pending_frame_.monotonic_time = std::chrono::milliseconds{timestamp};
+        read_capture_timing(pending_frame_, packet);
         pending_frame_.action_active = trailer.value("hanimeActive").toBool();
         pending_frame_.action_id = trailer.value("hanimeId").toString().toStdString();
         pending_frame_.action_category = trailer.value("hanimeCategory").toString().toStdString();
@@ -695,6 +730,9 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         pending_seen_keys_.clear();
         pending_seen_indexes_.clear();
     }
+    MotionFrame timing;
+    read_capture_timing(timing, packet);
+    if (!same_capture_timing(pending_frame_, timing)) { reset_pending_frame(); return; }
     const auto direct_geometry = trailer.value("directGeometry").toObject();
     Participant participant;
     participant.stable_key = packet.value("stableKey").toString().toStdString();
@@ -761,6 +799,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
 }
 
 void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
+    if (!valid_capture_timing(packet)) { reset_pending_frame(); return; }
     const auto session = packet.value("sessionId").toString();
     const auto sequence = packet.value("frameSequence").toVariant().toLongLong();
     const auto count = packet.value("participantCount").toInt(-1);
@@ -787,6 +826,7 @@ void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
         if (packet.value("sampleUnixMs").isDouble()) frame.sample_unix_ms = packet.value("sampleUnixMs").toVariant().toLongLong();
         frame.clock_kind = packet.value("clockKind").toString().toStdString();
         frame.monotonic_time = std::chrono::milliseconds{packet.value("timestampMs").toVariant().toLongLong()};
+        read_capture_timing(frame, packet);
         record_valid_frame(frame);
         last_published_sequence_ = frame.sequence;
         emit frame_ready(std::move(frame));
@@ -794,6 +834,9 @@ void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
     }
     if (!pending_explicit_boundary_ || pending_timestamp_ < 0 || session != pending_session_id_
         || sequence != pending_frame_sequence_) return;
+    MotionFrame timing;
+    read_capture_timing(timing, packet);
+    if (!same_capture_timing(pending_frame_, timing)) { reset_pending_frame(); return; }
     if (count < 0 || count != pending_participant_count_ || count != static_cast<int>(pending_frame_.participants.size())) {
         reset_pending_frame();
         return;
@@ -869,6 +912,8 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
     frame.sequence = packet.value("sequence").toVariant().toULongLong();
     frame.monotonic_time = std::chrono::microseconds{packet.value("monotonicUs").toVariant().toLongLong()};
     frame.capture_monotonic_us = frame.monotonic_time.count();
+    frame.capture_clock_kind = "producer_monotonic";
+    if (packet.contains("nominalIntervalUs")) frame.nominal_interval_us = packet.value("nominalIntervalUs").toVariant().toLongLong();
     frame.session_id = packet.value("sessionId").toString().toStdString();
     frame.state = state.toStdString();
     if (!frame.session_id.empty() && current_session_id_ != QString::fromStdString(frame.session_id)) {

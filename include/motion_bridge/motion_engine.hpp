@@ -22,6 +22,7 @@ public:
     void reset_axis_travel_learning(std::size_t axis);
     void reset_binding_state();
     [[nodiscard]] const ContactConfig& contact_config() const noexcept;
+    [[nodiscard]] const std::string& motion_binding_key() const noexcept;
     [[nodiscard]] const std::array<AxisTuning, 6>& axis_tuning() const noexcept;
     [[nodiscard]] const std::array<PreferredTravelConfig, 6>& axis_travel_preferences() const noexcept;
 

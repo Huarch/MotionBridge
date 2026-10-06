@@ -439,6 +439,29 @@ void framed_tests(const QString& fixture_directory) {
         reader.append(records[2] + '\n');
         require(reader.frames.size() == 1 && reader.frames[0].participants.size() == 2, "Actual Lua complete sample must publish exactly once");
         check_active(reader.frames.front(), 0.5);
+        if (QString::fromLatin1(edition) == "fallen-doll-demo") {
+            Reader timed;
+            for (int index = 0; index < 3; ++index) {
+                auto packet = QJsonDocument::fromJson(records[index]).object();
+                packet["captureMonotonicUs"] = 3456780;
+                packet["captureClockKind"] = "ue_world_real_seconds";
+                packet["nominalIntervalUs"] = 20000;
+                timed.packet(packet);
+            }
+            require(timed.frames.size() == 1 && timed.frames.front().capture_monotonic_us == 3456780,
+                    "Native source time must survive parsing without becoming arrival time");
+            require(timed.frames.front().capture_clock_kind == "ue_world_real_seconds"
+                    && timed.frames.front().nominal_interval_us == 20000, "Native clock domain/cadence was lost");
+            Reader mismatched;
+            for (int index = 0; index < 3; ++index) {
+                auto packet = QJsonDocument::fromJson(records[index]).object();
+                packet["captureMonotonicUs"] = index == 1 ? 3456781 : 3456780;
+                packet["captureClockKind"] = "ue_world_real_seconds";
+                packet["nominalIntervalUs"] = 20000;
+                mismatched.packet(packet);
+            }
+            require(mismatched.frames.empty(), "Participants with different source timestamps must not form one frame");
+        }
         QJsonArray equivalent_participants;
         QJsonArray equivalent_contacts;
         QJsonObject equivalent_geometry;

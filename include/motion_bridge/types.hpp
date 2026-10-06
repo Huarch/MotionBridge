@@ -116,6 +116,8 @@ struct MotionFrame {
     std::string exporter_version;
     std::optional<std::int64_t> sample_unix_ms;
     std::optional<std::int64_t> capture_monotonic_us;
+    std::string capture_clock_kind;
+    std::optional<std::int64_t> nominal_interval_us;
     std::string clock_kind;
     std::string target_up_axis;
     std::string target_right_axis;

@@ -58,6 +58,7 @@ void RealtimePipeline::start() {
         spool_path_ = path;
         active_session_id_.clear();
         engine_.reset_binding_state();
+        timeline_.reset();
         reset_participant_cache();
         emit reference_participants_changed(reference_participants_);
         emit spool_path_changed(path);
@@ -433,6 +434,7 @@ void RealtimePipeline::set_reference_participant(const QString& reference) {
     contact.reference_participant = next_reference;
     engine_.set_contact_config(contact);
     input_->set_reference_participant(reference);
+    timeline_.reset();
     auto settings = motion_bridge_settings();
     settings.setValue("contact/referenceParticipant", reference.trimmed());
     publish_reference_participant();
@@ -442,6 +444,7 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     if (!frame.session_id.empty() && frame.session_id != active_session_id_) {
         engine_.reset_binding_state();
         active_session_id_ = frame.session_id;
+        timeline_.reset();
     }
     reference_plane_label_.clear();
     if (frame.reference_plane) {
@@ -453,6 +456,11 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
         }
     }
     publish_participant_choices(frame);
+    const auto clock_id = frame.game_id + "|" + frame.session_id + "|" + frame.capture_clock_kind;
+    if (frame.capture_monotonic_us && timeline_.clock_regressed(clock_id, *frame.capture_monotonic_us)) {
+        engine_.reset_binding_state();
+        timeline_.reset();
+    }
     frame.monotonic_time = now();
     last_input_time_ = frame.monotonic_time;
     // Consume every game frame so calibration/envelopes stay exact, but keep
@@ -460,6 +468,11 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     // notifications may deliver several 20 ms frames in one batch and must
     // never turn that batch into a burst of serial or socket writes.
     target_snapshot_ = engine_.process(frame);
+    if (!frame.action_active && (frame.state.empty() || frame.state == "inactive" || frame.state == "stopped")) timeline_.reset();
+    if (target_snapshot_.state == MotionState::Active && target_snapshot_.contact.valid) {
+        timeline_.push(target_snapshot_, frame.capture_monotonic_us, frame.monotonic_time,
+            clock_id, engine_.motion_binding_key(), frame.nominal_interval_us);
+    }
 }
 
 void RealtimePipeline::on_output_tick() {
@@ -468,8 +481,19 @@ void RealtimePipeline::on_output_tick() {
         target_snapshot_ = engine_.process_missing(current);
     }
     snapshot_ = target_snapshot_;
+    if (snapshot_.state == MotionState::Active || snapshot_.state == MotionState::Holding) {
+        if (auto timed = timeline_.sample(current)) {
+            timed->state = snapshot_.state;
+            if (snapshot_.state == MotionState::Holding) {
+                timed->contact.valid = false;
+                timed->contact.rotation_valid = false;
+                timed->contact.reason = snapshot_.contact.reason;
+            }
+            snapshot_ = std::move(*timed);
+        }
+    }
     const auto live_motion = snapshot_.state == MotionState::Active || snapshot_.state == MotionState::Holding;
-    snapshot_.device_axes = output_processor_.process(target_snapshot_.device_axes, current, live_motion);
+    snapshot_.device_axes = output_processor_.process(snapshot_.device_axes, current, live_motion);
     if (device_->armed() || device_->arming()) {
         const auto nominal_ms = std::max(1, static_cast<int>(std::lround(1000.0 / output_rate_hz_)));
         const auto elapsed_us = last_output_time_.count() > 0 ? (current - last_output_time_).count() : nominal_ms * 1000LL;

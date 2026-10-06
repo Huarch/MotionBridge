@@ -13,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(motion_bridge_core
     src/core/functional_target_selector.cpp
     src/core/motion_engine.cpp
+    src/core/motion_timeline.cpp
     src/core/output_signal_processor.cpp
     src/core/release_version.cpp
     src/core/tcode.cpp
@@ -40,6 +41,10 @@ if(MOTION_BRIDGE_BUILD_TESTS)
     target_link_libraries(contact_model_tests PRIVATE motion_bridge_core)
     add_test(NAME contact_model_tests COMMAND contact_model_tests)
     list(APPEND MOTION_BRIDGE_TEST_NAMES contact_model_tests)
+    add_executable(motion_timeline_tests tests/motion_timeline_tests.cpp)
+    target_link_libraries(motion_timeline_tests PRIVATE motion_bridge_core)
+    add_test(NAME motion_timeline_tests COMMAND motion_timeline_tests)
+    list(APPEND MOTION_BRIDGE_TEST_NAMES motion_timeline_tests)
     add_executable(release_version_tests tests/release_version_tests.cpp)
     target_link_libraries(release_version_tests PRIVATE motion_bridge_core)
     add_test(NAME release_version_tests COMMAND release_version_tests)

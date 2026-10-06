@@ -3,6 +3,7 @@
 #include "device_router.hpp"
 #include "fallen_doll_input.hpp"
 #include "motion_bridge/motion_engine.hpp"
+#include "motion_bridge/motion_timeline.hpp"
 #include "motion_bridge/output_signal_processor.hpp"
 
 #include <QElapsedTimer>
@@ -99,6 +100,7 @@ private:
     [[nodiscard]] std::chrono::microseconds now() const;
 
     motion_bridge::MotionEngine engine_;
+    motion_bridge::MotionTimeline timeline_;
     motion_bridge::OutputSignalProcessor output_processor_;
     FallenDollInput* input_{};
     DeviceRouter* device_{};

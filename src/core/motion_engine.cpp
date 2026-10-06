@@ -369,6 +369,7 @@ void MotionEngine::reset_axis_travel_learning(const std::size_t axis) {
     reset_axis_travel_live_state(axis, active_key);
 }
 const ContactConfig& MotionEngine::contact_config() const noexcept { return contact_; }
+const std::string& MotionEngine::motion_binding_key() const noexcept { return angle_binding_key_; }
 const std::array<AxisTuning, 6>& MotionEngine::axis_tuning() const noexcept { return tuning_; }
 const std::array<PreferredTravelConfig, 6>& MotionEngine::axis_travel_preferences() const noexcept { return travel_configs_; }
 

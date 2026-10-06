@@ -115,7 +115,29 @@
         },
         "trailer": {
           "type": "object"
+        },
+        "nominalIntervalUs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "captureMonotonicUs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "captureClockKind": {
+          "type": "string",
+          "minLength": 1
         }
+      },
+      "dependentRequired": {
+        "captureMonotonicUs": [
+          "captureClockKind"
+        ],
+        "captureClockKind": [
+          "captureMonotonicUs"
+        ]
       }
     },
     {
@@ -180,7 +202,29 @@
         },
         "reason": {
           "type": "string"
+        },
+        "nominalIntervalUs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "captureMonotonicUs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "captureClockKind": {
+          "type": "string",
+          "minLength": 1
         }
+      },
+      "dependentRequired": {
+        "captureMonotonicUs": [
+          "captureClockKind"
+        ],
+        "captureClockKind": [
+          "captureMonotonicUs"
+        ]
       }
     }
   ]
