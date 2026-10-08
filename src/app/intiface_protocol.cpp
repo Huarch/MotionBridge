@@ -4,12 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace intiface_protocol {
 namespace {
 
 constexpr int kMinimumCommandDurationMs = 20;
-constexpr int kMaximumCommandDurationMs = 100;
+constexpr int kMaximumCommandDurationMs = std::numeric_limits<int>::max();
 
 bool read_range(const QJsonObject& object, const char* key, int& minimum, int& maximum) {
     const auto range = object.value(QLatin1String(key)).toArray();
@@ -75,8 +76,8 @@ int map_position(const double normalized_position, const PositionFeature& featur
 int timed_position_duration_ms(const std::chrono::milliseconds elapsed,
                                const std::optional<int> manual_duration_ms) {
     if (manual_duration_ms) return std::clamp(*manual_duration_ms, 50, 100);
-    return std::clamp(static_cast<int>(elapsed.count()),
-                      kMinimumCommandDurationMs, kMaximumCommandDurationMs);
+    return static_cast<int>(std::clamp<long long>(elapsed.count(),
+                      kMinimumCommandDurationMs, kMaximumCommandDurationMs));
 }
 
 QJsonObject output_command(const int request_id, const int device_index,

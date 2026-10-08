@@ -2,6 +2,7 @@
 #include "motion_bridge/motion_engine.hpp"
 #include "motion_bridge/output_signal_processor.hpp"
 #include "motion_bridge/tcode.hpp"
+#include "motion_bridge/position_command_timing.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -133,6 +134,47 @@ void test_tcode_can_send_only_changed_axes_with_real_interval() {
     assert(encode_tcode(axes, std::chrono::milliseconds{17}, included) == "L09999I017 R02500I017\n");
     included.fill(false);
     assert(encode_tcode(axes, std::chrono::milliseconds{17}, included).empty());
+}
+
+void test_slow_quantized_commands_preserve_the_observed_speed() {
+    struct Case { double rate; int resolution; int tick_ms; int max_ms; };
+    for(const auto& c : {Case{.001,9999,20,999},Case{.04,100,50,100000}}){
+        PositionCommandTiming timing;std::optional<int> previous;int changes=0;
+        for(int i=0;i<=100;++i){
+            const auto us=i*c.tick_ms*1000LL;const auto value=.2+c.rate*us/1000000.0;
+            timing.observe(value,std::chrono::microseconds{us});
+            const auto position=quantize_position(value,0,c.resolution,previous);
+            if(previous&&position!=*previous){
+                const auto duration=timing.duration(*previous/(double)c.resolution,position/(double)c.resolution,
+                    std::chrono::milliseconds{c.tick_ms},c.max_ms);
+                const auto speed=(position-*previous)/(double)c.resolution/(duration.count()/1000.0);
+                assert(speed<=c.rate*1.02&&speed>=c.rate*.97);++changes;
+            }
+            previous=position;
+        }
+        assert(changes>=5);
+    }
+    PositionCommandTiming timing;
+    timing.observe(.2,std::chrono::milliseconds{0});timing.observe(.20002,std::chrono::milliseconds{20});
+    timing.observe(.20002,std::chrono::milliseconds{3000});
+    timing.observe(.4,std::chrono::milliseconds{3020});
+    const auto resumed=timing.duration(.2,.4,std::chrono::milliseconds{20},999);
+    assert(resumed>=std::chrono::milliseconds{20}&&resumed<=std::chrono::milliseconds{21});
+    timing.observe(.38,std::chrono::milliseconds{3040});
+    assert(timing.duration(.4,.38,std::chrono::milliseconds{20},999)==std::chrono::milliseconds{20});
+    timing.observe(.37998,std::chrono::milliseconds{3060});
+    assert(timing.duration(.38,.3799,std::chrono::milliseconds{20},999)==std::chrono::milliseconds{100});
+    assert(quantize_position(.49999,0,9999,5000)==5000);
+    assert(quantize_position(.50001,0,9999,5000)==5000);
+    assert(quantize_position(.50013,0,9999,5000)==5001);
+    Axes axes;AxisMask mask{};mask[0]=mask[5]=true;
+    std::array<std::chrono::milliseconds,6> intervals;intervals.fill(std::chrono::milliseconds{20});intervals[0]=std::chrono::milliseconds{101};
+    assert(encode_tcode(axes,intervals,mask)=="L05000I101 R25000I020\n");
+    timing.reset();timing.observe(.2,std::chrono::milliseconds{0});timing.observe(.2000002,std::chrono::milliseconds{20});
+    intervals[0]=timing.duration(.2,.2+1.0/9999,std::chrono::milliseconds{20},kMaximumTCodeIntervalMs);
+    assert(intervals[0].count()>=10000&&intervals[0].count()<=10002);
+    const auto slow_command=encode_tcode(axes,intervals,mask);
+    assert(slow_command.find("I1000")!=std::string::npos);
 }
 
 void test_output_soft_start_tracks_actual_command() {
@@ -918,6 +960,7 @@ void test_functional_target_uses_contact_pair_for_selected_reference() {
 int main() {
     test_contact_and_tcode();
     test_tcode_can_send_only_changed_axes_with_real_interval();
+    test_slow_quantized_commands_preserve_the_observed_speed();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();

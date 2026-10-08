@@ -59,7 +59,8 @@ int main() {
 
     if (intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{50}) != 50 ||
         intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{12}) != 20 ||
-        intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{140}) != 100 ||
+        intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{140}) != 140 ||
+        intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{250}) != 250 ||
         intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{50}, 65) != 65 ||
         intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{50}, 30) != 50 ||
         intiface_protocol::timed_position_duration_ms(std::chrono::milliseconds{50}, 130) != 100) {

@@ -2,6 +2,7 @@
 
 #include "intiface_protocol.hpp"
 #include "motion_bridge/types.hpp"
+#include "motion_bridge/position_command_timing.hpp"
 
 #include <QObject>
 #include <QElapsedTimer>
@@ -82,6 +83,10 @@ private:
     bool intiface_target_time_automatic_{true};
     int intiface_target_time_ms_{50};
     QElapsedTimer intiface_output_clock_;
+    QElapsedTimer output_clock_;
+    std::array<motion_bridge::PositionCommandTiming, 6> position_timing_;
+    std::array<int, 6> last_sent_positions_{};
+    std::array<std::chrono::microseconds, 6> target_deadlines_{};
     motion_bridge::Axes pending_intiface_axes_;
     bool pending_intiface_axes_valid_{};
     motion_bridge::Axes return_positions_;

@@ -182,26 +182,40 @@ void DeviceRouter::send(const Axes& axes, const std::chrono::milliseconds interv
 }
 
 void DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds interval, const bool force_full) {
-    if (mode_ == Mode::Usb) {
-        if (!serial_->isOpen()) return;
+    if (mode_ == Mode::Usb || mode_ == Mode::Wifi) {
+        if (mode_ == Mode::Usb && !serial_->isOpen()) return;
+        const auto current_time = std::chrono::microseconds{output_clock_.nsecsElapsed() / 1000};
         AxisMask dirty_axes{};
+        AxisMask included_axes{};
+        Axes targets;
+        std::array<int, 6> positions;
+        std::array<std::chrono::milliseconds, 6> intervals;
         for (std::size_t index = 0; index < dirty_axes.size(); ++index) {
-            const auto current = static_cast<int>(std::floor(std::clamp(axes[index], 0.0, 1.0) * 9999.0 + 0.5));
-            const auto previous = static_cast<int>(std::floor(std::clamp(last_sent_axes_[index], 0.0, 1.0) * 9999.0 + 0.5));
-            dirty_axes[index] = force_full || !last_sent_valid_[index] || current != previous;
+            position_timing_[index].observe(axes[index], current_time);
+            positions[index] = quantize_position(axes[index], 0, 9999,
+                !force_full && last_sent_valid_[index] ? std::optional<int>{last_sent_positions_[index]} : std::nullopt);
+            targets[index] = positions[index] / 9999.0;
+            dirty_axes[index] = force_full || !last_sent_valid_[index] || positions[index] != last_sent_positions_[index];
+            included_axes[index] = mode_ == Mode::Wifi || dirty_axes[index];
+            intervals[index] = !force_full && last_sent_valid_[index] && dirty_axes[index]
+                ? position_timing_[index].duration(last_sent_positions_[index] / 9999.0, targets[index], interval, kMaximumTCodeIntervalMs)
+                : interval;
+            // UDP refreshes all axes. Repeating a target must retain its
+            // remaining arrival time rather than restart a short catch-up.
+            if (!dirty_axes[index] && mode_ == Mode::Wifi)
+                intervals[index] = std::max(interval, std::chrono::ceil<std::chrono::milliseconds>(target_deadlines_[index] - current_time));
         }
-        const auto payload = QByteArray::fromStdString(encode_tcode(axes, interval, dirty_axes));
-        if (!payload.isEmpty() && serial_->write(payload) >= 0) {
+        const auto payload = QByteArray::fromStdString(encode_tcode(targets, intervals, included_axes));
+        const auto written = payload.isEmpty() ? qint64{-1} : mode_ == Mode::Usb ? serial_->write(payload) : udp_->write(payload);
+        if (written == payload.size()) {
             for (std::size_t index = 0; index < dirty_axes.size(); ++index) {
                 if (!dirty_axes[index]) continue;
                 last_sent_axes_[index] = axes[index];
+                last_sent_positions_[index] = positions[index];
+                target_deadlines_[index] = current_time + intervals[index];
                 last_sent_valid_[index] = true;
             }
         }
-        return;
-    }
-    if (mode_ == Mode::Wifi) {
-        udp_->write(QByteArray::fromStdString(encode_tcode(axes, interval)));
         return;
     }
     if (mode_ == Mode::Intiface && intiface_->state() == QAbstractSocket::ConnectedState &&
@@ -223,6 +237,7 @@ void DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds
                     manual_duration));
             send_intiface_message(message);
             last_sent_axes_[0] = axes[0];
+            last_sent_positions_[0] = intiface_protocol::map_position(axes[0], *intiface_position_feature_);
             last_sent_valid_[0] = true;
             return;
         }
@@ -414,6 +429,9 @@ void DeviceRouter::reset_output_tracking() {
     pending_intiface_axes_valid_ = false;
     intiface_output_timer_->stop();
     intiface_output_clock_.invalidate();
+    output_clock_.start();
+    for (auto& timing : position_timing_) timing.reset();
+    target_deadlines_.fill({});
 }
 
 void DeviceRouter::on_intiface_output_tick() {
@@ -428,23 +446,29 @@ void DeviceRouter::on_intiface_output_tick() {
         !pending_intiface_axes_valid_) {
         return;
     }
-
-    const auto next_position = intiface_protocol::map_position(
-        pending_intiface_axes_[0], *intiface_position_feature_);
-    if (last_sent_valid_[0] && next_position == intiface_protocol::map_position(
-            last_sent_axes_[0], *intiface_position_feature_)) {
+    const auto current_time = std::chrono::microseconds{output_clock_.nsecsElapsed() / 1000};
+    position_timing_[0].observe(pending_intiface_axes_[0], current_time);
+    const auto& feature = *intiface_position_feature_;
+    const auto next_position = quantize_position(pending_intiface_axes_[0], feature.value_minimum, feature.value_maximum,
+        last_sent_valid_[0] ? std::optional<int>{last_sent_positions_[0]} : std::nullopt);
+    if (last_sent_valid_[0] && next_position == last_sent_positions_[0]) {
         return;
     }
-
+    const auto span = static_cast<double>(feature.value_maximum) - feature.value_minimum;
+    const auto target = span > 0 ? (static_cast<double>(next_position) - feature.value_minimum) / span : 0.0;
+    const auto duration = last_sent_valid_[0]
+        ? position_timing_[0].duration(span > 0 ? (static_cast<double>(last_sent_positions_[0]) - feature.value_minimum) / span : 0.0, target,
+            elapsed, feature.duration_maximum) : elapsed;
     const auto message = intiface_protocol::output_command(
         intiface_request_id_++, intiface_device_index_, *intiface_position_feature_,
-        pending_intiface_axes_[0], intiface_protocol::timed_position_duration_ms(
-            elapsed,
+        target, intiface_protocol::timed_position_duration_ms(
+            duration,
             intiface_target_time_automatic_
                 ? std::optional<int>{}
                 : std::optional<int>{intiface_target_time_ms_}));
     send_intiface_message(message);
     last_sent_axes_[0] = pending_intiface_axes_[0];
+    last_sent_positions_[0] = next_position;
     last_sent_valid_[0] = true;
 }
 
