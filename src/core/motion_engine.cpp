@@ -761,7 +761,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     for (std::size_t index = 0; index < travel_statuses.size(); ++index) {
         travel_statuses[index] = travel_runtime_[index].status;
     }
-    const auto intent = geometry_contact ? auxiliary_axis_hold_.apply(raw, frame.active_axes, rotation_valid) : raw;
+    const auto intent = geometry_contact ? auxiliary_axis_hold_.apply(raw, frame.active_axes, rotation_valid,
+        learning_time, frame.nominal_interval_us.value_or(20000)) : raw;
     return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw, tune(intent, frame.active_axes, binding_key), travel_statuses,
         {true, contact_valid, !rotation_valid ? (vaginal_contact ? "vaginal_orientation_unavailable" : "contact_orientation_unavailable")
                 : contact_valid ? "ok" : "outside_contact_radius", length, radius, axial, radial_distance, twist, roll, pitch,

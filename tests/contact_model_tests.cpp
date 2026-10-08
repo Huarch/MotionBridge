@@ -241,7 +241,8 @@ void test_auxiliary_hold_preserves_offsets_and_slow_motion(){
     close(hold.apply(input,active,true)[3],.9,"A stationary twist must retain its noncentral offset");
     input[0]=.72;input[3]=.901;
     auto held=hold.apply(input,active,true);
-    close(held[0],.72,"Stroke must bypass the auxiliary hold");close(held[3],.9,"Sub-position jitter must not disturb a held twist");
+    close(held[0],.72,"Stroke must bypass auxiliary smoothing");
+    require(held[3]>.9&&held[3]<.901,"Small measured changes must be attenuated without a hard hold");
     for(int i=1;i<=20;++i){input[3]=.9+i*.001;held=hold.apply(input,active,true);require(std::abs(held[3]-input[3])<=.0025,"Slow drift must accumulate and remain within the declared tolerance");}
     input[5]=.85;close(hold.apply(input,active,true)[5],.85,"Strong pitch motion must remain measured independently of stroke");
     input[3]=.919;close(hold.apply(input,active,false)[3],.919,"Orientation-loss safety must bypass auxiliary holding");
@@ -251,7 +252,24 @@ void test_auxiliary_hold_preserves_offsets_and_slow_motion(){
     const auto start=engine.process(f);entrance(f,orientation(50.1,0,0));f.monotonic_time=std::chrono::milliseconds{20};
     const auto noisy=engine.process(f);
     require(noisy.raw_axes[3]!=start.raw_axes[3],"Contact geometry must remain visible before auxiliary holding");
-    close(noisy.device_axes[3],start.device_axes[3],"Explicit contact output must hold minor orientation jitter");
+    require(noisy.device_axes[3]>start.device_axes[3]&&noisy.device_axes[3]<noisy.raw_axes[3],"Explicit contact output must smoothly attenuate minor orientation changes");
+}
+void test_slow_auxiliary_motion_is_continuous_in_both_directions(){
+    for(double direction:{-1.0,1.0}){
+        AuxiliaryAxisHold filter;Axes input;std::array<bool,6> active{true,true,true,true,true,true};
+        double previous=.5;
+        for(int i=0;i<=400;++i){
+            input[5]=.5+direction*.001*i*.02;
+            auto result=filter.apply(input,active,true,std::chrono::microseconds{i*20000LL});
+            if(i){const auto step=(result[5]-previous)*direction;
+                require(step>0,"Slow auxiliary drift must move each tick instead of accumulating a plateau");
+                require(step<=.00002+1e-9,"Slow auxiliary drift must not create a catch-up velocity pulse");
+                require(std::abs(result[5]-input[5])<.00004,"Slow auxiliary drift must retain bounded short lag");}
+            previous=result[5];
+        }
+        for(int i=401;i<=500;++i){const auto result=filter.apply(input,active,true,std::chrono::microseconds{i*20000LL});previous=result[5];}
+        close(previous,input[5],"Stopping at a noncentral position must retain that position");
+    }
 }
 }
 int main(){try{
@@ -265,5 +283,6 @@ int main(){try{
     test_mouth_center_and_local_offset_are_physical_positions();
     test_action_phase_isolates_continuity_and_tracks_sampled_turns();
     test_auxiliary_hold_preserves_offsets_and_slow_motion();
+    test_slow_auxiliary_motion_is_continuous_in_both_directions();
     std::cout<<"Contact model geometry checks passed: "<<checks<<'\n';
 }catch(const std::exception& e){std::cerr<<"Contact model test failed after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
