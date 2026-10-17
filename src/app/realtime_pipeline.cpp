@@ -234,6 +234,7 @@ void RealtimePipeline::set_dynamic_motion_template(const int index, const bool e
     if (index < 0 || index >= static_cast<int>(kDynamicMotionTemplateCount)) return;
     auto config = engine_.dynamic_motion_config();
     const auto bit = 1U << index;
+    if (!(bit & kDynamicMotionAllTemplates)) return;
     const auto templates = enabled ? config.templates | bit : config.templates & ~bit;
     if (config.templates == templates) return;
     config.templates = templates; engine_.set_dynamic_motion(config);
@@ -243,7 +244,7 @@ void RealtimePipeline::set_dynamic_motion_template(const int index, const bool e
 
 void RealtimePipeline::set_dynamic_motion_schedule(const int mode, const int rest_cycles, const int active_cycles) {
     auto config = engine_.dynamic_motion_config();
-    config.mode = std::clamp(mode, 0, 2);
+    config.mode = mode <= 0 ? 0 : 1;
     config.rest_cycles = std::clamp(rest_cycles, 1, 16);
     config.active_cycles = std::clamp(active_cycles, 1, 8);
     engine_.set_dynamic_motion(config);

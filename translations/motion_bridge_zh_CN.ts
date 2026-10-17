@@ -693,52 +693,46 @@
 </context>
 <context>
     <name>DynamicMotionPanel</name>
-    <message><source>%1 selected · random pool</source><translation>已选 %1 项 · 随机抽取</translation></message>
-    <message><source>Continuous</source><translation>持续</translation></message>
-    <message><source>Intermittent</source><translation>间歇</translation></message>
-    <message><source>Random bursts</source><translation>随机轮换</translation></message>
-    <message><source>Normal cycles</source><translation>普通往复</translation></message>
-    <message><source>Enhanced cycles</source><translation>增强往复</translation></message>
+    <message><source>Paired-cycle sway</source><translation>双周期摆动</translation></message>
+    <message><source>0:00 · six-axis pattern over two cycles</source><translation>0:00 · 六轴配合，两个往复一组</translation></message>
+    <message><source>Synchronous flow</source><translation>同步联动</translation></message>
+    <message><source>1:20 · stroke and surge rise together</source><translation>1:20 · 主轴与前后同向配合</translation></message>
+    <message><source>Phase-shifted flow</source><translation>错相联动</translation></message>
+    <message><source>2:00 · delayed surge with pitch</source><translation>2:00 · 前后错相，配合俯仰</translation></message>
+    <message><source>Hold and press</source><translation>停顿压入</translation></message>
+    <message><source>2:30 · hold, press and return</source><translation>2:30 · 保持后压入、回位</translation></message>
+    <message><source>Compound double stroke</source><translation>复合双拍</translation></message>
+    <message><source>2:46 · full stroke with a short return</source><translation>2:46 · 大往复中加入短回程</translation></message>
+    <message><source>Rotating flow</source><translation>旋摆联动</translation></message>
+    <message><source>3:01 · linked twist, roll and pitch</source><translation>3:01 · 扭转、侧倾与俯仰配合</translation></message>
+    <message><source>Pitch flow</source><translation>俯仰联动</translation></message>
+    <message><source>3:11 · wider stroke with pitch</source><translation>3:11 · 更大主轴行程配合俯仰</translation></message>
+    <message><source>Short deep stroke</source><translation>深位短程</translation></message>
+    <message><source>3:14 · short stroke, surge and pitch</source><translation>3:14 · 深位短程配合前后与俯仰</translation></message>
+    <message><source>Held twist and sway</source><translation>定向扭摆</translation></message>
+    <message><source>3:15 · held twist with surge and sway</source><translation>3:15 · 保持扭转，配合前后与侧摆</translation></message>
+    <message><source>Combined press</source><translation>组合点按</translation></message>
+    <message><source>3:30 · surge and pitch after a hold</source><translation>3:30 · 保持后前后与俯仰点按</translation></message>
+    <message><source>Opposing surge</source><translation>反向前后联动</translation></message>
+    <message><source>4:28 · surge opposes the main stroke</source><translation>4:28 · 前后轴与主轴反向配合</translation></message>
     <message><source>Reduce %1</source><translation>减少%1次数</translation></message>
     <message><source>Increase %1</source><translation>增加%1次数</translation></message>
-    <message><source>Selected templates stay active while the animation moves.</source><translation>动画运动时，持续应用所选模板。</translation></message>
-    <message><source>Alternate normal and enhanced cycles, with smooth transitions.</source><translation>按设定次数交替普通与增强动作，切换时平滑过渡。</translation></message>
-    <message><source>Each burst randomly picks a selected main and auxiliary template. Avoid repeats; pauses hold.</source><translation>每段从勾选项随机抽取一个主轴与一个辅助模板，尽量不连选；暂停不计数。</translation></message>
-
     <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
-    <message><source>STRENGTH</source><translation>强度</translation></message>
-    <message><source>%1 selected · combine freely</source><translation>已选 %1 项 · 可多选</translation></message>
+    <message><source>%1 selected · random pool</source><translation>已选 %1 项 · 随机抽取</translation></message>
     <message><source>%1 selected · ready when enabled</source><translation>已选 %1 项 · 开启后生效</translation></message>
     <message><source>More variety, in step with the animation.</source><translation>跟随动画节奏，让重复动作更有变化。</translation></message>
-    <message><source>Depth variation</source><translation>深浅变化</translation></message>
-    <message><source>Synchronous arc</source><translation>同步弧线</translation></message>
-    <message><source>Reverse-S coupling</source><translation>反 S 联动</translation></message>
-    <message><source>Phase orbit</source><translation>错相环绕</translation></message>
-    <message><source>Turn pulses</source><translation>转折点按</translation></message>
-    <message><source>Multi-axis sway</source><translation>多轴摆动</translation></message>
-    <message><source>Vary depth and feel gradually</source><translation>逐渐变化深浅与轻重</translation></message>
-    <message><source>Surge follows the main stroke</source><translation>前后轴随主轴同步运动</translation></message>
-    <message><source>Bend the path across the midpoint</source><translation>行程中部换侧，描出弯曲路径</translation></message>
-    <message><source>Different paths out and back</source><translation>去程与回程走不同路径</translation></message>
-    <message><source>A brief accent around each turn</source><translation>转向附近加入短暂前后变化</translation></message>
-    <message><source>Slow sway and rotation accents</source><translation>加入缓慢的侧摆与旋转变化</translation></message>
+    <message><source>STRENGTH</source><translation>强度</translation></message>
     <message><source>Enhancement on</source><translation>动态增强已开启</translation></message>
     <message><source>Enhancement off · choose templates before enabling</source><translation>动态增强已关闭，可先选择模板</translation></message>
+    <message><source>Continuous random</source><translation>持续随机</translation></message>
+    <message><source>Intermittent random</source><translation>间歇随机</translation></message>
+    <message><source>Normal cycles</source><translation>普通往复</translation></message>
+    <message><source>Cycles per pattern</source><translation>每段往复</translation></message>
+    <message><source>Randomly choose one complete pattern per block; avoid repeats. Two-cycle patterns finish both cycles.</source><translation>每段随机选择一套完整动作，有备选时避免连选；双周期样本会完成整组动作。</translation></message>
+    <message><source>Alternate normal cycles and one randomly selected pattern. Pauses hold position and cycle count.</source><translation>普通往复后插入一套随机动作；暂停时保持位置与计数。</translation></message>
+    <message><source>SCRIPT SAMPLES · choose a random pool</source><translation>脚本样本 · 勾选参与随机的动作</translation></message>
+    <message><source>Each sample replaces the whole pose; strength scales travel. All six axes share the original timing.</source><translation>样本接管整体动作，强度调节幅度；六轴保留原始配合节奏。</translation></message>
     <message><source>Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.</source><translation>切换随动作渐变，暂停时保持。Intiface 仅输出主轴；USB / Wi-Fi 支持已启用的多轴。</translation></message>
-    <message><source>Compound double stroke</source><translation>复合双拍</translation></message>
-    <message><source>Add a short return within each cycle</source><translation>在大往复中加入一次短往复</translation></message>
-    <message><source>Staged advance</source><translation>分段推进</translation></message>
-    <message><source>Progress through the stroke in stages</source><translation>形成分段推进的运动节奏</translation></message>
-    <message><source>Following pitch</source><translation>同步俯仰</translation></message>
-    <message><source>Pitch follows the enhanced stroke</source><translation>俯仰跟随增强后的主轴运动</translation></message>
-    <message><source>Paired-cycle sway</source><translation>双周期联动</translation></message>
-    <message><source>One linked sway over two source cycles</source><translation>每两次原动作完成一次联动扭摆</translation></message>
-    <message><source>Twist and dwell</source><translation>偏转驻留</translation></message>
-    <message><source>Hold one side, then change gradually</source><translation>偏向一侧保持，再逐渐换侧</translation></message>
-    <message><source>Combined pulse</source><translation>组合点按</translation></message>
-    <message><source>Surge and pitch pulse together</source><translation>前后与俯仰同步保持、点按</translation></message>
-    <message><source>MAIN AXIS · changes depth and rhythm</source><translation>主轴变化 · 改变深浅与往复节奏</translation></message>
-    <message><source>AUXILIARY AXES · combine with the main motion</source><translation>辅助联动 · 配合主轴组合运动</translation></message>
 </context>
 <context>
     <name>MotionBridgeController</name>

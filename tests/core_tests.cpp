@@ -182,40 +182,35 @@ double repeated_stroke(int sample) {
     return .2+.6*(step<=50?step/50.0:(100-step)/50.0);
 }
 
-void test_dynamic_motion_variation_preserves_direction_and_still_frames() {
-    DynamicMotion dynamic;std::array<bool,6> mask{true,true,true,true,true,true};
+void test_script_library_holds_and_slow_transitions() {
+    const std::array<bool,6> mask{true,true,true,true,true,true};
+    for (const auto& entry : reference_motion_catalog) {
+        DynamicMotion dynamic{1}; dynamic.set_config({true,1,entry.bit}); Axes input;
+        for(int i=0;i<1600;++i){
+            input[0]=repeated_stroke(i);const auto output=dynamic.apply(input,mask);
+            for(const auto value:output.values)assert(std::isfinite(value)&&value>=0&&value<=1);
+        }
+        const auto held=dynamic.apply(input,mask);
+        dynamic.set_config({false,1,entry.bit});
+        for(int i=0;i<50;++i)assert(dynamic.apply(input,mask).values==held.values);
+        auto previous=held;
+        for(int i=0;i<400;++i){
+            input[0]+=.00002;const auto output=dynamic.apply(input,mask);
+            for(int axis=0;axis<6;++axis)assert(std::abs(output[axis]-previous[axis])<.001);
+            previous=output;
+        }
+        auto disabled=mask;disabled[3]=false;require_close(dynamic.apply(input,disabled)[3],input[3]);
+        disabled[0]=false;assert(dynamic.apply(input,disabled).values==input.values);
+    }
+    DynamicMotion none; none.set_config({true,1,(1U<<0)|(1U<<5)|(1U<<7)|(1U<<8)});
+    assert(none.config().templates==0);
     Axes input;
-    for(int i=0;i<100;++i){input[0]=repeated_stroke(i);assert(dynamic.apply(input,mask).values==input.values);}
-    dynamic.reset();dynamic.set_config({true,1.0});
-    double previous_input=.2,previous_output=.2,mid_low=1,mid_high=0,twist_low=1,twist_high=0;
-    Axes result;
-    for(int i=0;i<=2400;++i){
-        input[0]=repeated_stroke(i);
-        result=dynamic.apply(input,mask);
-        for(double value:result.values)assert(std::isfinite(value)&&value>=0&&value<=1);
-        if(i&&input[0]!=previous_input)assert((result[0]-previous_output)*(input[0]-previous_input)>0);
-        if(i%100==25&&i>400){mid_low=std::min(mid_low,result[0]);mid_high=std::max(mid_high,result[0]);}
-        twist_low=std::min(twist_low,result[3]);twist_high=std::max(twist_high,result[3]);
-        previous_input=input[0];previous_output=result[0];
-    }
-    assert(mid_high-mid_low>.01&&twist_high-twist_low>.02);
-    const auto held=dynamic.apply(input,mask);
-    for(int i=0;i<200;++i)assert(dynamic.apply(input,mask).values==held.values);
-    dynamic.set_config({false,1.0});
-    assert(dynamic.apply(input,mask).values==held.values);
-    input[0]+=.00002;
-    const auto resumed=dynamic.apply(input,mask);
-    assert(resumed[0]>held[0]&&resumed[0]-held[0]<.00004);
-    auto previous_slow=resumed[0];
-    for(int i=0;i<300;++i){
-        input[0]+=.00002;const auto slow=dynamic.apply(input,mask);
-        assert(slow[0]>previous_slow&&slow[0]-previous_slow<.00004);previous_slow=slow[0];
-    }
-    mask[3]=false;assert(dynamic.apply(input,mask)[3]==input[3]);
-    const auto no_rotation=dynamic.apply(input,mask,false,0.0);
-    for(int axis=3;axis<6;++axis)require_close(no_rotation[axis],input[axis]);
-    mask[0]=false;assert(dynamic.apply(input,mask).values==input.values);
-    dynamic.reset();mask.fill(true);assert(dynamic.apply(input,mask).values==input.values);
+    for(int i=0;i<200;++i){input[0]=repeated_stroke(i);assert(none.apply(input,mask).values==input.values);}
+    MovementCycle cycle;
+    for(double position:{.2,.3,.4,.5,.49,.51,.6,.8})cycle.update(position);
+    assert(!cycle.ready()&&cycle.completed_cycles()==0);
+    for(double position:{.79,.7,.6,.5,.4,.3,.2,.21,.3})cycle.update(position);
+    assert(cycle.ready()&&cycle.completed_cycles()==1&&cycle.span()>.59);
 }
 
 void test_dynamic_motion_respects_ranges_and_stream_safety() {
@@ -240,193 +235,67 @@ void test_dynamic_motion_respects_ranges_and_stream_safety() {
     assert(enhanced.process(frame).device_axes.values==baseline.process(frame).device_axes.values);
 }
 
-void test_dynamic_motion_templates_have_distinct_paths_and_blend() {
-    const std::array<bool,6> mask{true,true,true,true,true,true};
-    std::array<Axes,201> cycle;
-    Axes input;
-    for(unsigned int selected=0;selected<6;++selected){
-        DynamicMotion dynamic;dynamic.set_config({true,1.0,1U<<selected});
-        for(int i=0;i<=2600;++i){
-            const auto phase=i%200;
-            input[0]=.1+.8*(phase<=100?phase/100.0:(200-phase)/100.0);
-            const auto result=dynamic.apply(input,mask);
-            if(i>=2400)cycle[i-2400]=result;
-            if(selected!=0)require_close(result[0],input[0]);
-            for(int axis=2;axis<6;++axis)if(selected!=5)require_close(result[axis],.5);
-            for(double value:result.values)assert(std::isfinite(value)&&value>=0&&value<=1);
-            assert(std::abs(result[1]-.5)<=.120001);
+void test_extracted_reference_motion_keys_and_shared_pose() {
+    for(const auto& entry:reference_motion_catalog){
+        const auto* profile=entry.profile;
+        for(std::size_t axis=0;axis<6;++axis)for(const auto& point:profile->tracks[axis]){
+            const auto pose=sample_reference_motion(*profile,point.at_ms/profile->duration_ms);
+            assert(std::abs(pose[axis]-point.position)<1e-9);
         }
-        if(selected==0){assert(std::abs(cycle[50][0]-.5)>.001);require_close(cycle[50][1],.5);}
-        if(selected==1)assert(cycle[80][1]>cycle[20][1]+.08);
-        if(selected==2)assert(cycle[25][1]<.46&&cycle[75][1]>.54);
-        if(selected==3)assert(cycle[50][1]>.55&&cycle[150][1]<.45);
-        if(selected==4){
-            const auto peak=std::max_element(cycle.begin()+100,cycle.begin()+120,[](const auto& a,const auto& b){return a[1]<b[1];});
-            assert((*peak)[1]>cycle[50][1]+.04);
-        }
-        if(selected==5)assert(std::abs(cycle[50][3]-cycle[150][3])>.005);
-        const auto held=dynamic.apply(input,mask);
-        dynamic.set_config({true,1.0,kDynamicMotionAllTemplates});
-        for(int i=0;i<100;++i)assert(dynamic.apply(input,mask).values==held.values);
-        auto previous=held;
-        for(int i=0;i<300;++i){
-            input[0]+=.00002;const auto result=dynamic.apply(input,mask);
-            for(int axis=0;axis<6;++axis)assert(std::abs(result[axis]-previous[axis])<.0003);
-            assert(std::abs(result[1]-.5)<=.120001);previous=result;
-        }
-        auto disabled=mask;disabled[1]=false;require_close(dynamic.apply(input,disabled)[1],input[1]);
+        const auto left=sample_reference_motion(*profile,1-1e-7),right=sample_reference_motion(*profile,1e-7);
+        for(std::size_t axis=0;axis<6;++axis)assert(std::abs(left[axis]-right[axis])<1e-5);
     }
-    DynamicMotion none;none.set_config({true,1.0,0});
-    for(int i=0;i<200;++i){input[0]=repeated_stroke(i);assert(none.apply(input,mask).values==input.values);}
-    none.set_config({true,1.0,1U<<20});assert(none.config().templates==0);
-}
-
-double rhythm_stroke(int sample) {
-    const auto phase=sample%400;
-    return .2+.6*(phase<=200?phase/200.0:(400-phase)/200.0);
-}
-
-int significant_turns(const std::vector<double>& positions) {
-    int direction=0,turns=0;double extremum=positions.front();
-    for(const auto position:positions){
-        if(!direction){if(std::abs(position-extremum)>.01){direction=position>extremum?1:-1;extremum=position;}}
-        else if((position-extremum)*direction>0)extremum=position;
-        else if((extremum-position)*direction>.01){++turns;direction=-direction;extremum=position;}
-    }
-    return turns;
-}
-
-void test_dynamic_rhythm_templates_follow_source_cycles_without_jumps() {
     const std::array<bool,6> mask{true,true,true,true,true,true};
-    for(unsigned int selected=6;selected<kDynamicMotionTemplateCount;++selected){
-        DynamicMotion dynamic;dynamic.set_config({true,1.0,1U<<selected});
-        std::vector<Axes> captured;Axes input;
-        for(int i=0;i<6400;++i){
-            input[0]=rhythm_stroke(i);const auto result=dynamic.apply(input,mask);
-            for(double value:result.values)assert(std::isfinite(value)&&value>=0&&value<=1);
-            if(selected>=8)require_close(result[0],input[0]);
-            if(i>=3200)captured.push_back(result);
-        }
-        if(selected==6){
-            std::vector<double> primary;for(const auto& value:captured)primary.push_back(value[0]);
-            assert(significant_turns(primary)>=24); // Source has sixteen half-strokes here.
-        }
-        if(selected==7)assert(std::abs(captured[80][0]-captured[60][0])<.02);
-        if(selected==8)assert(captured[170][5]>.54&&captured[30][5]<.46);
-        if(selected==9){
-            for(const auto& value:captured){assert((value[2]-.5)*(value[3]-.5)>=0);assert((value[4]-.5)*(value[3]-.5)<=0);}
-            assert((captured[100][3]-.5)*(captured[500][3]-.5)<0);
-            assert(std::abs(captured[100][3]-captured[900][3])<.003);
-        }
-        if(selected==10){
-            double low=1,high=0;
-            for(const auto& value:captured){low=std::min(low,value[3]);high=std::max(high,value[3]);}
-            assert(high-low>.1);
-        }
-        if(selected==11){
-            double low=1,high=0;
-            for(const auto& value:captured){
-                low=std::min(low,value[1]);high=std::max(high,value[1]);
-                assert(std::abs((value[1]-.5)/.07-(value[5]-.5)/.06)<.005);
+    for(const auto selected:{DynamicReferenceOrbit,DynamicReferencePitch}){
+        DynamicMotion full{1},half{1},noisy{1};
+        full.set_config({true,1,selected});half.set_config({true,.5,selected});noisy.set_config({true,1,selected});
+        Axes input,corrupt;double r0low=1,r0high=0,pitchlow=1,pitchhigh=0;
+        for(int i=0;i<6000;++i){
+            const auto phase=i%200;input[0]=.67+.15*(phase<=100?phase/100.0:(200-phase)/100.0);corrupt=input;
+            for(int axis=1;axis<6;++axis)corrupt[axis]=i%2?.1:.9;
+            const auto a=full.apply(input,mask),b=half.apply(input,mask),c=noisy.apply(corrupt,mask,false,0);
+            for(double value:a.values)assert(std::isfinite(value)&&value>=0&&value<=1);
+            if(i>=5000){
+                for(int axis=0;axis<6;++axis)require_close(a[axis],c[axis]);
+                for(int axis=1;axis<6;++axis)assert(std::abs((b[axis]-.5)-.5*(a[axis]-.5))<1e-6);
+                require_close(a[1],.5);require_close(a[2],.5);require_close(a[3],a[4]);
+                r0low=std::min(r0low,a[3]);r0high=std::max(r0high,a[3]);
+                pitchlow=std::min(pitchlow,a[5]);pitchhigh=std::max(pitchhigh,a[5]);
             }
-            assert(low<.46&&high>.499);
         }
-        const auto held=dynamic.apply(input,mask);dynamic.set_config({true,.4,0});
-        for(int i=0;i<200;++i)assert(dynamic.apply(input,mask).values==held.values);
-        auto previous=held;
-        for(int i=0;i<400;++i){
-            input[0]+=.00002;const auto result=dynamic.apply(input,mask);
-            assert(std::abs(result[0]-previous[0])<.0001);
-            for(int axis=1;axis<6;++axis)assert(std::abs(result[axis]-previous[axis])<.00005);
-            previous=result;
-        }
-        dynamic.reset();assert(dynamic.apply(input,mask).values==input.values);
+        assert(pitchlow<.32&&pitchhigh>.88);
+        if(selected==DynamicReferenceOrbit)assert(r0low<.22&&r0high>.78);
+        else assert(r0low==.5&&r0high==.5);
+        const auto held=full.apply(input,mask);full.set_config({true,0,selected});
+        for(int i=0;i<50;++i)assert(full.apply(input,mask).values==held.values);
+        for(int i=6000;i<7000;++i){const auto phase=i%200;input[0]=.67+.15*(phase<=100?phase/100.0:(200-phase)/100.0);full.apply(input,mask);}
+        assert(full.apply(input,mask).values==input.values);
+        full.reset();assert(full.apply(input,mask).values==input.values);
     }
-    DynamicMotion noise;noise.set_config({true,1.0,kDynamicMotionAllTemplates & ~63U});Axes input;
-    for(int i=0;i<800;++i){input[0]=.5+(i%2?.00005:-.00005);assert(noise.apply(input,mask).values==input.values);}
-    DynamicMotion half_strength;half_strength.set_config({true,.5,DynamicCompoundStroke});
-    std::vector<double> primary;
-    for(int i=0;i<6400;++i){input[0]=rhythm_stroke(i);const auto result=half_strength.apply(input,mask);if(i>=3200)primary.push_back(result[0]);}
-    assert(significant_turns(primary)>=24); // The default strength must also add a perceptible return.
 }
 
-void test_dynamic_motion_strength_sampling_and_cycle_regressions() {
+void test_script_library_random_blocks_and_legacy_schedule() {
     const std::array<bool,6> mask{true,true,true,true,true,true};
-    const auto stroke=[](int sample,int count,double low=.2,double high=.8){
-        const auto phase=double(sample%count)/count;
-        return low+(high-low)*(phase<=.5?2*phase:2-2*phase);
-    };
-    // Global strength must survive normalization of overlapping templates.
-    for(const auto bits:{62U,static_cast<unsigned>(DynamicCompoundStroke|DynamicStagedStroke)}){
-        const int axis=bits==62?1:0;const double strength=bits==62?.25:.5;
-        DynamicMotion low,high;low.set_config({true,strength,bits});high.set_config({true,1,bits});
-        Axes input;double peak=0;
-        for(int i=0;i<4000;++i){
-            input[0]=stroke(i,100);const auto a=low.apply(input,mask),b=high.apply(input,mask);
-            if(i<3000)continue;
-            const auto base=input[axis];peak=std::max(peak,std::abs(b[axis]-base));
-            assert(std::abs(a[axis]-base-strength*(b[axis]-base))<1e-6);
-        }
-        assert(peak>.01);
-    }
-    const auto sampled_cycle=[&](int count,unsigned bits){
-        DynamicMotion dynamic;dynamic.set_config({true,1,bits});Axes input;std::array<double,20> offsets{};
-        for(int i=0;i<40*count;++i){input[0]=stroke(i,count,.1,.9);const auto output=dynamic.apply(input,mask);
-            if(i>=39*count&&i%(count/20)==0)offsets[(i%count)/(count/20)]=output[1]-.5;}
-        return offsets;
-    };
-    for(const auto bits:{DynamicTurnPulse,DynamicPhaseOrbit}){
-        const auto coarse=sampled_cycle(20,bits),fine=sampled_cycle(100,bits);
-        for(std::size_t i=0;i<coarse.size();++i)assert(std::abs(coarse[i]-fine[i])<.0001);
-    }
-    MovementCycle cycle;
-    for(double position:{.2,.3,.4,.5,.49,.51,.6,.8})cycle.update(position);
-    assert(!cycle.ready()&&cycle.completed_cycles()==0);
-    for(double position:{.79,.7,.6,.5,.4,.3,.2,.21,.3})cycle.update(position);
-    assert(cycle.ready()&&cycle.completed_cycles()==1&&cycle.span()>.59);
-    DynamicMotion narrow;narrow.set_config({true,1,DynamicDwellTwist});Axes input;
-    for(int i=0;i<4000;++i){input[0]=stroke(i,100,.48,.52);narrow.apply(input,mask);}
-    narrow.set_config({false,1,DynamicDwellTwist});
-    const auto held=narrow.apply(input,mask);
-    for(int i=0;i<50;++i)assert(narrow.apply(input,mask).values==held.values);
-    Axes output;
-    for(int i=4000;i<4500;++i){input[0]=stroke(i,100,.48,.52);output=narrow.apply(input,mask);}
-    assert(output.values==input.values);
-}
-
-void test_dynamic_motion_intermittent_and_rotating_bursts() {
-    const std::array<bool,6> mask{true,true,true,true,true,true};
-    for(const int mode:{1,2}){
+    for(const int mode:{0,1,2}){
         DynamicMotion dynamic{12345};
-        dynamic.set_config({true,1,DynamicSynchronousArc|DynamicMultiAxis,mode,4,3});
-        Axes input;double first_active=0,rest=0,first_sway=0,second_sway=0;
+        dynamic.set_config({true,1,DynamicReferenceTwist|DynamicReferencePitch,mode,4,3});
+        assert(dynamic.config().mode==(mode==0?0:1));
+        Axes input;double first=0,second=0,rest=0;
         for(int i=0;i<5600;++i){
-            input[0]=rhythm_stroke(i);const auto output=dynamic.apply(input,mask);
-            const int source_cycle=i/400;
-            if(source_cycle==6){first_active=std::max(first_active,std::abs(output[1]-.5));
-                first_sway=std::max(first_sway,std::abs(output[2]-.5));}
-            if(source_cycle==10)for(int axis=1;axis<6;++axis)rest=std::max(rest,std::abs(output[axis]-.5));
-            if(source_cycle==13)second_sway=std::max(second_sway,std::abs(output[2]-.5));
-            require_close(output[0],input[0]);
-            if(i==2000){const auto held=output;
-                for(int pause=0;pause<100;++pause)assert(dynamic.apply(input,mask).values==held.values);}
+            input[0]=repeated_stroke(i);const auto output=dynamic.apply(input,mask);
+            if(i==650)first=output[3];
+            if(i==1350)second=output[3];
+            if(i/100==10&&mode!=0)rest=std::max(rest,std::abs(output[3]-.5));
+            if(i==650)for(int pause=0;pause<100;++pause)assert(dynamic.apply(input,mask).values==output.values);
         }
-        assert(first_active>.005&&rest<.0001);
-        if(mode==1)assert(first_active>.02&&first_sway>.005&&second_sway>.005);
-        else assert((first_sway<.00001&&second_sway>.005)||(first_sway>.005&&second_sway<.00001));
-        // A single eligible card repeats, with no dependency on other groups.
-        dynamic.reset();dynamic.set_config({true,1,DynamicFollowPitch,mode,1,1});
-        double peak=0;
-        for(int i=0;i<2000;++i){input[0]=rhythm_stroke(i);const auto output=dynamic.apply(input,mask);peak=std::max(peak,std::abs(output[5]-.5));}
-        assert(peak>.04);
+        if(mode!=0){assert(rest<.0001);assert((first>.88&&second<.51)||(first<.51&&second>.88));}
     }
-    // Expanding the pool inside a burst must not redraw its running selection.
+    // A new pool member does not interrupt the already selected pose.
     DynamicMotion stable{123},edited{123};
-    stable.set_config({true,1,DynamicSynchronousArc,2,1,3});
-    edited.set_config(stable.config());Axes input;
-    for(int i=0;i<1600;++i){
-        if(i==800)edited.set_config({true,1,DynamicSynchronousArc|DynamicMultiAxis,2,1,3});
-        input[0]=rhythm_stroke(i);
+    stable.set_config({true,1,DynamicReferencePitch,1,1,3});edited.set_config(stable.config());Axes input;
+    for(int i=0;i<400;++i){
+        if(i==250)edited.set_config({true,1,DynamicReferencePitch|DynamicReferenceTwist,1,1,3});
+        input[0]=repeated_stroke(i);
         assert(stable.apply(input,mask).values==edited.apply(input,mask).values);
     }
 }
@@ -1215,12 +1084,10 @@ int main() {
     test_contact_and_tcode();
     test_tcode_can_send_only_changed_axes_with_real_interval();
     test_slow_quantized_commands_preserve_the_observed_speed();
-    test_dynamic_motion_variation_preserves_direction_and_still_frames();
+    test_script_library_holds_and_slow_transitions();
     test_dynamic_motion_respects_ranges_and_stream_safety();
-    test_dynamic_motion_templates_have_distinct_paths_and_blend();
-    test_dynamic_rhythm_templates_follow_source_cycles_without_jumps();
-    test_dynamic_motion_strength_sampling_and_cycle_regressions();
-    test_dynamic_motion_intermittent_and_rotating_bursts();
+    test_extracted_reference_motion_keys_and_shared_pose();
+    test_script_library_random_blocks_and_legacy_schedule();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();

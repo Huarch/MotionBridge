@@ -20,25 +20,22 @@ Rectangle {
     readonly property color mutedText: darkTheme ? "#7D8BA2" : "#69788F"
     readonly property color accent: darkTheme ? "#91A4FF" : "#4E62C7"
     readonly property color primary: "#667DFF"
-    readonly property var mainTemplates: [
-        { bit: 0, name: qsTr("Depth variation"), detail: qsTr("Vary depth and feel gradually") },
-        { bit: 6, name: qsTr("Compound double stroke"), detail: qsTr("Add a short return within each cycle") },
-        { bit: 7, name: qsTr("Staged advance"), detail: qsTr("Progress through the stroke in stages") }
-    ]
-    readonly property var auxiliaryTemplates: [
-        { bit: 1, name: qsTr("Synchronous arc"), detail: qsTr("Surge follows the main stroke") },
-        { bit: 2, name: qsTr("Reverse-S coupling"), detail: qsTr("Bend the path across the midpoint") },
-        { bit: 3, name: qsTr("Phase orbit"), detail: qsTr("Different paths out and back") },
-        { bit: 4, name: qsTr("Turn pulses"), detail: qsTr("A brief accent around each turn") },
-        { bit: 5, name: qsTr("Multi-axis sway"), detail: qsTr("Slow sway and rotation accents") },
-        { bit: 8, name: qsTr("Following pitch"), detail: qsTr("Pitch follows the enhanced stroke") },
-        { bit: 9, name: qsTr("Paired-cycle sway"), detail: qsTr("One linked sway over two source cycles") },
-        { bit: 10, name: qsTr("Twist and dwell"), detail: qsTr("Hold one side, then change gradually") },
-        { bit: 11, name: qsTr("Combined pulse"), detail: qsTr("Surge and pitch pulse together") }
+    readonly property var templates: [
+        { bit: 9, name: qsTr("Paired-cycle sway"), detail: qsTr("0:00 · six-axis pattern over two cycles"), curve: [[0.0,0.9],[0.049303,0.87],[0.199357,0.53],[0.249732,0.5],[0.300107,0.53],[0.449089,0.87],[0.499464,0.9],[0.549839,0.87],[0.698821,0.53],[0.750268,0.5],[0.799571,0.53],[0.949625,0.87],[1.0,0.9]], auxiliaryCurve: [[0.0,0.8],[0.098607,0.75],[0.399786,0.25],[0.499464,0.2],[0.599143,0.25],[0.89925,0.75],[1.0,0.8]] },
+        { bit: 1, name: qsTr("Synchronous flow"), detail: qsTr("1:20 · stroke and surge rise together"), curve: [[0.0,0.5],[0.131429,0.53],[0.532857,0.87],[0.665714,0.9],[0.732857,0.87],[0.931429,0.53],[1.0,0.5]], auxiliaryCurve: [[0.0,0.4],[0.131429,0.43],[0.532857,0.77],[0.665714,0.8],[0.732857,0.77],[0.931429,0.43],[1.0,0.4]] },
+        { bit: 3, name: qsTr("Phase-shifted flow"), detail: qsTr("2:00 · delayed surge with pitch"), curve: [[0.0,0.0],[0.050375,0.06],[0.200429,0.74],[0.250804,0.8],[0.300107,0.74],[0.449089,0.06],[0.500536,0.0],[0.549839,0.06],[0.699893,0.74],[0.750268,0.8],[0.799571,0.74],[0.949625,0.06],[1.0,0.0]], auxiliaryCurve: [[0.0,0.566667],[0.021436,0.66],[0.053591,0.7],[0.093248,0.66],[0.210075,0.24],[0.250804,0.2],[0.393355,0.2],[0.424437,0.24],[0.521972,0.66],[0.554126,0.7],[0.593783,0.66],[0.710611,0.24],[0.750268,0.2],[0.893891,0.2],[0.924973,0.24],[1.0,0.566667]] },
+        { bit: 4, name: qsTr("Hold and press"), detail: qsTr("2:30 · hold, press and return"), curve: [[0.0,0.8],[0.098712,0.74],[0.399142,0.06],[0.5,0.0],[0.600858,0.06],[0.899142,0.74],[1.0,0.8]], auxiliaryCurve: [[0.0,0.3],[0.356223,0.3],[0.420601,0.34],[0.613734,0.76],[0.678112,0.8],[0.742489,0.76],[0.935622,0.34],[1.0,0.3]] },
+        { bit: 6, name: qsTr("Compound double stroke"), detail: qsTr("2:46 · full stroke with a short return"), curve: [[0.0,0.3],[0.085837,0.34],[0.343348,0.76],[0.429185,0.8],[0.714592,0.3],[0.858369,0.5],[1.0,0.3]], auxiliaryCurve: [[0.0,0.45725],[0.313305,0.22],[0.429185,0.2],[0.512876,0.22],[0.770386,0.48],[0.858369,0.5],[0.969957,0.48],[1.0,0.45725]] },
+        { bit: 2, name: qsTr("Rotating flow"), detail: qsTr("3:01 · linked twist, roll and pitch"), curve: [[0.0,0.2],[0.110855,0.25],[0.444573,0.75],[0.557737,0.8],[0.645497,0.75],[0.911085,0.25],[1.0,0.2]], auxiliaryCurve: [[0.0,0.334783],[0.045035,0.25],[0.133949,0.2],[0.245958,0.25],[0.579677,0.75],[0.692841,0.8],[0.7806,0.75],[1.0,0.334783]] },
+        { bit: 12, name: qsTr("Pitch flow"), detail: qsTr("3:11 · wider stroke with pitch"), curve: [[0.0,0.0],[0.110727,0.06],[0.445213,0.74],[0.557093,0.8],[0.645905,0.74],[0.910035,0.06],[1.0,0.0]], auxiliaryCurve: [[0.0,0.552703],[0.177624,0.85],[0.27797,0.9],[0.378316,0.85],[0.677047,0.35],[0.778547,0.3],[0.877739,0.35],[1.0,0.552703]] },
+        { bit: 14, name: qsTr("Short deep stroke"), detail: qsTr("3:14 · short stroke, surge and pitch"), curve: [[0.0,0.96],[0.5,0.66],[1.0,0.96]], auxiliaryCurve: [[0.0,0.7],[0.5,0.5],[1.0,0.7]] },
+        { bit: 10, name: qsTr("Held twist and sway"), detail: qsTr("3:15 · held twist with surge and sway"), curve: [[0.0,0.0],[0.100642,0.06],[0.398287,0.64],[0.498929,0.7],[0.599572,0.64],[0.897216,0.06],[1.0,0.0]], auxiliaryCurve: [[0.0,0.5],[0.100642,0.54],[0.398287,0.96],[0.498929,1.0],[0.599572,0.96],[0.897216,0.54],[1.0,0.5]] },
+        { bit: 11, name: qsTr("Combined press"), detail: qsTr("3:30 · surge and pitch after a hold"), curve: [[0.0,0.86],[0.100642,0.79],[0.398287,0.07],[0.498929,0.0],[0.599572,0.07],[0.897216,0.79],[1.0,0.86]], auxiliaryCurve: [[0.0,0.5],[0.394004,0.5],[0.449679,0.48],[0.620985,0.32],[0.678801,0.3],[0.743041,0.32],[0.933619,0.48],[1.0,0.5]] },
+        { bit: 13, name: qsTr("Opposing surge"), detail: qsTr("4:28 · surge opposes the main stroke"), curve: [[0.0,0.0],[0.117949,0.08],[0.471795,0.88],[0.589744,0.96],[0.671795,0.88],[0.917436,0.08],[1.0,0.0]], auxiliaryCurve: [[0.0,0.5],[0.117949,0.47],[0.471795,0.13],[0.589744,0.1],[0.671795,0.13],[0.917436,0.47],[1.0,0.5]] }
     ]
     readonly property int selectedCount: {
         let count = 0
-        for (const entry of mainTemplates.concat(auxiliaryTemplates))
+        for (const entry of templates)
             if (controller.dynamicMotionTemplates & (1 << entry.bit)) ++count
         return count
     }
@@ -98,6 +95,8 @@ Rectangle {
         id: option
         required property int templateIndex
         required property string detail
+        required property var curve
+        required property var auxiliaryCurve
         checkable: true
         hoverEnabled: true
         implicitHeight: 68
@@ -158,50 +157,18 @@ Rectangle {
                             return [t, 0.9 - 0.8 * points[points.length-1][1]]
                         }, 1)
                     }
-                    switch (option.templateIndex) {
-                    case 0:
-                        draw(t => [t, 0.5 + 0.38 * Math.sin(t * Math.PI * 2)], 1)
-                        draw(t => [t, 0.5 + 0.15 * Math.sin(t * Math.PI * 2)], 0.35)
-                        break
-                    case 1:
-                        draw(t => [0.12 + 0.76 * t, 0.9 - 0.8 * t + 0.12 * Math.sin(t * Math.PI)], 1)
-                        break
-                    case 2:
-                        draw(t => [0.5 - 0.34 * Math.sin(t * Math.PI * 2), 1 - t], 1)
-                        break
-                    case 3:
-                        draw(t => [0.5 + 0.34 * Math.sin(t * Math.PI * 2), 0.5 + 0.46 * Math.cos(t * Math.PI * 2)], 1)
-                        break
-                    case 4:
-                        draw(t => [t, 0.78 - 0.62 * Math.pow(Math.sin(t * Math.PI * 2), 8)], 1)
-                        break
-                    case 5:
-                        draw(t => [t, 0.5 + 0.33 * Math.sin(t * Math.PI * 2)], 1)
-                        draw(t => [t, 0.5 - 0.33 * Math.sin(t * Math.PI * 2)], 0.4)
-                        break
-                    case 6:
-                        drawProfile([[0,0], [0.4292,1], [0.7146,0], [0.8584,0.4], [1,0]])
-                        break
-                    case 7:
-                        drawProfile([[0,0], [0.25,0.3], [0.45,0.3], [0.75,0.8], [0.85,0.8], [1,1]])
-                        break
-                    case 8:
-                        draw(t => [t, 0.4 + 0.3 * Math.sin(t * Math.PI * 2)], 1)
-                        draw(t => [t, 0.65 + 0.2 * Math.sin(t * Math.PI * 2)], 0.45)
-                        break
-                    case 9:
-                        draw(t => [t, 0.5 + 0.34 * Math.sin(t * Math.PI * 2)], 1)
-                        draw(t => [t, 0.5 - 0.34 * Math.sin(t * Math.PI * 2)], 0.55)
-                        draw(t => [t, 0.5 + 0.16 * Math.sin(t * Math.PI * 2)], 0.4)
-                        break
-                    case 10:
-                        draw(t => [t, 0.5 + 0.34 * Math.tanh(4 * Math.sin(t * Math.PI * 2))], 1)
-                        break
-                    case 11:
-                        drawProfile([[0,0.1], [0.394,0.1], [0.679,0.9], [1,0.1]])
-                        draw(t => [t, 0.85 - 0.32 * Math.pow(Math.sin(Math.PI * Math.max(0, (t - 0.394) / 0.606)), 4)], 0.45)
-                        break
+                    drawProfile(option.curve)
+                    context.globalAlpha = 0.45
+                    // The secondary trace is another axis from the same sample.
+                    context.beginPath()
+                    for (let i = 0; i < option.auxiliaryCurve.length; ++i) {
+                        const point = option.auxiliaryCurve[i]
+                        const x = 4 + point[0] * (width - 8)
+                        const y = 4 + (0.9 - 0.8 * point[1]) * (height - 8)
+                        if (i === 0) context.moveTo(x, y)
+                        else context.lineTo(x, y)
                     }
+                    context.stroke()
                 }
             }
             ColumnLayout {
@@ -272,6 +239,8 @@ Rectangle {
                 templateIndex: modelData.bit
                 text: modelData.name
                 detail: modelData.detail
+                curve: modelData.curve
+                auxiliaryCurve: modelData.auxiliaryCurve
                 checked: (panel.controller.dynamicMotionTemplates & (1 << templateIndex)) !== 0
                 onClicked: panel.controller.set_dynamic_motion_template(templateIndex, checked)
             }
@@ -300,7 +269,7 @@ Rectangle {
                     }
                     Label {
                         text: (panel.controller.dynamicMotionEnabled
-                            ? (panel.controller.dynamicMotionMode === 2 ? qsTr("%1 selected · random pool") : qsTr("%1 selected · combine freely"))
+                            ? qsTr("%1 selected · random pool")
                             : qsTr("%1 selected · ready when enabled")).arg(panel.selectedCount)
                         color: panel.mutedText
                         font.pixelSize: 10
@@ -408,7 +377,7 @@ Rectangle {
                     RowLayout {
                         spacing: 2
                         Repeater {
-                            model: [qsTr("Continuous"), qsTr("Intermittent"), qsTr("Random bursts")]
+                            model: [qsTr("Continuous random"), qsTr("Intermittent random")]
                             delegate: ScheduleButton {
                                 required property int index
                                 required property string modelData
@@ -422,16 +391,16 @@ Rectangle {
                     }
                     Item { Layout.fillWidth: true }
                     RowLayout {
-                        visible: panel.controller.dynamicMotionMode !== 0
                         spacing: 12
                         CycleCounter {
+                            visible: panel.controller.dynamicMotionMode !== 0
                             title: qsTr("Normal cycles")
                             value: panel.controller.dynamicMotionRestCycles; maximum: 16
                             onEdited: value => panel.controller.set_dynamic_motion_schedule(panel.controller.dynamicMotionMode,
                                 value, panel.controller.dynamicMotionActiveCycles)
                         }
                         CycleCounter {
-                            title: qsTr("Enhanced cycles")
+                            title: qsTr("Cycles per pattern")
                             value: panel.controller.dynamicMotionActiveCycles; maximum: 8
                             onEdited: value => panel.controller.set_dynamic_motion_schedule(panel.controller.dynamicMotionMode,
                                 panel.controller.dynamicMotionRestCycles, value)
@@ -440,24 +409,25 @@ Rectangle {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: panel.controller.dynamicMotionMode === 0 ? qsTr("Selected templates stay active while the animation moves.")
-                        : panel.controller.dynamicMotionMode === 1 ? qsTr("Alternate normal and enhanced cycles, with smooth transitions.")
-                        : qsTr("Each burst randomly picks a selected main and auxiliary template. Avoid repeats; pauses hold.")
+                    text: panel.controller.dynamicMotionMode === 0
+                        ? qsTr("Randomly choose one complete pattern per block; avoid repeats. Two-cycle patterns finish both cycles.")
+                        : qsTr("Alternate normal cycles and one randomly selected pattern. Pauses hold position and cycle count.")
                     color: panel.mutedText; font.pixelSize: 10
                     wrapMode: Text.WordWrap
                 }
             }
         }
         Label {
-            text: qsTr("MAIN AXIS · changes depth and rhythm")
+            text: qsTr("SCRIPT SAMPLES · choose a random pool")
             color: panel.secondaryText; font.pixelSize: 10; font.weight: Font.DemiBold
         }
-        TemplateGrid { options: panel.mainTemplates }
+        TemplateGrid { options: panel.templates }
         Label {
-            text: qsTr("AUXILIARY AXES · combine with the main motion")
-            color: panel.secondaryText; font.pixelSize: 10; font.weight: Font.DemiBold
+            Layout.fillWidth: true
+            text: qsTr("Each sample replaces the whole pose; strength scales travel. All six axes share the original timing.")
+            color: panel.mutedText; font.pixelSize: 10
+            wrapMode: Text.WordWrap
         }
-        TemplateGrid { options: panel.auxiliaryTemplates }
         Label {
             Layout.fillWidth: true
             text: qsTr("Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.")

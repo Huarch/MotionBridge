@@ -101,18 +101,22 @@ int main(int argc, char** argv) {
     if(dynamic_templates!=20||dynamic_settings.value("motion/dynamicTemplates").toUInt()!=20)return EXIT_FAILURE;
     pipeline.set_dynamic_motion_template(6,true);pipeline.set_dynamic_motion_template(11,true);
     if(dynamic_templates!=(20|64|2048)||dynamic_settings.value("motion/dynamicTemplates").toUInt()!=(20|64|2048))return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_template(0,true);pipeline.set_dynamic_motion_template(5,true);
     pipeline.set_dynamic_motion_template(-1,true);pipeline.set_dynamic_motion_template(static_cast<int>(motion_bridge::kDynamicMotionTemplateCount),true);
     if(dynamic_templates!=(20|64|2048))return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_template(12,true);
+    if(!(dynamic_templates & (1<<12))||!(dynamic_settings.value("motion/dynamicTemplates").toUInt() & (1U<<12)))return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_template(12,false);
     int schedule_mode=-1,rest_cycles=0,active_cycles=0;
     QObject::connect(&pipeline,&RealtimePipeline::dynamic_motion_settings_changed,
         [&](bool,double,int,int mode,int rest,int active){schedule_mode=mode;rest_cycles=rest;active_cycles=active;});
     pipeline.set_dynamic_motion_schedule(2,5,3);
-    if(schedule_mode!=2||rest_cycles!=5||active_cycles!=3
-        ||dynamic_settings.value("motion/dynamicMode").toInt()!=2
+    if(schedule_mode!=1||rest_cycles!=5||active_cycles!=3
+        ||dynamic_settings.value("motion/dynamicMode").toInt()!=1
         ||dynamic_settings.value("motion/dynamicRestCycles").toInt()!=5
         ||dynamic_settings.value("motion/dynamicActiveCycles").toInt()!=3)return EXIT_FAILURE;
     pipeline.set_dynamic_motion_schedule(99,-1,99);
-    if(schedule_mode!=2||rest_cycles!=1||active_cycles!=8)return EXIT_FAILURE;
+    if(schedule_mode!=1||rest_cycles!=1||active_cycles!=8)return EXIT_FAILURE;
     pipeline.set_dynamic_motion_schedule(0,4,2);
     pipeline.set_dynamic_motion_enabled(false);
     if(dynamic_enabled)return EXIT_FAILURE;
