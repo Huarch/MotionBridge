@@ -25,16 +25,14 @@ Rectangle {
     readonly property real orbitYawRadians: orbitYaw * Math.PI / 180
     readonly property real orbitPitchRadians: orbitPitch * Math.PI / 180
 
-    // First-order receiver mapping around the neutral position reported by
-    // osr-emu's SR6 firmware solver. The small arc terms preserve the visible
-    // linkage shape near the ends of L0/L2 instead of drawing a Cartesian rig.
+    // Display the final six-axis pose in the model's Z-up frame: stroke Z,
+    // surge -Y, sway X. Keep the original neutral position and visual scales,
+    // but do not invent surge motion from stroke/sway when L1 is unchanged.
     readonly property real l0Centered: l0 - 0.5
     readonly property real l1Centered: l1 - 0.5
     readonly property real l2Centered: l2 - 0.5
     readonly property real carriageX: l2Centered * 59.66
     readonly property real carriageY: 212.398 - l1Centered * 41.883
-                                             + Math.abs(l0Centered) * 4.775
-                                             - Math.abs(l2Centered) * 5.524
     readonly property real carriageZ: -14.996 + l0Centered * 78.045
     readonly property color backgroundColor: darkTheme ? "#020407" : "#F4F8FB"
     readonly property color frameColor: darkTheme ? "#2E4658" : "#CAD9E3"
@@ -42,6 +40,12 @@ Rectangle {
     readonly property color metalColor: darkTheme ? "#8297A6" : "#667F90"
     readonly property color baseColor: darkTheme ? "#243746" : "#AFC5D1"
     readonly property color accentColor: "#45C7E8"
+
+    // All link ends use the receiver's current transform, including roll and
+    // pitch, rather than a second independently computed/animated position.
+    function attachmentPoint(x, y, z) {
+        return carriage.sceneTransform.times(Qt.vector3d(x, y, z))
+    }
 
     function resetCamera() {
         orbitTarget = cameraTarget
@@ -293,31 +297,36 @@ Rectangle {
 
             LinkRod {
                 startPoint: Qt.vector3d(-73, 49.92, 50)
-                endPoint: Qt.vector3d(root.carriageX - 78.75, root.carriageY, root.carriageZ)
+                objectName: "previewLink0"
+                endPoint: root.attachmentPoint(-78.75, 0, 0)
                 rodColor: "#1E1E1E"
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(-73, 49.92, -80)
-                endPoint: Qt.vector3d(root.carriageX - 72.75, root.carriageY, root.carriageZ)
+                objectName: "previewLink1"
+                endPoint: root.attachmentPoint(-72.75, 0, 0)
                 rodColor: "#1E1E1E"
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(73, 49.92, 50)
-                endPoint: Qt.vector3d(root.carriageX + 78.75, root.carriageY, root.carriageZ)
+                objectName: "previewLink2"
+                endPoint: root.attachmentPoint(78.75, 0, 0)
                 rodColor: "#1E1E1E"
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(73, 49.92, -80)
-                endPoint: Qt.vector3d(root.carriageX + 72.75, root.carriageY, root.carriageZ)
+                objectName: "previewLink3"
+                endPoint: root.attachmentPoint(72.75, 0, 0)
                 rodColor: "#1E1E1E"
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(-14.318, 63.44, 103.38)
-                endPoint: Qt.vector3d(root.carriageX - 72.75, root.carriageY + 14.016, root.carriageZ + 53.18)
+                objectName: "previewLink4"
+                endPoint: root.attachmentPoint(-72.75, 14.016, 53.18)
                 rodColor: "#1E1E1E"
                 flat: true
                 linkWidth: 7
@@ -325,7 +334,8 @@ Rectangle {
             }
             LinkRod {
                 startPoint: Qt.vector3d(14.318, 63.44, 103.38)
-                endPoint: Qt.vector3d(root.carriageX + 72.75, root.carriageY + 14.016, root.carriageZ + 53.18)
+                objectName: "previewLink5"
+                endPoint: root.attachmentPoint(72.75, 14.016, 53.18)
                 rodColor: "#1E1E1E"
                 flat: true
                 linkWidth: 7
@@ -334,14 +344,13 @@ Rectangle {
 
             Node {
                 id: carriage
+                objectName: "previewCarriage"
                 position: Qt.vector3d(root.carriageX, root.carriageY, root.carriageZ)
+                // Z is stroke/twist, X is lateral, Y is fore/aft.
+                // Roll tilts about Y; rotating about Z would add another yaw.
                 eulerRotation: Qt.vector3d((root.r2 - 0.5) * 50,
-                                           0,
-                                           (0.5 - root.r1) * 30.24)
-
-                Behavior on x { NumberAnimation { duration: 45; easing.type: Easing.OutCubic } }
-                Behavior on y { NumberAnimation { duration: 45; easing.type: Easing.OutCubic } }
-                Behavior on z { NumberAnimation { duration: 45; easing.type: Easing.OutCubic } }
+                                           (0.5 - root.r1) * 30.24,
+                                           0)
 
                 ObjGeometry {
                     id: receiverGeometry
@@ -366,6 +375,7 @@ Rectangle {
                 }
 
                 Node {
+                    objectName: "previewTwist"
                     eulerRotation.z: (root.r0 - 0.5) * 240
                     Model {
                         geometry: caseGeometry

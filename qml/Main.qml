@@ -1247,31 +1247,12 @@ ApplicationWindow {
         title: qsTr("3D preview")
         color: "transparent"
         property bool alwaysOnTop: false
-        // The device path stays at 50 Hz, but rendering a static desktop
-        // preview above a VR game does not need to consume the GPU at that
-        // rate. Keep it continuously live at 30 FPS instead.
-        property real previewL0: 0.5
-        property real previewL1: 0.5
-        property real previewL2: 0.5
-        property real previewR0: 0.5
-        property real previewR1: 0.5
-        property real previewR2: 0.5
         flags: alwaysOnTop
                ? (Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
                : (Qt.Window | Qt.FramelessWindowHint)
 
-        function refreshPreviewAxes() {
-            previewL0 = companion.deviceAxes[0]
-            previewL1 = companion.deviceAxes[1]
-            previewL2 = companion.deviceAxes[2]
-            previewR0 = companion.deviceAxes[3]
-            previewR1 = companion.deviceAxes[4]
-            previewR2 = companion.deviceAxes[5]
-        }
-
         onVisibleChanged: {
             if (!visible) return
-            refreshPreviewAxes()
             // Windows can apply its final placement after show() returns.
             // Re-center once that placement has settled so the custom title
             // bar is never left outside the usable desktop.
@@ -1291,13 +1272,6 @@ ApplicationWindow {
                 previewWindow.raise()
                 previewWindow.requestActivate()
             }
-        }
-
-        Timer {
-            interval: 33
-            repeat: true
-            running: previewWindow.visible
-            onTriggered: previewWindow.refreshPreviewAxes()
         }
 
         Rectangle {
@@ -1385,8 +1359,10 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     Layout.margins: 10
                     darkTheme: window.darkTheme
-                    l0: previewWindow.previewL0; l1: previewWindow.previewL1; l2: previewWindow.previewL2
-                    r0: previewWindow.previewR0; r1: previewWindow.previewR1; r2: previewWindow.previewR2
+                    // Use the same protected snapshot as the axis cards. Hidden
+                    // windows stop rendering; no second sampling clock is needed.
+                    l0: companion.deviceAxes[0]; l1: companion.deviceAxes[1]; l2: companion.deviceAxes[2]
+                    r0: companion.deviceAxes[3]; r1: companion.deviceAxes[4]; r2: companion.deviceAxes[5]
                 }
             }
         }
