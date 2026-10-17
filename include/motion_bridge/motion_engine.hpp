@@ -3,7 +3,6 @@
 #include "motion_bridge/types.hpp"
 #include "motion_bridge/stroke_phase_tracker.hpp"
 #include "motion_bridge/auxiliary_axis_hold.hpp"
-#include "motion_bridge/dynamic_motion.hpp"
 
 #include <chrono>
 #include <optional>
@@ -23,13 +22,11 @@ public:
     void set_axis_return_position(std::size_t axis, double position);
     void set_axis_travel_preference(std::size_t axis, PreferredTravelConfig config);
     void reset_axis_travel_learning(std::size_t axis);
-    void set_dynamic_motion(DynamicMotionConfig config);
     void reset_binding_state();
     [[nodiscard]] const ContactConfig& contact_config() const noexcept;
     [[nodiscard]] const std::string& motion_binding_key() const noexcept;
     [[nodiscard]] const std::array<AxisTuning, 6>& axis_tuning() const noexcept;
     [[nodiscard]] const std::array<PreferredTravelConfig, 6>& axis_travel_preferences() const noexcept;
-    [[nodiscard]] const DynamicMotionConfig& dynamic_motion_config() const noexcept;
 
     [[nodiscard]] EngineSnapshot process(const MotionFrame& frame);
     [[nodiscard]] EngineSnapshot process_missing(std::chrono::microseconds now);
@@ -86,7 +83,6 @@ private:
     std::array<PreferredTravelRuntime, 6> travel_runtime_{};
     StrokePhaseTracker stroke_phase_tracker_;
     AuxiliaryAxisHold auxiliary_axis_hold_;
-    DynamicMotion dynamic_motion_;
     std::string learning_clock_key_;
     std::optional<std::chrono::microseconds> previous_learning_time_;
 };

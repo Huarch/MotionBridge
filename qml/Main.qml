@@ -1212,12 +1212,6 @@ ApplicationWindow {
                             Item { Layout.fillWidth: true }
                         }
                     }
-                    DynamicMotionPanel {
-                        visible: window.tuningExpanded
-                        Layout.fillWidth: true
-                        controller: companion
-                        darkTheme: window.darkTheme
-                    }
                     GridLayout {
                         visible: window.tuningExpanded
                         Layout.fillWidth: true

@@ -347,7 +347,6 @@ void MotionEngine::reset_binding_state() {
 void MotionEngine::reset_live_binding_state() {
     stroke_phase_tracker_.reset();
     auxiliary_axis_hold_.reset();
-    dynamic_motion_.reset();
     learning_clock_key_.clear(); previous_learning_time_.reset();
     angle_binding_key_.clear();
     twist_baseline_.reset();
@@ -391,8 +390,6 @@ const ContactConfig& MotionEngine::contact_config() const noexcept { return cont
 const std::string& MotionEngine::motion_binding_key() const noexcept { return angle_binding_key_; }
 const std::array<AxisTuning, 6>& MotionEngine::axis_tuning() const noexcept { return tuning_; }
 const std::array<PreferredTravelConfig, 6>& MotionEngine::axis_travel_preferences() const noexcept { return travel_configs_; }
-void MotionEngine::set_dynamic_motion(DynamicMotionConfig config) { dynamic_motion_.set_config(config); }
-const DynamicMotionConfig& MotionEngine::dynamic_motion_config() const noexcept { return dynamic_motion_.config(); }
 
 void MotionEngine::reset_axis_travel_live_state(const std::size_t axis, const std::string& profile_key) {
     auto& runtime = travel_runtime_[axis];
@@ -661,15 +658,14 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             + ":" + (frame.target_frame->l0_min_meters ? std::to_string(*frame.target_frame->l0_min_meters) : "")
             + ":" + (frame.target_frame->l0_max_meters ? std::to_string(*frame.target_frame->l0_max_meters) : "") : "single_bone");
     const auto binding_changed = binding_key != angle_binding_key_;
-    if (binding_changed) { stroke_phase_tracker_.reset(); auxiliary_axis_hold_.reset(); dynamic_motion_.reset(); }
+    if (binding_changed) { stroke_phase_tracker_.reset(); auxiliary_axis_hold_.reset(); }
     if (last_valid_ && frame.monotonic_time - last_valid_time_ >= safety_.hold_for + safety_.return_for) {
-        auxiliary_axis_hold_.reset(); dynamic_motion_.reset();
+        auxiliary_axis_hold_.reset();
     }
     double twist{};
     double roll{};
     double pitch{};
     bool rotation_valid = true;
-    double rotation_retained = 1.0;
     if (geometry_contact) {
         const auto orientation_age = std::max(std::chrono::microseconds::zero(),
             frame.monotonic_time - contact_angles_time_);
@@ -697,7 +693,6 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         } else {
             rotation_valid = false;
         }
-        rotation_retained = 0.0;
         if (contact_angles_) {
             auto retained = 1.0;
             if (!rotation_valid) {
@@ -709,7 +704,6 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
                 }
             }
             twist = (*contact_angles_)[0] * retained;
-            rotation_retained = retained;
             roll = (*contact_angles_)[1] * retained;
             pitch = (*contact_angles_)[2] * retained;
         }
@@ -757,7 +751,6 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     if (learning_clock != learning_clock_key_ || (previous_learning_time_ && learning_time < *previous_learning_time_)) {
         for (std::size_t index = 0; index < raw.values.size(); ++index) reset_axis_travel_live_state(index, travel_profile_key);
         auxiliary_axis_hold_.reset();
-        dynamic_motion_.reset();
         learning_clock_key_ = learning_clock;
     }
     previous_learning_time_ = learning_time;
@@ -770,10 +763,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     for (std::size_t index = 0; index < travel_statuses.size(); ++index) {
         travel_statuses[index] = travel_runtime_[index].status;
     }
-    auto intent = geometry_contact ? auxiliary_axis_hold_.apply(raw, frame.active_axes, rotation_valid,
+    const auto intent = geometry_contact ? auxiliary_axis_hold_.apply(raw, frame.active_axes, rotation_valid,
         learning_time, frame.nominal_interval_us.value_or(20000)) : raw;
-    intent = dynamic_motion_.apply(intent, frame.active_axes, rotation_valid, rotation_retained,
-        learning_time, frame.nominal_interval_us.value_or(20000));
     return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw, tune(intent, frame.active_axes, binding_key), travel_statuses,
         {true, contact_valid, !rotation_valid ? (vaginal_contact ? "vaginal_orientation_unavailable" : "contact_orientation_unavailable")
                 : contact_valid ? "ok" : "outside_contact_radius", length, radius, axial, radial_distance, twist, roll, pitch,

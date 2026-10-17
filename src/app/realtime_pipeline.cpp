@@ -212,49 +212,6 @@ void RealtimePipeline::reset_axis_travel_learning(const int axis) {
     last_ui_snapshot_.reset();
 }
 
-void RealtimePipeline::set_dynamic_motion_enabled(const bool enabled) {
-    auto config = engine_.dynamic_motion_config();
-    if (config.enabled == enabled) return;
-    config.enabled = enabled; engine_.set_dynamic_motion(config);
-    auto settings = motion_bridge_settings(); settings.setValue("motion/dynamicEnabled", enabled);
-    publish_dynamic_motion_settings();
-}
-
-void RealtimePipeline::set_dynamic_motion_strength(const double percent) {
-    if (!std::isfinite(percent)) return;
-    auto config = engine_.dynamic_motion_config();
-    const auto strength = std::clamp(percent, 0.0, 100.0) / 100.0;
-    if (std::abs(config.strength - strength) < 0.0001) return;
-    config.strength = strength; engine_.set_dynamic_motion(config);
-    auto settings = motion_bridge_settings(); settings.setValue("motion/dynamicStrength", strength);
-    publish_dynamic_motion_settings();
-}
-
-void RealtimePipeline::set_dynamic_motion_template(const int index, const bool enabled) {
-    if (index < 0 || index >= static_cast<int>(kDynamicMotionTemplateCount)) return;
-    auto config = engine_.dynamic_motion_config();
-    const auto bit = 1U << index;
-    if (!(bit & kDynamicMotionAllTemplates)) return;
-    const auto templates = enabled ? config.templates | bit : config.templates & ~bit;
-    if (config.templates == templates) return;
-    config.templates = templates; engine_.set_dynamic_motion(config);
-    auto settings = motion_bridge_settings(); settings.setValue("motion/dynamicTemplates", templates);
-    publish_dynamic_motion_settings();
-}
-
-void RealtimePipeline::set_dynamic_motion_schedule(const int mode, const int rest_cycles, const int active_cycles) {
-    auto config = engine_.dynamic_motion_config();
-    config.mode = mode <= 0 ? 0 : 1;
-    config.rest_cycles = std::clamp(rest_cycles, 1, 16);
-    config.active_cycles = std::clamp(active_cycles, 1, 8);
-    engine_.set_dynamic_motion(config);
-    auto settings = motion_bridge_settings();
-    settings.setValue("motion/dynamicMode", config.mode);
-    settings.setValue("motion/dynamicRestCycles", config.rest_cycles);
-    settings.setValue("motion/dynamicActiveCycles", config.active_cycles);
-    publish_dynamic_motion_settings();
-}
-
 void RealtimePipeline::set_safety_distance_enabled(const bool enabled) {
     auto contact = engine_.contact_config();
     if (contact.safety_distance_enabled == enabled) return;
@@ -758,13 +715,6 @@ void RealtimePipeline::load_settings() {
     }
     engine_.set_axis_tuning(tuning);
     publish_connection_settings();
-    engine_.set_dynamic_motion({settings.value("motion/dynamicEnabled", false).toBool(),
-        settings.value("motion/dynamicStrength", 0.5).toDouble(),
-        settings.value("motion/dynamicTemplates", kDynamicMotionDefaultTemplates).toUInt(),
-        settings.value("motion/dynamicMode", 0).toInt(),
-        settings.value("motion/dynamicRestCycles", 4).toInt(),
-        settings.value("motion/dynamicActiveCycles", 2).toInt()});
-    publish_dynamic_motion_settings();
     publish_axis_gains();
     publish_axis_ranges();
     publish_axis_travel_preferences();
@@ -813,12 +763,6 @@ void RealtimePipeline::publish_axis_travel_preferences() {
 void RealtimePipeline::publish_contact_settings() {
     const auto& contact = engine_.contact_config();
     emit contact_settings_changed(contact.safety_distance_enabled, contact.safety_distance_meters * 100.0);
-}
-
-void RealtimePipeline::publish_dynamic_motion_settings() {
-    const auto& config = engine_.dynamic_motion_config();
-    emit dynamic_motion_settings_changed(config.enabled, config.strength * 100.0, static_cast<int>(config.templates),
-        config.mode, config.rest_cycles, config.active_cycles);
 }
 
 void RealtimePipeline::publish_output_processing_settings() {

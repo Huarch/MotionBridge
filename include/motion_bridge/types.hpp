@@ -194,37 +194,6 @@ struct PreferredTravelStatus {
     unsigned int stable_half_strokes{};
 };
 
-// Stable bit positions are persisted across script-library upgrades.
-enum DynamicMotionTemplate : std::uint32_t {
-    // Preserve supported persisted bits; 0, 5, 7 and 8 were unsupported procedural shapes.
-    DynamicReferenceSynchronous = 1U << 1,
-    DynamicReferenceOrbit = 1U << 2,
-    DynamicReferencePhase = 1U << 3,
-    DynamicReferencePress = 1U << 4,
-    DynamicCompoundStroke = 1U << 6,
-    DynamicReferencePaired = 1U << 9,
-    DynamicReferenceTwist = 1U << 10,
-    DynamicReferencePulse = 1U << 11,
-    DynamicReferencePitch = 1U << 12,
-    DynamicReferenceReverse = 1U << 13,
-    DynamicReferenceShort = 1U << 14
-};
-inline constexpr std::size_t kDynamicMotionTemplateCount = 15; // Persisted bit slots, including retired gaps.
-inline constexpr std::uint32_t kDynamicMotionAllTemplates = DynamicReferenceSynchronous | DynamicReferenceOrbit
-    | DynamicReferencePhase | DynamicReferencePress | DynamicCompoundStroke | DynamicReferencePaired
-    | DynamicReferenceTwist | DynamicReferencePulse | DynamicReferencePitch | DynamicReferenceReverse | DynamicReferenceShort;
-inline constexpr std::uint32_t kDynamicMotionDefaultTemplates = DynamicReferenceOrbit | DynamicReferencePitch;
-
-struct DynamicMotionConfig {
-    bool enabled{};
-    double strength{0.5};
-    std::uint32_t templates{kDynamicMotionDefaultTemplates};
-    // 0: continuous random, 1: intermittent random (legacy mode 2 maps to 1).
-    int mode{};
-    int rest_cycles{4};
-    int active_cycles{2};
-};
-
 struct SafetyConfig {
     std::chrono::milliseconds hold_for{250};
     std::chrono::milliseconds return_for{600};

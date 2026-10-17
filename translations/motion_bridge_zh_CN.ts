@@ -692,49 +692,6 @@
 
 </context>
 <context>
-    <name>DynamicMotionPanel</name>
-    <message><source>Paired-cycle sway</source><translation>双周期摆动</translation></message>
-    <message><source>0:00 · six-axis pattern over two cycles</source><translation>0:00 · 六轴配合，两个往复一组</translation></message>
-    <message><source>Synchronous flow</source><translation>同步联动</translation></message>
-    <message><source>1:20 · stroke and surge rise together</source><translation>1:20 · 主轴与前后同向配合</translation></message>
-    <message><source>Phase-shifted flow</source><translation>错相联动</translation></message>
-    <message><source>2:00 · delayed surge with pitch</source><translation>2:00 · 前后错相，配合俯仰</translation></message>
-    <message><source>Hold and press</source><translation>停顿压入</translation></message>
-    <message><source>2:30 · hold, press and return</source><translation>2:30 · 保持后压入、回位</translation></message>
-    <message><source>Compound double stroke</source><translation>复合双拍</translation></message>
-    <message><source>2:46 · full stroke with a short return</source><translation>2:46 · 大往复中加入短回程</translation></message>
-    <message><source>Rotating flow</source><translation>旋摆联动</translation></message>
-    <message><source>3:01 · linked twist, roll and pitch</source><translation>3:01 · 扭转、侧倾与俯仰配合</translation></message>
-    <message><source>Pitch flow</source><translation>俯仰联动</translation></message>
-    <message><source>3:11 · wider stroke with pitch</source><translation>3:11 · 更大主轴行程配合俯仰</translation></message>
-    <message><source>Short deep stroke</source><translation>深位短程</translation></message>
-    <message><source>3:14 · short stroke, surge and pitch</source><translation>3:14 · 深位短程配合前后与俯仰</translation></message>
-    <message><source>Held twist and sway</source><translation>定向扭摆</translation></message>
-    <message><source>3:15 · held twist with surge and sway</source><translation>3:15 · 保持扭转，配合前后与侧摆</translation></message>
-    <message><source>Combined press</source><translation>组合点按</translation></message>
-    <message><source>3:30 · surge and pitch after a hold</source><translation>3:30 · 保持后前后与俯仰点按</translation></message>
-    <message><source>Opposing surge</source><translation>反向前后联动</translation></message>
-    <message><source>4:28 · surge opposes the main stroke</source><translation>4:28 · 前后轴与主轴反向配合</translation></message>
-    <message><source>Reduce %1</source><translation>减少%1次数</translation></message>
-    <message><source>Increase %1</source><translation>增加%1次数</translation></message>
-    <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
-    <message><source>%1 selected · random pool</source><translation>已选 %1 项 · 随机抽取</translation></message>
-    <message><source>%1 selected · ready when enabled</source><translation>已选 %1 项 · 开启后生效</translation></message>
-    <message><source>Original script rhythm, coordinated axes.</source><translation>脚本原始节奏，完整多轴联动。</translation></message>
-    <message><source>STRENGTH</source><translation>强度</translation></message>
-    <message><source>Enhancement on</source><translation>动态增强已开启</translation></message>
-    <message><source>Enhancement off · choose templates before enabling</source><translation>动态增强已关闭，可先选择模板</translation></message>
-    <message><source>Continuous random</source><translation>持续随机</translation></message>
-    <message><source>Intermittent random</source><translation>间歇随机</translation></message>
-    <message><source>Normal cycles</source><translation>普通往复</translation></message>
-    <message><source>Sample cycles</source><translation>样本往复</translation></message>
-    <message><source>Randomly choose one complete pattern per block; avoid repeats. Two-cycle patterns finish both cycles.</source><translation>每段随机选择一套完整动作，有备选时避免连选；双周期样本会完成整组动作。</translation></message>
-    <message><source>Alternate normal cycles and one randomly selected pattern. Pauses hold position and cycle count.</source><translation>普通往复后插入一套随机动作；暂停时保持位置与计数。</translation></message>
-    <message><source>SCRIPT SAMPLES · choose a random pool</source><translation>脚本样本 · 勾选参与随机的动作</translation></message>
-    <message><source>Samples play at their original script speed. Strength scales travel.</source><translation>按脚本原始速度播放，强度调节行程。</translation></message>
-    <message><source>Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.</source><translation>切换随动作渐变，暂停时保持。Intiface 仅输出主轴；USB / Wi-Fi 支持已启用的多轴。</translation></message>
-</context>
-<context>
     <name>MotionBridgeController</name>
     <message>
         <location filename="../src/app/motion_bridge_controller.hpp" line="157"/>

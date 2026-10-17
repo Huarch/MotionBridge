@@ -38,10 +38,6 @@ public slots:
     void set_axis_preferred_travel_enabled(int axis, bool enabled);
     void set_axis_preferred_travel_range(int axis, double minimum_percent, double maximum_percent);
     void reset_axis_travel_learning(int axis);
-    void set_dynamic_motion_enabled(bool enabled);
-    void set_dynamic_motion_strength(double percent);
-    void set_dynamic_motion_template(int index, bool enabled);
-    void set_dynamic_motion_schedule(int mode, int rest_cycles, int active_cycles);
     void set_safety_distance_enabled(bool enabled);
     void set_safety_distance_cm(double centimeters);
     void set_output_rate_hz(int value);
@@ -73,7 +69,6 @@ signals:
     void axis_gains_changed(const QVariantList& gains);
     void axis_ranges_changed(const QVariantList& minimums, const QVariantList& maximums);
     void axis_travel_preferences_changed(const QVariantList& preferences);
-    void dynamic_motion_settings_changed(bool enabled, double strength_percent, int templates, int mode, int rest_cycles, int active_cycles);
     void contact_settings_changed(bool safety_distance_enabled, double safety_distance_cm);
     void output_processing_settings_changed(int rate_hz,
                                             bool intiface_target_time_automatic,
@@ -96,7 +91,6 @@ private:
     void publish_axis_gains();
     void publish_axis_ranges();
     void publish_axis_travel_preferences();
-    void publish_dynamic_motion_settings();
     void publish_contact_settings();
     void publish_output_processing_settings();
     void publish_participant_choices(const motion_bridge::MotionFrame& frame);
