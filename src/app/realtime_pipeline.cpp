@@ -230,6 +230,17 @@ void RealtimePipeline::set_dynamic_motion_strength(const double percent) {
     publish_dynamic_motion_settings();
 }
 
+void RealtimePipeline::set_dynamic_motion_template(const int index, const bool enabled) {
+    if (index < 0 || index >= 6) return;
+    auto config = engine_.dynamic_motion_config();
+    const auto bit = 1U << index;
+    const auto templates = enabled ? config.templates | bit : config.templates & ~bit;
+    if (config.templates == templates) return;
+    config.templates = templates; engine_.set_dynamic_motion(config);
+    auto settings = motion_bridge_settings(); settings.setValue("motion/dynamicTemplates", templates);
+    publish_dynamic_motion_settings();
+}
+
 void RealtimePipeline::set_safety_distance_enabled(const bool enabled) {
     auto contact = engine_.contact_config();
     if (contact.safety_distance_enabled == enabled) return;
@@ -734,7 +745,8 @@ void RealtimePipeline::load_settings() {
     engine_.set_axis_tuning(tuning);
     publish_connection_settings();
     engine_.set_dynamic_motion({settings.value("motion/dynamicEnabled", false).toBool(),
-        settings.value("motion/dynamicStrength", 0.5).toDouble()});
+        settings.value("motion/dynamicStrength", 0.5).toDouble(),
+        settings.value("motion/dynamicTemplates", kDynamicMotionDefaultTemplates).toUInt()});
     publish_dynamic_motion_settings();
     publish_axis_gains();
     publish_axis_ranges();
@@ -788,7 +800,7 @@ void RealtimePipeline::publish_contact_settings() {
 
 void RealtimePipeline::publish_dynamic_motion_settings() {
     const auto& config = engine_.dynamic_motion_config();
-    emit dynamic_motion_settings_changed(config.enabled, config.strength * 100.0);
+    emit dynamic_motion_settings_changed(config.enabled, config.strength * 100.0, static_cast<int>(config.templates));
 }
 
 void RealtimePipeline::publish_output_processing_settings() {

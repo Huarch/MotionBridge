@@ -240,6 +240,47 @@ void test_dynamic_motion_respects_ranges_and_stream_safety() {
     assert(enhanced.process(frame).device_axes.values==baseline.process(frame).device_axes.values);
 }
 
+void test_dynamic_motion_templates_have_distinct_paths_and_blend() {
+    const std::array<bool,6> mask{true,true,true,true,true,true};
+    std::array<Axes,201> cycle;
+    Axes input;
+    for(unsigned int selected=0;selected<6;++selected){
+        DynamicMotion dynamic;dynamic.set_config({true,1.0,1U<<selected});
+        for(int i=0;i<=2600;++i){
+            const auto phase=i%200;
+            input[0]=.1+.8*(phase<=100?phase/100.0:(200-phase)/100.0);
+            const auto result=dynamic.apply(input,mask);
+            if(i>=2400)cycle[i-2400]=result;
+            if(selected!=0)require_close(result[0],input[0]);
+            for(int axis=2;axis<6;++axis)if(selected!=5)require_close(result[axis],.5);
+            for(double value:result.values)assert(std::isfinite(value)&&value>=0&&value<=1);
+            assert(std::abs(result[1]-.5)<=.120001);
+        }
+        if(selected==0){assert(std::abs(cycle[50][0]-.5)>.001);require_close(cycle[50][1],.5);}
+        if(selected==1)assert(cycle[80][1]>cycle[20][1]+.08);
+        if(selected==2)assert(cycle[25][1]<.46&&cycle[75][1]>.54);
+        if(selected==3)assert(cycle[50][1]>.55&&cycle[150][1]<.45);
+        if(selected==4){
+            const auto peak=std::max_element(cycle.begin()+100,cycle.begin()+120,[](const auto& a,const auto& b){return a[1]<b[1];});
+            assert((*peak)[1]>cycle[50][1]+.04);
+        }
+        if(selected==5)assert(std::abs(cycle[50][3]-cycle[150][3])>.005);
+        const auto held=dynamic.apply(input,mask);
+        dynamic.set_config({true,1.0,kDynamicMotionAllTemplates});
+        for(int i=0;i<100;++i)assert(dynamic.apply(input,mask).values==held.values);
+        auto previous=held;
+        for(int i=0;i<300;++i){
+            input[0]+=.00002;const auto result=dynamic.apply(input,mask);
+            for(int axis=0;axis<6;++axis)assert(std::abs(result[axis]-previous[axis])<.0003);
+            assert(std::abs(result[1]-.5)<=.120001);previous=result;
+        }
+        auto disabled=mask;disabled[1]=false;require_close(dynamic.apply(input,disabled)[1],input[1]);
+    }
+    DynamicMotion none;none.set_config({true,1.0,0});
+    for(int i=0;i<200;++i){input[0]=repeated_stroke(i);assert(none.apply(input,mask).values==input.values);}
+    none.set_config({true,1.0,1U<<20});assert(none.config().templates==0);
+}
+
 void test_output_soft_start_tracks_actual_command() {
     OutputSignalConfig config;
     config.soft_start_enabled = true;
@@ -1026,6 +1067,7 @@ int main() {
     test_slow_quantized_commands_preserve_the_observed_speed();
     test_dynamic_motion_variation_preserves_direction_and_still_frames();
     test_dynamic_motion_respects_ranges_and_stream_safety();
+    test_dynamic_motion_templates_have_distinct_paths_and_blend();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();

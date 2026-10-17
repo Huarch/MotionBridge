@@ -40,6 +40,7 @@ public slots:
     void reset_axis_travel_learning(int axis);
     void set_dynamic_motion_enabled(bool enabled);
     void set_dynamic_motion_strength(double percent);
+    void set_dynamic_motion_template(int index, bool enabled);
     void set_safety_distance_enabled(bool enabled);
     void set_safety_distance_cm(double centimeters);
     void set_output_rate_hz(int value);
@@ -71,7 +72,7 @@ signals:
     void axis_gains_changed(const QVariantList& gains);
     void axis_ranges_changed(const QVariantList& minimums, const QVariantList& maximums);
     void axis_travel_preferences_changed(const QVariantList& preferences);
-    void dynamic_motion_settings_changed(bool enabled, double strength_percent);
+    void dynamic_motion_settings_changed(bool enabled, double strength_percent, int templates);
     void contact_settings_changed(bool safety_distance_enabled, double safety_distance_cm);
     void output_processing_settings_changed(int rate_hz,
                                             bool intiface_target_time_automatic,

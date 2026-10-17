@@ -194,9 +194,22 @@ struct PreferredTravelStatus {
     unsigned int stable_half_strokes{};
 };
 
+// Stable bit positions are also the template order in the UI/settings.
+enum DynamicMotionTemplate : std::uint32_t {
+    DynamicDepth = 1U << 0,
+    DynamicSynchronousArc = 1U << 1,
+    DynamicReverseS = 1U << 2,
+    DynamicPhaseOrbit = 1U << 3,
+    DynamicTurnPulse = 1U << 4,
+    DynamicMultiAxis = 1U << 5
+};
+inline constexpr std::uint32_t kDynamicMotionAllTemplates = (1U << 6) - 1;
+inline constexpr std::uint32_t kDynamicMotionDefaultTemplates = DynamicDepth | DynamicReverseS | DynamicMultiAxis;
+
 struct DynamicMotionConfig {
     bool enabled{};
     double strength{0.5};
+    std::uint32_t templates{kDynamicMotionDefaultTemplates};
 };
 
 struct SafetyConfig {

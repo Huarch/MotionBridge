@@ -1247,8 +1247,30 @@ ApplicationWindow {
                             }
                             Label {
                                 Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                text: qsTr("Varies depth and feel with the animation, adding gentle multi-axis accents. Changes blend during movement; still frames keep their position.")
+                                text: qsTr("Combine the templates below. Changes blend with movement; still frames hold. Overlapping effects share the available amplitude.")
                                 color: window.textSecondary; font.pixelSize: 10
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: width > 640 ? 3 : 2
+                                columnSpacing: 12; rowSpacing: 0
+                                enabled: companion.dynamicMotionEnabled
+                                Repeater {
+                                    model: [qsTr("Depth variation"), qsTr("Synchronous arc"), qsTr("Reverse-S coupling"),
+                                            qsTr("Phase orbit"), qsTr("Turn pulses"), qsTr("Multi-axis sway")]
+                                    delegate: CheckBox {
+                                        required property int index
+                                        required property string modelData
+                                        objectName: "dynamicTemplate" + index
+                                        text: modelData
+                                        checked: (companion.dynamicMotionTemplates & (1 << index)) !== 0
+                                        onClicked: companion.set_dynamic_motion_template(index, checked)
+                                        font.pixelSize: 11
+                                        palette.windowText: window.textSecondary
+                                        palette.buttonText: window.textSecondary
+                                        palette.highlight: window.primary
+                                    }
+                                }
                             }
                             Label {
                                 Layout.fillWidth: true; wrapMode: Text.WordWrap

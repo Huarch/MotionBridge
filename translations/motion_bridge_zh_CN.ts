@@ -691,7 +691,13 @@
     </message>
     <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
     <message><source>STRENGTH</source><translation>强度</translation></message>
-    <message><source>Varies depth and feel with the animation, adding gentle multi-axis accents. Changes blend during movement; still frames keep their position.</source><translation>随动画变化深浅与轻重，并加入轻微的多轴变化。开关和强度随动作渐变，静止时保持当前位置。</translation></message>
+    <message><source>Combine the templates below. Changes blend with movement; still frames hold. Overlapping effects share the available amplitude.</source><translation>可同时勾选多个模板。切换随动作渐变，静止时保持；重叠效果共享幅度预算。</translation></message>
+    <message><source>Depth variation</source><translation>深浅变化</translation></message>
+    <message><source>Synchronous arc</source><translation>同步弧线</translation></message>
+    <message><source>Reverse-S coupling</source><translation>反 S 联动</translation></message>
+    <message><source>Phase orbit</source><translation>错相环绕</translation></message>
+    <message><source>Turn pulses</source><translation>转折点按</translation></message>
+    <message><source>Multi-axis sway</source><translation>多轴摆动</translation></message>
     <message><source>Intiface enhances stroke only. USB / Wi-Fi can also output the enabled auxiliary axes.</source><translation>Intiface 仅增强主轴；USB / Wi-Fi 可同时输出已启用的辅助轴变化。</translation></message>
 </context>
 <context>
