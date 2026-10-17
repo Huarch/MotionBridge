@@ -713,6 +713,20 @@
     <message><source>Enhancement on</source><translation>动态增强已开启</translation></message>
     <message><source>Enhancement off · choose templates before enabling</source><translation>动态增强已关闭，可先选择模板</translation></message>
     <message><source>Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.</source><translation>切换随动作渐变，暂停时保持。Intiface 仅输出主轴；USB / Wi-Fi 支持已启用的多轴。</translation></message>
+    <message><source>Compound double stroke</source><translation>复合双拍</translation></message>
+    <message><source>Add a short return within each cycle</source><translation>在大往复中加入一次短往复</translation></message>
+    <message><source>Staged advance</source><translation>分段推进</translation></message>
+    <message><source>Progress through the stroke in stages</source><translation>形成分段推进的运动节奏</translation></message>
+    <message><source>Following pitch</source><translation>同步俯仰</translation></message>
+    <message><source>Pitch follows the enhanced stroke</source><translation>俯仰跟随增强后的主轴运动</translation></message>
+    <message><source>Paired-cycle sway</source><translation>双周期联动</translation></message>
+    <message><source>One linked sway over two source cycles</source><translation>每两次原动作完成一次联动扭摆</translation></message>
+    <message><source>Twist and dwell</source><translation>偏转驻留</translation></message>
+    <message><source>Hold one side, then change gradually</source><translation>偏向一侧保持，再逐渐换侧</translation></message>
+    <message><source>Combined pulse</source><translation>组合点按</translation></message>
+    <message><source>Surge and pitch pulse together</source><translation>前后与俯仰同步保持、点按</translation></message>
+    <message><source>MAIN AXIS · changes depth and rhythm</source><translation>主轴变化 · 改变深浅与往复节奏</translation></message>
+    <message><source>AUXILIARY AXES · combine with the main motion</source><translation>辅助联动 · 配合主轴组合运动</translation></message>
 </context>
 <context>
     <name>MotionBridgeController</name>

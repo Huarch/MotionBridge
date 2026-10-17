@@ -219,7 +219,7 @@ void test_dynamic_motion_variation_preserves_direction_and_still_frames() {
 }
 
 void test_dynamic_motion_respects_ranges_and_stream_safety() {
-    MotionEngine enhanced,baseline;enhanced.set_dynamic_motion({true,1.0});
+    MotionEngine enhanced,baseline;enhanced.set_dynamic_motion({true,1.0,kDynamicMotionAllTemplates});
     auto tuning=enhanced.axis_tuning();tuning[0].output_min=.3;tuning[0].output_max=.6;
     enhanced.set_axis_tuning(tuning);baseline.set_axis_tuning(tuning);
     auto frame=orthogonal_frame();frame.l0_reference_length=true;frame.capture_clock_kind="test_source";
@@ -279,6 +279,75 @@ void test_dynamic_motion_templates_have_distinct_paths_and_blend() {
     DynamicMotion none;none.set_config({true,1.0,0});
     for(int i=0;i<200;++i){input[0]=repeated_stroke(i);assert(none.apply(input,mask).values==input.values);}
     none.set_config({true,1.0,1U<<20});assert(none.config().templates==0);
+}
+
+double rhythm_stroke(int sample) {
+    const auto phase=sample%400;
+    return .2+.6*(phase<=200?phase/200.0:(400-phase)/200.0);
+}
+
+int significant_turns(const std::vector<double>& positions) {
+    int direction=0,turns=0;double extremum=positions.front();
+    for(const auto position:positions){
+        if(!direction){if(std::abs(position-extremum)>.01){direction=position>extremum?1:-1;extremum=position;}}
+        else if((position-extremum)*direction>0)extremum=position;
+        else if((extremum-position)*direction>.01){++turns;direction=-direction;extremum=position;}
+    }
+    return turns;
+}
+
+void test_dynamic_rhythm_templates_follow_source_cycles_without_jumps() {
+    const std::array<bool,6> mask{true,true,true,true,true,true};
+    for(unsigned int selected=6;selected<kDynamicMotionTemplateCount;++selected){
+        DynamicMotion dynamic;dynamic.set_config({true,1.0,1U<<selected});
+        std::vector<Axes> captured;Axes input;
+        for(int i=0;i<6400;++i){
+            input[0]=rhythm_stroke(i);const auto result=dynamic.apply(input,mask);
+            for(double value:result.values)assert(std::isfinite(value)&&value>=0&&value<=1);
+            if(selected>=8)require_close(result[0],input[0]);
+            if(i>=3200)captured.push_back(result);
+        }
+        if(selected==6){
+            std::vector<double> primary;for(const auto& value:captured)primary.push_back(value[0]);
+            assert(significant_turns(primary)>=24); // Source has sixteen half-strokes here.
+        }
+        if(selected==7)assert(std::abs(captured[80][0]-captured[60][0])<.02);
+        if(selected==8)assert(captured[170][5]>.54&&captured[30][5]<.46);
+        if(selected==9){
+            for(const auto& value:captured){assert((value[2]-.5)*(value[3]-.5)>=0);assert((value[4]-.5)*(value[3]-.5)<=0);}
+            assert((captured[100][3]-.5)*(captured[500][3]-.5)<0);
+            assert(std::abs(captured[100][3]-captured[900][3])<.003);
+        }
+        if(selected==10){
+            double low=1,high=0;
+            for(const auto& value:captured){low=std::min(low,value[3]);high=std::max(high,value[3]);}
+            assert(high-low>.1);
+        }
+        if(selected==11){
+            double low=1,high=0;
+            for(const auto& value:captured){
+                low=std::min(low,value[1]);high=std::max(high,value[1]);
+                assert(std::abs((value[1]-.5)/.07-(value[5]-.5)/.06)<.005);
+            }
+            assert(low<.46&&high>.499);
+        }
+        const auto held=dynamic.apply(input,mask);dynamic.set_config({true,.4,0});
+        for(int i=0;i<200;++i)assert(dynamic.apply(input,mask).values==held.values);
+        auto previous=held;
+        for(int i=0;i<400;++i){
+            input[0]+=.00002;const auto result=dynamic.apply(input,mask);
+            assert(std::abs(result[0]-previous[0])<.0001);
+            for(int axis=1;axis<6;++axis)assert(std::abs(result[axis]-previous[axis])<.00005);
+            previous=result;
+        }
+        dynamic.reset();assert(dynamic.apply(input,mask).values==input.values);
+    }
+    DynamicMotion noise;noise.set_config({true,1.0,kDynamicMotionAllTemplates & ~63U});Axes input;
+    for(int i=0;i<800;++i){input[0]=.5+(i%2?.00005:-.00005);assert(noise.apply(input,mask).values==input.values);}
+    DynamicMotion half_strength;half_strength.set_config({true,.5,DynamicCompoundStroke});
+    std::vector<double> primary;
+    for(int i=0;i<6400;++i){input[0]=rhythm_stroke(i);const auto result=half_strength.apply(input,mask);if(i>=3200)primary.push_back(result[0]);}
+    assert(significant_turns(primary)>=24); // The default strength must also add a perceptible return.
 }
 
 void test_output_soft_start_tracks_actual_command() {
@@ -1068,6 +1137,7 @@ int main() {
     test_dynamic_motion_variation_preserves_direction_and_still_frames();
     test_dynamic_motion_respects_ranges_and_stream_safety();
     test_dynamic_motion_templates_have_distinct_paths_and_blend();
+    test_dynamic_rhythm_templates_follow_source_cycles_without_jumps();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();

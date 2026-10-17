@@ -231,7 +231,7 @@ void RealtimePipeline::set_dynamic_motion_strength(const double percent) {
 }
 
 void RealtimePipeline::set_dynamic_motion_template(const int index, const bool enabled) {
-    if (index < 0 || index >= 6) return;
+    if (index < 0 || index >= static_cast<int>(kDynamicMotionTemplateCount)) return;
     auto config = engine_.dynamic_motion_config();
     const auto bit = 1U << index;
     const auto templates = enabled ? config.templates | bit : config.templates & ~bit;

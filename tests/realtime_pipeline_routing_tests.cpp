@@ -95,11 +95,13 @@ int main(int argc, char** argv) {
     if(dynamic_strength!=100)return EXIT_FAILURE;
     pipeline.set_dynamic_motion_strength(std::numeric_limits<double>::quiet_NaN());
     if(dynamic_strength!=100)return EXIT_FAILURE;
-    for(int index=0;index<6;++index)pipeline.set_dynamic_motion_template(index,false);
+    for(int index=0;index<static_cast<int>(motion_bridge::kDynamicMotionTemplateCount);++index)pipeline.set_dynamic_motion_template(index,false);
     pipeline.set_dynamic_motion_template(2,true);pipeline.set_dynamic_motion_template(4,true);
     if(dynamic_templates!=20||dynamic_settings.value("motion/dynamicTemplates").toUInt()!=20)return EXIT_FAILURE;
-    pipeline.set_dynamic_motion_template(-1,true);pipeline.set_dynamic_motion_template(6,true);
-    if(dynamic_templates!=20)return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_template(6,true);pipeline.set_dynamic_motion_template(11,true);
+    if(dynamic_templates!=(20|64|2048)||dynamic_settings.value("motion/dynamicTemplates").toUInt()!=(20|64|2048))return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_template(-1,true);pipeline.set_dynamic_motion_template(static_cast<int>(motion_bridge::kDynamicMotionTemplateCount),true);
+    if(dynamic_templates!=(20|64|2048))return EXIT_FAILURE;
     pipeline.set_dynamic_motion_enabled(false);
     if(dynamic_enabled)return EXIT_FAILURE;
     auto* router = pipeline.findChild<DeviceRouter*>();

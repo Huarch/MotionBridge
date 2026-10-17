@@ -20,10 +20,26 @@ Rectangle {
     readonly property color mutedText: darkTheme ? "#7D8BA2" : "#69788F"
     readonly property color accent: darkTheme ? "#91A4FF" : "#4E62C7"
     readonly property color primary: "#667DFF"
+    readonly property var mainTemplates: [
+        { bit: 0, name: qsTr("Depth variation"), detail: qsTr("Vary depth and feel gradually") },
+        { bit: 6, name: qsTr("Compound double stroke"), detail: qsTr("Add a short return within each cycle") },
+        { bit: 7, name: qsTr("Staged advance"), detail: qsTr("Progress through the stroke in stages") }
+    ]
+    readonly property var auxiliaryTemplates: [
+        { bit: 1, name: qsTr("Synchronous arc"), detail: qsTr("Surge follows the main stroke") },
+        { bit: 2, name: qsTr("Reverse-S coupling"), detail: qsTr("Bend the path across the midpoint") },
+        { bit: 3, name: qsTr("Phase orbit"), detail: qsTr("Different paths out and back") },
+        { bit: 4, name: qsTr("Turn pulses"), detail: qsTr("A brief accent around each turn") },
+        { bit: 5, name: qsTr("Multi-axis sway"), detail: qsTr("Slow sway and rotation accents") },
+        { bit: 8, name: qsTr("Following pitch"), detail: qsTr("Pitch follows the enhanced stroke") },
+        { bit: 9, name: qsTr("Paired-cycle sway"), detail: qsTr("One linked sway over two source cycles") },
+        { bit: 10, name: qsTr("Twist and dwell"), detail: qsTr("Hold one side, then change gradually") },
+        { bit: 11, name: qsTr("Combined pulse"), detail: qsTr("Surge and pitch pulse together") }
+    ]
     readonly property int selectedCount: {
         let count = 0
-        for (let index = 0; index < 6; ++index)
-            if (controller.dynamicMotionTemplates & (1 << index)) ++count
+        for (const entry of mainTemplates.concat(auxiliaryTemplates))
+            if (controller.dynamicMotionTemplates & (1 << entry.bit)) ++count
         return count
     }
 
@@ -79,6 +95,18 @@ Rectangle {
                         }
                         context.stroke()
                     }
+                    const drawProfile = function(points) {
+                        draw(t => {
+                            for (let index = 1; index < points.length; ++index) {
+                                if (t > points[index][0]) continue
+                                let u = (t - points[index-1][0]) / (points[index][0] - points[index-1][0])
+                                u = u * u * (3 - 2 * u)
+                                const value = points[index-1][1] + (points[index][1] - points[index-1][1]) * u
+                                return [t, 0.9 - 0.8 * value]
+                            }
+                            return [t, 0.9 - 0.8 * points[points.length-1][1]]
+                        }, 1)
+                    }
                     switch (option.templateIndex) {
                     case 0:
                         draw(t => [t, 0.5 + 0.38 * Math.sin(t * Math.PI * 2)], 1)
@@ -99,6 +127,28 @@ Rectangle {
                     case 5:
                         draw(t => [t, 0.5 + 0.33 * Math.sin(t * Math.PI * 2)], 1)
                         draw(t => [t, 0.5 - 0.33 * Math.sin(t * Math.PI * 2)], 0.4)
+                        break
+                    case 6:
+                        drawProfile([[0,0], [0.4292,1], [0.7146,0], [0.8584,0.4], [1,0]])
+                        break
+                    case 7:
+                        drawProfile([[0,0], [0.25,0.3], [0.45,0.3], [0.75,0.8], [0.85,0.8], [1,1]])
+                        break
+                    case 8:
+                        draw(t => [t, 0.4 + 0.3 * Math.sin(t * Math.PI * 2)], 1)
+                        draw(t => [t, 0.65 + 0.2 * Math.sin(t * Math.PI * 2)], 0.45)
+                        break
+                    case 9:
+                        draw(t => [t, 0.5 + 0.34 * Math.sin(t * Math.PI * 2)], 1)
+                        draw(t => [t, 0.5 - 0.34 * Math.sin(t * Math.PI * 2)], 0.55)
+                        draw(t => [t, 0.5 + 0.16 * Math.sin(t * Math.PI * 2)], 0.4)
+                        break
+                    case 10:
+                        draw(t => [t, 0.5 + 0.34 * Math.tanh(4 * Math.sin(t * Math.PI * 2))], 1)
+                        break
+                    case 11:
+                        drawProfile([[0,0.1], [0.394,0.1], [0.679,0.9], [1,0.1]])
+                        draw(t => [t, 0.85 - 0.32 * Math.pow(Math.sin(Math.PI * Math.max(0, (t - 0.394) / 0.606)), 4)], 0.45)
                         break
                     }
                 }
@@ -154,6 +204,26 @@ Rectangle {
             visible: option.hovered || option.activeFocus
             text: option.text + " · " + option.detail
             darkTheme: panel.darkTheme
+        }
+    }
+
+    component TemplateGrid: GridLayout {
+        id: templateGrid
+        required property var options
+        Layout.fillWidth: true
+        columns: panel.width >= 900 ? 3 : 2
+        columnSpacing: 8; rowSpacing: 8
+        Repeater {
+            model: templateGrid.options
+            delegate: TemplateOption {
+                required property var modelData
+                objectName: "dynamicTemplate" + modelData.bit
+                templateIndex: modelData.bit
+                text: modelData.name
+                detail: modelData.detail
+                checked: (panel.controller.dynamicMotionTemplates & (1 << templateIndex)) !== 0
+                onClicked: panel.controller.set_dynamic_motion_template(templateIndex, checked)
+            }
         }
     }
 
@@ -271,31 +341,16 @@ Rectangle {
                 }
             }
         }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: panel.width >= 900 ? 3 : 2
-            columnSpacing: 8; rowSpacing: 8
-            Repeater {
-                model: [
-                    { name: qsTr("Depth variation"), detail: qsTr("Vary depth and feel gradually") },
-                    { name: qsTr("Synchronous arc"), detail: qsTr("Surge follows the main stroke") },
-                    { name: qsTr("Reverse-S coupling"), detail: qsTr("Bend the path across the midpoint") },
-                    { name: qsTr("Phase orbit"), detail: qsTr("Different paths out and back") },
-                    { name: qsTr("Turn pulses"), detail: qsTr("A brief accent around each turn") },
-                    { name: qsTr("Multi-axis sway"), detail: qsTr("Slow sway and rotation accents") }
-                ]
-                delegate: TemplateOption {
-                    required property int index
-                    required property var modelData
-                    objectName: "dynamicTemplate" + index
-                    templateIndex: index
-                    text: modelData.name
-                    detail: modelData.detail
-                    checked: (panel.controller.dynamicMotionTemplates & (1 << index)) !== 0
-                    onClicked: panel.controller.set_dynamic_motion_template(index, checked)
-                }
-            }
+        Label {
+            text: qsTr("MAIN AXIS · changes depth and rhythm")
+            color: panel.secondaryText; font.pixelSize: 10; font.weight: Font.DemiBold
         }
+        TemplateGrid { options: panel.mainTemplates }
+        Label {
+            text: qsTr("AUXILIARY AXES · combine with the main motion")
+            color: panel.secondaryText; font.pixelSize: 10; font.weight: Font.DemiBold
+        }
+        TemplateGrid { options: panel.auxiliaryTemplates }
         Label {
             Layout.fillWidth: true
             text: qsTr("Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.")

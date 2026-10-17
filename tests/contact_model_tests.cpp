@@ -272,7 +272,7 @@ void test_slow_auxiliary_motion_is_continuous_in_both_directions(){
     }
 }
 void test_dynamic_rotation_accents_follow_orientation_loss_safety(){
-    auto f=frame("anal_origin");MotionEngine engine;engine.set_dynamic_motion({true,1.0});EngineSnapshot last;
+    auto f=frame("anal_origin");MotionEngine engine;engine.set_dynamic_motion({true,1.0,kDynamicMotionAllTemplates});EngineSnapshot last;
     for(int i=0;i<900;++i){
         f.monotonic_time=std::chrono::milliseconds{i*20};
         f.participants[1].bones.at("contact").position.y=.1+.035*std::sin(i*.08);

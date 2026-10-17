@@ -1,6 +1,7 @@
 #pragma once
 
 #include "motion_bridge/types.hpp"
+#include "motion_bridge/movement_cycle.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -8,8 +9,8 @@
 namespace motion_bridge {
 
 // Movement-driven variation, before user gain/range and output protection.
-// Nothing free-runs with wall time. The bounded monotone stroke mapping and
-// slow parameter changes retain the input's direction and turning points.
+// Nothing free-runs with wall time. Rhythm templates deliberately reshape L0;
+// source-cycle observation and continuous offset following keep them bounded.
 class DynamicMotion {
 public:
     void set_config(DynamicMotionConfig config) {
@@ -23,11 +24,14 @@ public:
         coupled_stroke_ = 0.5;
         steps_.fill(0); step_index_ = 0;
         rotation_accents_.fill(0);
+        cycle_.reset();
+        for (auto& offset : rhythm_offsets_) offset.fill(0);
         phase_ = {0.0, 2.1, 4.2, 0.7, 2.4, 4.1, 5.8, 1.4};
     }
     Axes apply(const Axes& input, const std::array<bool,6>& active_axes,
         bool rotation_valid = true, double rotation_retained = 1.0) {
         if (!active_axes[0] || !std::isfinite(input[0])) { reset(); return input; }
+        cycle_.update(std::clamp(input[0], 0.0, 1.0));
         if (!previous_stroke_) {
             previous_stroke_ = input[0]; coupled_stroke_ = std::clamp(input[0], 0.0, 1.0);
             return input;
@@ -62,9 +66,27 @@ public:
         const auto upper = 1.0 - 0.12 * weights_[0] * wave(phase_[1]);
         const auto blend = 0.6 * weights_[0] * wave(phase_[2]);
         const auto x = std::clamp(input[0], 0.0, 1.0);
-        const auto shaped = std::lerp(x, x*x*(3.0-2.0*x), blend);
+        // The compound profile is normalized from the reference's
+        // 165.267–165.733 s stroke: 30 -> 80 -> 30 -> 50 -> 30.
+        constexpr std::array<std::array<double,2>,5> compound{{
+            {0,0}, {0.4292,1}, {0.7146,0}, {0.8584,0.4}, {1,0}}};
+        constexpr std::array<std::array<double,2>,6> staged{{
+            {0,0}, {0.25,0.3}, {0.45,0.3}, {0.75,0.8}, {0.85,0.8}, {1,1}}};
+        const auto span = cycle_.span();
+        const auto cycle_phase = cycle_.phase();
+        const auto fraction = cycle_phase - std::floor(cycle_phase);
+        const auto compound_delta = cycle_.ready() ? cycle_.low() + span * profile(fraction, compound) - x : 0.0;
+        const auto staged_delta = cycle_.ready() ? cycle_.low() + span * profile(cycle_.normalized(x), staged) - x : 0.0;
+        follow(rhythm_offsets_[0][0], compound_delta, progress, span, 3.0);
+        follow(rhythm_offsets_[1][0], staged_delta, progress, span, 3.0);
+        const auto primary_weight = weights_[6] + weights_[7];
+        const auto rhythmic_x = std::clamp(x + (weights_[6] * rhythm_offsets_[0][0]
+            + weights_[7] * rhythm_offsets_[1][0]) / std::max(1.0, primary_weight), 0.0, 1.0);
+        const auto depth_map = [&](double value) {
+            return std::lerp(lower, upper, std::lerp(value, value*value*(3.0-2.0*value), blend));
+        };
         auto output = input;
-        output[0] = std::lerp(lower, upper, shaped);
+        output[0] = depth_map(rhythmic_x);
         // A spatial reverse-S: surge changes sides across the stroke midpoint.
         // Follow the shaped L0 with a small travel-based lag, so the return
         // takes a slightly different path without switching at reversals.
@@ -76,16 +98,47 @@ public:
         const auto direction = std::clamp((output[0] - coupled_stroke_) / 0.035, -1.0, 1.0);
         const auto orbit = direction * std::sin(std::numbers::pi * output[0]);
         const auto pulse = std::pow(1.0 - direction * direction, 2);
-        // Normalize overlapping surge templates. Adding selections changes
-        // the shape rather than multiplying the available surge amplitude.
-        const auto surge_weight = weights_[1] + weights_[2] + weights_[3] + weights_[4] + weights_[5];
-        const auto surge = (0.10 * weights_[1] * (2.0 * coupled_stroke_ - 1.0)
+        std::array<double,6> generated{}, total_weights{};
+        generated[1] = 0.10 * weights_[1] * (2.0 * coupled_stroke_ - 1.0)
             + 0.12 * weights_[2] * surge_curve + 0.12 * weights_[3] * orbit
-            + 0.10 * weights_[4] * pulse + 0.025 * weights_[5] * std::sin(phase_[3]))
-            / std::max(1.0, surge_weight);
+            + 0.10 * weights_[4] * pulse + 0.025 * weights_[5] * std::sin(phase_[3]);
+        total_weights[1] = weights_[1] + weights_[2] + weights_[3] + weights_[4] + weights_[5];
         // These are explicitly generated accents, independent of anatomical
         // reconstruction. Slow phases vary the other axes and the surge bias.
         constexpr std::array<double,5> accents{0.025, 0.025, 0.06, 0.035, 0.05};
+        for (std::size_t axis = 2; axis < 6; ++axis) {
+            generated[axis] = accents[axis-1] * weights_[5] * std::sin(phase_[axis+2]);
+            total_weights[axis] = weights_[5];
+        }
+        std::array<std::array<double,6>,4> targets{};
+        if (cycle_.ready()) {
+            const auto mapped_low = depth_map(cycle_.low());
+            const auto mapped_span = std::max(0.001, depth_map(cycle_.low() + span) - mapped_low);
+            // Pitch follows the reshaped L0, including its added short return.
+            targets[0][5] = 0.08 * (2.0 * std::clamp((output[0] - mapped_low) / mapped_span, 0.0, 1.0) - 1.0);
+            // One coordinated sway/twist/roll cycle per two source cycles.
+            const auto paired = std::sin(std::numbers::pi * cycle_phase);
+            targets[1][2] = 0.04 * paired; targets[1][3] = 0.07 * paired; targets[1][4] = -0.04 * paired;
+            targets[2][3] = 0.08 * std::tanh(4.0 * std::sin(std::numbers::pi * cycle_phase / 4.0));
+            // Reference 210.483–210.950 s: hold, then matched surge/pitch pulse.
+            constexpr std::array<std::array<double,2>,4> combined{{{0,0}, {0.394,0}, {0.679,-1}, {1,0}}};
+            const auto pulse_phase = cycle_phase + 0.5 - std::floor(cycle_phase + 0.5);
+            const auto combined_value = profile(pulse_phase, combined);
+            targets[3][1] = 0.07 * combined_value; targets[3][5] = 0.06 * combined_value;
+        }
+        constexpr std::array<std::array<bool,6>,4> affected{{
+            {false,false,false,false,false,true}, {false,false,true,true,true,false},
+            {false,false,false,true,false,false}, {false,true,false,false,false,true}}};
+        for (std::size_t index = 0; index < targets.size(); ++index) {
+            for (std::size_t axis = 1; axis < 6; ++axis) {
+                auto& offset = rhythm_offsets_[index+2][axis];
+                if (!active_axes[axis]) offset = 0;
+                else follow(offset, targets[index][axis], progress, span, 1.5);
+                if (!affected[index][axis]) continue;
+                generated[axis] += weights_[index+8] * offset;
+                total_weights[axis] += weights_[index+8];
+            }
+        }
         for (std::size_t axis = 1; axis < 6; ++axis) {
             if (!active_axes[axis]) { if (axis >= 3) rotation_accents_[axis-3] = 0; continue; }
             const auto position = std::clamp(input[axis], 0.0, 1.0);
@@ -94,18 +147,34 @@ public:
                 continue;
             }
             const auto headroom = 4.0 * position * (1.0 - position);
-            const auto generated = axis == 1 ? surge
-                : accents[axis-1] * weights_[5] * std::sin(phase_[axis+2]);
-            const auto accent = generated * headroom;
+            // All templates sharing an axis share its amplitude budget.
+            const auto accent = generated[axis] / std::max(1.0, total_weights[axis]) * headroom;
             output[axis] = position + accent;
             if (axis >= 3) rotation_accents_[axis-3] = accent;
         }
         return output;
     }
 private:
+    template<std::size_t N>
+    static double profile(double fraction, const std::array<std::array<double,2>,N>& points) {
+        for (std::size_t index = 1; index < N; ++index) {
+            if (fraction > points[index][0]) continue;
+            const auto t = std::clamp((fraction - points[index-1][0]) / (points[index][0] - points[index-1][0]), 0.0, 1.0);
+            return std::lerp(points[index-1][1], points[index][1], t*t*(3.0-2.0*t));
+        }
+        return points.back()[1];
+    }
+    static void follow(double& current, double target, double progress, double span, double slope_limit) {
+        // A learned reversal may change a target profile abruptly. Follow it
+        // continuously, with a per-travel bound; never accumulate and release.
+        const auto delta = (target - current) * -std::expm1(-progress / std::max(0.003, span * 0.035));
+        current += std::clamp(delta, -slope_limit * progress, slope_limit * progress);
+    }
     DynamicMotionConfig config_;
     std::optional<double> previous_stroke_;
-    std::array<double,6> weights_{};
+    std::array<double,kDynamicMotionTemplateCount> weights_{};
+    MovementCycle cycle_;
+    std::array<std::array<double,6>,6> rhythm_offsets_{};
     double coupled_stroke_{0.5};
     std::array<double,8> phase_{0.0, 2.1, 4.2, 0.7, 2.4, 4.1, 5.8, 1.4};
     std::array<double,3> rotation_accents_{};
