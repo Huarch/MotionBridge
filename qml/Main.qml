@@ -1212,72 +1212,11 @@ ApplicationWindow {
                             Item { Layout.fillWidth: true }
                         }
                     }
-                    Rectangle {
-                        objectName: "dynamicMotionPanel"
+                    DynamicMotionPanel {
                         visible: window.tuningExpanded
                         Layout.fillWidth: true
-                        implicitHeight: dynamicMotionContent.implicitHeight + 24
-                        color: window.panelAlt
-                        border.color: window.outline
-                        radius: 10
-                        ColumnLayout {
-                            id: dynamicMotionContent
-                            anchors.fill: parent; anchors.margins: 12
-                            spacing: 7
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label { text: qsTr("DYNAMIC ENHANCEMENT"); color: window.textPrimary; font.pixelSize: 11; font.bold: true }
-                                MiniToggle {
-                                    objectName: "dynamicMotionToggle"
-                                    checked: companion.dynamicMotionEnabled
-                                    onToggled: companion.set_dynamic_motion_enabled(checked)
-                                }
-                                Item { Layout.fillWidth: true }
-                                Label { text: qsTr("STRENGTH"); color: window.textSecondary; font.pixelSize: 9 }
-                                ThinSlider {
-                                    id: dynamicStrengthSlider
-                                    objectName: "dynamicMotionStrength"
-                                    Layout.preferredWidth: 170
-                                    from: 0; to: 100; stepSize: 5
-                                    enabled: companion.dynamicMotionEnabled
-                                    value: companion.dynamicMotionStrength
-                                    onPressedChanged: if (!pressed) companion.set_dynamic_motion_strength(value)
-                                }
-                                Label { text: Math.round(dynamicStrengthSlider.value) + "%"; color: window.textSecondary; font.pixelSize: 10; Layout.preferredWidth: 34 }
-                            }
-                            Label {
-                                Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                text: qsTr("Combine the templates below. Changes blend with movement; still frames hold. Overlapping effects share the available amplitude.")
-                                color: window.textSecondary; font.pixelSize: 10
-                            }
-                            GridLayout {
-                                Layout.fillWidth: true
-                                columns: width > 640 ? 3 : 2
-                                columnSpacing: 12; rowSpacing: 0
-                                enabled: companion.dynamicMotionEnabled
-                                Repeater {
-                                    model: [qsTr("Depth variation"), qsTr("Synchronous arc"), qsTr("Reverse-S coupling"),
-                                            qsTr("Phase orbit"), qsTr("Turn pulses"), qsTr("Multi-axis sway")]
-                                    delegate: CheckBox {
-                                        required property int index
-                                        required property string modelData
-                                        objectName: "dynamicTemplate" + index
-                                        text: modelData
-                                        checked: (companion.dynamicMotionTemplates & (1 << index)) !== 0
-                                        onClicked: companion.set_dynamic_motion_template(index, checked)
-                                        font.pixelSize: 11
-                                        palette.windowText: window.textSecondary
-                                        palette.buttonText: window.textSecondary
-                                        palette.highlight: window.primary
-                                    }
-                                }
-                            }
-                            Label {
-                                Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                text: qsTr("Intiface enhances stroke only. USB / Wi-Fi can also output the enabled auxiliary axes.")
-                                color: window.textMuted; font.pixelSize: 9
-                            }
-                        }
+                        controller: companion
+                        darkTheme: window.darkTheme
                     }
                     GridLayout {
                         visible: window.tuningExpanded

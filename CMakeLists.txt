@@ -122,6 +122,7 @@ if(MOTION_BRIDGE_BUILD_GUI)
         VERSION 1.0
         QML_FILES
             qml/Main.qml
+            qml/DynamicMotionPanel.qml
             qml/AxisCard.qml
             qml/AppScrollBar.qml
             qml/AppToolTip.qml

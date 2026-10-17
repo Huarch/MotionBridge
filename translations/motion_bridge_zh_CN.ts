@@ -689,16 +689,30 @@
         <source>Always on top</source>
         <translation>窗口始终置顶</translation>
     </message>
+
+</context>
+<context>
+    <name>DynamicMotionPanel</name>
     <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
     <message><source>STRENGTH</source><translation>强度</translation></message>
-    <message><source>Combine the templates below. Changes blend with movement; still frames hold. Overlapping effects share the available amplitude.</source><translation>可同时勾选多个模板。切换随动作渐变，静止时保持；重叠效果共享幅度预算。</translation></message>
+    <message><source>%1 selected · combine freely</source><translation>已选 %1 项 · 可多选</translation></message>
+    <message><source>%1 selected · ready when enabled</source><translation>已选 %1 项 · 开启后生效</translation></message>
+    <message><source>More variety, in step with the animation.</source><translation>跟随动画节奏，让重复动作更有变化。</translation></message>
     <message><source>Depth variation</source><translation>深浅变化</translation></message>
     <message><source>Synchronous arc</source><translation>同步弧线</translation></message>
     <message><source>Reverse-S coupling</source><translation>反 S 联动</translation></message>
     <message><source>Phase orbit</source><translation>错相环绕</translation></message>
     <message><source>Turn pulses</source><translation>转折点按</translation></message>
     <message><source>Multi-axis sway</source><translation>多轴摆动</translation></message>
-    <message><source>Intiface enhances stroke only. USB / Wi-Fi can also output the enabled auxiliary axes.</source><translation>Intiface 仅增强主轴；USB / Wi-Fi 可同时输出已启用的辅助轴变化。</translation></message>
+    <message><source>Vary depth and feel gradually</source><translation>逐渐变化深浅与轻重</translation></message>
+    <message><source>Surge follows the main stroke</source><translation>前后轴随主轴同步运动</translation></message>
+    <message><source>Bend the path across the midpoint</source><translation>行程中部换侧，描出弯曲路径</translation></message>
+    <message><source>Different paths out and back</source><translation>去程与回程走不同路径</translation></message>
+    <message><source>A brief accent around each turn</source><translation>转向附近加入短暂前后变化</translation></message>
+    <message><source>Slow sway and rotation accents</source><translation>加入缓慢的侧摆与旋转变化</translation></message>
+    <message><source>Enhancement on</source><translation>动态增强已开启</translation></message>
+    <message><source>Enhancement off · choose templates before enabling</source><translation>动态增强已关闭，可先选择模板</translation></message>
+    <message><source>Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.</source><translation>切换随动作渐变，暂停时保持。Intiface 仅输出主轴；USB / Wi-Fi 支持已启用的多轴。</translation></message>
 </context>
 <context>
     <name>MotionBridgeController</name>
