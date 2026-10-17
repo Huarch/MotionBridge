@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 namespace motion_bridge {
@@ -22,14 +23,20 @@ public:
             }
         } else if ((position - extremum_) * direction_ > 0) {
             extremum_ = position;
-        } else if ((extremum_ - position) * direction_ >= kTurnDistance) {
-            if (direction_ > 0) high_ = extremum_;
-            else { low_ = extremum_; cycle_ = (cycle_ + 1) % 8; }
-            direction_ = -direction_; extremum_ = position;
+        } else if ((extremum_ - position) * direction_ >=
+            std::max(kTurnDistance, 0.12 * (ready() ? span() : std::abs(extremum_ - anchor_)))) {
+            // Qualify turns against the observed stroke, so a small backstep
+            // inside a large stroke cannot replace its bounds or count a cycle.
+            if (direction_ > 0) { high_ = extremum_; if (!low_) low_ = anchor_; }
+            else { low_ = extremum_; if (!high_) high_ = anchor_; ++cycle_; }
+            direction_ = -direction_; anchor_ = extremum_; extremum_ = position;
         }
         if (!ready()) return;
+        // Expansion of the current stroke must not freeze phase at old bounds.
+        if (direction_ > 0) high_ = std::max(*high_, extremum_);
+        else low_ = std::min(*low_, extremum_);
         const auto fraction = normalized(position);
-        phase_ = cycle_ + (direction_ > 0 ? fraction * 0.5 : 1.0 - fraction * 0.5);
+        phase_ = static_cast<double>(cycle_ % 8) + (direction_ > 0 ? fraction * 0.5 : 1.0 - fraction * 0.5);
     }
     [[nodiscard]] bool ready() const {
         return low_ && high_ && *high_ - *low_ >= 2.0 * kTurnDistance;
@@ -40,11 +47,12 @@ public:
         return std::clamp((position - low()) / span(), 0.0, 1.0);
     }
     [[nodiscard]] double phase() const { return phase_; }
+    [[nodiscard]] std::uint64_t completed_cycles() const { return cycle_; }
 private:
     static constexpr double kTurnDistance = 0.005;
     bool initialized_{};
     int direction_{};
-    unsigned int cycle_{};
+    std::uint64_t cycle_{};
     double anchor_{}, extremum_{}, phase_{};
     std::optional<double> low_, high_;
 };

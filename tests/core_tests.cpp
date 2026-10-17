@@ -350,6 +350,87 @@ void test_dynamic_rhythm_templates_follow_source_cycles_without_jumps() {
     assert(significant_turns(primary)>=24); // The default strength must also add a perceptible return.
 }
 
+void test_dynamic_motion_strength_sampling_and_cycle_regressions() {
+    const std::array<bool,6> mask{true,true,true,true,true,true};
+    const auto stroke=[](int sample,int count,double low=.2,double high=.8){
+        const auto phase=double(sample%count)/count;
+        return low+(high-low)*(phase<=.5?2*phase:2-2*phase);
+    };
+    // Global strength must survive normalization of overlapping templates.
+    for(const auto bits:{62U,static_cast<unsigned>(DynamicCompoundStroke|DynamicStagedStroke)}){
+        const int axis=bits==62?1:0;const double strength=bits==62?.25:.5;
+        DynamicMotion low,high;low.set_config({true,strength,bits});high.set_config({true,1,bits});
+        Axes input;double peak=0;
+        for(int i=0;i<4000;++i){
+            input[0]=stroke(i,100);const auto a=low.apply(input,mask),b=high.apply(input,mask);
+            if(i<3000)continue;
+            const auto base=input[axis];peak=std::max(peak,std::abs(b[axis]-base));
+            assert(std::abs(a[axis]-base-strength*(b[axis]-base))<1e-6);
+        }
+        assert(peak>.01);
+    }
+    const auto sampled_cycle=[&](int count,unsigned bits){
+        DynamicMotion dynamic;dynamic.set_config({true,1,bits});Axes input;std::array<double,20> offsets{};
+        for(int i=0;i<40*count;++i){input[0]=stroke(i,count,.1,.9);const auto output=dynamic.apply(input,mask);
+            if(i>=39*count&&i%(count/20)==0)offsets[(i%count)/(count/20)]=output[1]-.5;}
+        return offsets;
+    };
+    for(const auto bits:{DynamicTurnPulse,DynamicPhaseOrbit}){
+        const auto coarse=sampled_cycle(20,bits),fine=sampled_cycle(100,bits);
+        for(std::size_t i=0;i<coarse.size();++i)assert(std::abs(coarse[i]-fine[i])<.0001);
+    }
+    MovementCycle cycle;
+    for(double position:{.2,.3,.4,.5,.49,.51,.6,.8})cycle.update(position);
+    assert(!cycle.ready()&&cycle.completed_cycles()==0);
+    for(double position:{.79,.7,.6,.5,.4,.3,.2,.21,.3})cycle.update(position);
+    assert(cycle.ready()&&cycle.completed_cycles()==1&&cycle.span()>.59);
+    DynamicMotion narrow;narrow.set_config({true,1,DynamicDwellTwist});Axes input;
+    for(int i=0;i<4000;++i){input[0]=stroke(i,100,.48,.52);narrow.apply(input,mask);}
+    narrow.set_config({false,1,DynamicDwellTwist});
+    const auto held=narrow.apply(input,mask);
+    for(int i=0;i<50;++i)assert(narrow.apply(input,mask).values==held.values);
+    Axes output;
+    for(int i=4000;i<4500;++i){input[0]=stroke(i,100,.48,.52);output=narrow.apply(input,mask);}
+    assert(output.values==input.values);
+}
+
+void test_dynamic_motion_intermittent_and_rotating_bursts() {
+    const std::array<bool,6> mask{true,true,true,true,true,true};
+    for(const int mode:{1,2}){
+        DynamicMotion dynamic{12345};
+        dynamic.set_config({true,1,DynamicSynchronousArc|DynamicMultiAxis,mode,4,3});
+        Axes input;double first_active=0,rest=0,first_sway=0,second_sway=0;
+        for(int i=0;i<5600;++i){
+            input[0]=rhythm_stroke(i);const auto output=dynamic.apply(input,mask);
+            const int source_cycle=i/400;
+            if(source_cycle==6){first_active=std::max(first_active,std::abs(output[1]-.5));
+                first_sway=std::max(first_sway,std::abs(output[2]-.5));}
+            if(source_cycle==10)for(int axis=1;axis<6;++axis)rest=std::max(rest,std::abs(output[axis]-.5));
+            if(source_cycle==13)second_sway=std::max(second_sway,std::abs(output[2]-.5));
+            require_close(output[0],input[0]);
+            if(i==2000){const auto held=output;
+                for(int pause=0;pause<100;++pause)assert(dynamic.apply(input,mask).values==held.values);}
+        }
+        assert(first_active>.005&&rest<.0001);
+        if(mode==1)assert(first_active>.02&&first_sway>.005&&second_sway>.005);
+        else assert((first_sway<.00001&&second_sway>.005)||(first_sway>.005&&second_sway<.00001));
+        // A single eligible card repeats, with no dependency on other groups.
+        dynamic.reset();dynamic.set_config({true,1,DynamicFollowPitch,mode,1,1});
+        double peak=0;
+        for(int i=0;i<2000;++i){input[0]=rhythm_stroke(i);const auto output=dynamic.apply(input,mask);peak=std::max(peak,std::abs(output[5]-.5));}
+        assert(peak>.04);
+    }
+    // Expanding the pool inside a burst must not redraw its running selection.
+    DynamicMotion stable{123},edited{123};
+    stable.set_config({true,1,DynamicSynchronousArc,2,1,3});
+    edited.set_config(stable.config());Axes input;
+    for(int i=0;i<1600;++i){
+        if(i==800)edited.set_config({true,1,DynamicSynchronousArc|DynamicMultiAxis,2,1,3});
+        input[0]=rhythm_stroke(i);
+        assert(stable.apply(input,mask).values==edited.apply(input,mask).values);
+    }
+}
+
 void test_output_soft_start_tracks_actual_command() {
     OutputSignalConfig config;
     config.soft_start_enabled = true;
@@ -1138,6 +1219,8 @@ int main() {
     test_dynamic_motion_respects_ranges_and_stream_safety();
     test_dynamic_motion_templates_have_distinct_paths_and_blend();
     test_dynamic_rhythm_templates_follow_source_cycles_without_jumps();
+    test_dynamic_motion_strength_sampling_and_cycle_regressions();
+    test_dynamic_motion_intermittent_and_rotating_bursts();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();

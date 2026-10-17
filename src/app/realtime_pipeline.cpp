@@ -241,6 +241,19 @@ void RealtimePipeline::set_dynamic_motion_template(const int index, const bool e
     publish_dynamic_motion_settings();
 }
 
+void RealtimePipeline::set_dynamic_motion_schedule(const int mode, const int rest_cycles, const int active_cycles) {
+    auto config = engine_.dynamic_motion_config();
+    config.mode = std::clamp(mode, 0, 2);
+    config.rest_cycles = std::clamp(rest_cycles, 1, 16);
+    config.active_cycles = std::clamp(active_cycles, 1, 8);
+    engine_.set_dynamic_motion(config);
+    auto settings = motion_bridge_settings();
+    settings.setValue("motion/dynamicMode", config.mode);
+    settings.setValue("motion/dynamicRestCycles", config.rest_cycles);
+    settings.setValue("motion/dynamicActiveCycles", config.active_cycles);
+    publish_dynamic_motion_settings();
+}
+
 void RealtimePipeline::set_safety_distance_enabled(const bool enabled) {
     auto contact = engine_.contact_config();
     if (contact.safety_distance_enabled == enabled) return;
@@ -746,7 +759,10 @@ void RealtimePipeline::load_settings() {
     publish_connection_settings();
     engine_.set_dynamic_motion({settings.value("motion/dynamicEnabled", false).toBool(),
         settings.value("motion/dynamicStrength", 0.5).toDouble(),
-        settings.value("motion/dynamicTemplates", kDynamicMotionDefaultTemplates).toUInt()});
+        settings.value("motion/dynamicTemplates", kDynamicMotionDefaultTemplates).toUInt(),
+        settings.value("motion/dynamicMode", 0).toInt(),
+        settings.value("motion/dynamicRestCycles", 4).toInt(),
+        settings.value("motion/dynamicActiveCycles", 2).toInt()});
     publish_dynamic_motion_settings();
     publish_axis_gains();
     publish_axis_ranges();
@@ -800,7 +816,8 @@ void RealtimePipeline::publish_contact_settings() {
 
 void RealtimePipeline::publish_dynamic_motion_settings() {
     const auto& config = engine_.dynamic_motion_config();
-    emit dynamic_motion_settings_changed(config.enabled, config.strength * 100.0, static_cast<int>(config.templates));
+    emit dynamic_motion_settings_changed(config.enabled, config.strength * 100.0, static_cast<int>(config.templates),
+        config.mode, config.rest_cycles, config.active_cycles);
 }
 
 void RealtimePipeline::publish_output_processing_settings() {

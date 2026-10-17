@@ -38,6 +38,9 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(bool dynamicMotionEnabled READ dynamic_motion_enabled NOTIFY settingsChanged)
     Q_PROPERTY(double dynamicMotionStrength READ dynamic_motion_strength NOTIFY settingsChanged)
     Q_PROPERTY(int dynamicMotionTemplates READ dynamic_motion_templates NOTIFY settingsChanged)
+    Q_PROPERTY(int dynamicMotionMode READ dynamic_motion_mode NOTIFY settingsChanged)
+    Q_PROPERTY(int dynamicMotionRestCycles READ dynamic_motion_rest_cycles NOTIFY settingsChanged)
+    Q_PROPERTY(int dynamicMotionActiveCycles READ dynamic_motion_active_cycles NOTIFY settingsChanged)
     Q_PROPERTY(bool safetyDistanceEnabled READ safety_distance_enabled NOTIFY settingsChanged)
     Q_PROPERTY(double safetyDistanceCm READ safety_distance_cm NOTIFY settingsChanged)
     Q_PROPERTY(int outputRateHz READ output_rate_hz NOTIFY settingsChanged)
@@ -89,6 +92,9 @@ public:
     [[nodiscard]] bool dynamic_motion_enabled() const;
     [[nodiscard]] double dynamic_motion_strength() const;
     [[nodiscard]] int dynamic_motion_templates() const;
+    [[nodiscard]] int dynamic_motion_mode() const;
+    [[nodiscard]] int dynamic_motion_rest_cycles() const;
+    [[nodiscard]] int dynamic_motion_active_cycles() const;
     [[nodiscard]] bool safety_distance_enabled() const;
     [[nodiscard]] double safety_distance_cm() const;
     [[nodiscard]] int output_rate_hz() const;
@@ -128,6 +134,7 @@ public:
     Q_INVOKABLE void set_dynamic_motion_enabled(bool enabled);
     Q_INVOKABLE void set_dynamic_motion_strength(double percent);
     Q_INVOKABLE void set_dynamic_motion_template(int index, bool enabled);
+    Q_INVOKABLE void set_dynamic_motion_schedule(int mode, int rest_cycles, int active_cycles);
     Q_INVOKABLE void set_safety_distance_enabled(bool enabled);
     Q_INVOKABLE void set_safety_distance_cm(double centimeters);
     Q_INVOKABLE void set_output_rate_hz(int value);
@@ -189,6 +196,9 @@ private:
     bool dynamic_motion_enabled_{};
     double dynamic_motion_strength_{50.0};
     int dynamic_motion_templates_{motion_bridge::kDynamicMotionDefaultTemplates};
+    int dynamic_motion_mode_{};
+    int dynamic_motion_rest_cycles_{4};
+    int dynamic_motion_active_cycles_{2};
     bool safety_distance_enabled_{};
     double safety_distance_cm_{10.0};
     int output_rate_hz_{50};

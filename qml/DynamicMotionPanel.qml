@@ -43,6 +43,57 @@ Rectangle {
         return count
     }
 
+    component ScheduleButton: AbstractButton {
+        id: scheduleButton
+        hoverEnabled: true
+        implicitWidth: Math.max(28, implicitContentWidth + 22)
+        implicitHeight: 30
+        padding: 6
+        background: Rectangle {
+            radius: 7
+            color: scheduleButton.checked ? (panel.darkTheme ? "#273755" : "#E1E8FF")
+                : scheduleButton.hovered ? (panel.darkTheme ? "#1E2A3D" : "#F0F3FA") : "transparent"
+            border.width: scheduleButton.activeFocus ? 1 : 0
+            border.color: panel.accent
+        }
+        contentItem: Label {
+            text: scheduleButton.text
+            color: !scheduleButton.enabled ? panel.mutedText : scheduleButton.checked ? panel.accent : panel.secondaryText
+            font.pixelSize: 11
+            font.weight: scheduleButton.checked ? Font.DemiBold : Font.Normal
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    component CycleCounter: RowLayout {
+        id: counter
+        required property string title
+        required property int value
+        required property int maximum
+        signal edited(int value)
+        spacing: 4
+        Label { text: counter.title; color: panel.secondaryText; font.pixelSize: 10 }
+        ScheduleButton {
+            text: "−"
+            enabled: counter.value > 1
+            Accessible.name: qsTr("Reduce %1").arg(counter.title)
+            onClicked: counter.edited(counter.value - 1)
+        }
+        Label {
+            text: counter.value
+            color: panel.primaryText; font.pixelSize: 12
+            horizontalAlignment: Text.AlignHCenter
+            Layout.preferredWidth: 18
+        }
+        ScheduleButton {
+            text: "+"
+            enabled: counter.value < counter.maximum
+            Accessible.name: qsTr("Increase %1").arg(counter.title)
+            onClicked: counter.edited(counter.value + 1)
+        }
+    }
+
     component TemplateOption: AbstractButton {
         id: option
         required property int templateIndex
@@ -249,7 +300,7 @@ Rectangle {
                     }
                     Label {
                         text: (panel.controller.dynamicMotionEnabled
-                            ? qsTr("%1 selected · combine freely")
+                            ? (panel.controller.dynamicMotionMode === 2 ? qsTr("%1 selected · random pool") : qsTr("%1 selected · combine freely"))
                             : qsTr("%1 selected · ready when enabled")).arg(panel.selectedCount)
                         color: panel.mutedText
                         font.pixelSize: 10
@@ -338,6 +389,62 @@ Rectangle {
                     visible: master.hovered
                     text: master.checked ? qsTr("Enhancement on") : qsTr("Enhancement off · choose templates before enabling")
                     darkTheme: panel.darkTheme
+                }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: scheduleContent.implicitHeight + 20
+            radius: 10
+            color: panel.darkTheme ? "#141D2C" : "#F8FAFD"
+            border.color: panel.outline
+            ColumnLayout {
+                id: scheduleContent
+                anchors.fill: parent; anchors.margins: 10
+                spacing: 7
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    RowLayout {
+                        spacing: 2
+                        Repeater {
+                            model: [qsTr("Continuous"), qsTr("Intermittent"), qsTr("Random bursts")]
+                            delegate: ScheduleButton {
+                                required property int index
+                                required property string modelData
+                                objectName: "dynamicMode" + index
+                                text: modelData
+                                checked: panel.controller.dynamicMotionMode === index
+                                onClicked: panel.controller.set_dynamic_motion_schedule(index,
+                                    panel.controller.dynamicMotionRestCycles, panel.controller.dynamicMotionActiveCycles)
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    RowLayout {
+                        visible: panel.controller.dynamicMotionMode !== 0
+                        spacing: 12
+                        CycleCounter {
+                            title: qsTr("Normal cycles")
+                            value: panel.controller.dynamicMotionRestCycles; maximum: 16
+                            onEdited: value => panel.controller.set_dynamic_motion_schedule(panel.controller.dynamicMotionMode,
+                                value, panel.controller.dynamicMotionActiveCycles)
+                        }
+                        CycleCounter {
+                            title: qsTr("Enhanced cycles")
+                            value: panel.controller.dynamicMotionActiveCycles; maximum: 8
+                            onEdited: value => panel.controller.set_dynamic_motion_schedule(panel.controller.dynamicMotionMode,
+                                panel.controller.dynamicMotionRestCycles, value)
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: panel.controller.dynamicMotionMode === 0 ? qsTr("Selected templates stay active while the animation moves.")
+                        : panel.controller.dynamicMotionMode === 1 ? qsTr("Alternate normal and enhanced cycles, with smooth transitions.")
+                        : qsTr("Each burst randomly picks a selected main and auxiliary template. Avoid repeats; pauses hold.")
+                    color: panel.mutedText; font.pixelSize: 10
+                    wrapMode: Text.WordWrap
                 }
             }
         }

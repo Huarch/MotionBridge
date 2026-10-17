@@ -693,6 +693,18 @@
 </context>
 <context>
     <name>DynamicMotionPanel</name>
+    <message><source>%1 selected · random pool</source><translation>已选 %1 项 · 随机抽取</translation></message>
+    <message><source>Continuous</source><translation>持续</translation></message>
+    <message><source>Intermittent</source><translation>间歇</translation></message>
+    <message><source>Random bursts</source><translation>随机轮换</translation></message>
+    <message><source>Normal cycles</source><translation>普通往复</translation></message>
+    <message><source>Enhanced cycles</source><translation>增强往复</translation></message>
+    <message><source>Reduce %1</source><translation>减少%1次数</translation></message>
+    <message><source>Increase %1</source><translation>增加%1次数</translation></message>
+    <message><source>Selected templates stay active while the animation moves.</source><translation>动画运动时，持续应用所选模板。</translation></message>
+    <message><source>Alternate normal and enhanced cycles, with smooth transitions.</source><translation>按设定次数交替普通与增强动作，切换时平滑过渡。</translation></message>
+    <message><source>Each burst randomly picks a selected main and auxiliary template. Avoid repeats; pauses hold.</source><translation>每段从勾选项随机抽取一个主轴与一个辅助模板，尽量不连选；暂停不计数。</translation></message>
+
     <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
     <message><source>STRENGTH</source><translation>强度</translation></message>
     <message><source>%1 selected · combine freely</source><translation>已选 %1 项 · 可多选</translation></message>

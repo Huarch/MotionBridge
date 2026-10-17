@@ -55,8 +55,10 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
         axis_travel_preferences_ = preferences;
         emit settingsChanged();
     });
-    connect(pipeline_, &RealtimePipeline::dynamic_motion_settings_changed, this, [this](bool enabled, double strength, int templates) {
-        dynamic_motion_enabled_ = enabled; dynamic_motion_strength_ = strength; dynamic_motion_templates_ = templates; emit settingsChanged();
+    connect(pipeline_, &RealtimePipeline::dynamic_motion_settings_changed, this, [this](bool enabled, double strength, int templates, int mode, int rest_cycles, int active_cycles) {
+        dynamic_motion_enabled_ = enabled; dynamic_motion_strength_ = strength; dynamic_motion_templates_ = templates;
+        dynamic_motion_mode_ = mode; dynamic_motion_rest_cycles_ = rest_cycles; dynamic_motion_active_cycles_ = active_cycles;
+        emit settingsChanged();
     });
     connect(pipeline_, &RealtimePipeline::contact_settings_changed, this, [this](const bool safety_distance_enabled, const double safety_distance_cm) {
         safety_distance_enabled_ = safety_distance_enabled;
@@ -128,6 +130,9 @@ QVariantList MotionBridgeController::axis_travel_statuses() const { return axis_
 bool MotionBridgeController::dynamic_motion_enabled() const { return dynamic_motion_enabled_; }
 double MotionBridgeController::dynamic_motion_strength() const { return dynamic_motion_strength_; }
 int MotionBridgeController::dynamic_motion_templates() const { return dynamic_motion_templates_; }
+int MotionBridgeController::dynamic_motion_mode() const { return dynamic_motion_mode_; }
+int MotionBridgeController::dynamic_motion_rest_cycles() const { return dynamic_motion_rest_cycles_; }
+int MotionBridgeController::dynamic_motion_active_cycles() const { return dynamic_motion_active_cycles_; }
 bool MotionBridgeController::safety_distance_enabled() const { return safety_distance_enabled_; }
 double MotionBridgeController::safety_distance_cm() const { return safety_distance_cm_; }
 int MotionBridgeController::output_rate_hz() const { return output_rate_hz_; }
@@ -187,6 +192,10 @@ void MotionBridgeController::set_stream_path(const QString& path) { QMetaObject:
 void MotionBridgeController::set_dynamic_motion_enabled(bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_dynamic_motion_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled)); }
 void MotionBridgeController::set_dynamic_motion_strength(double percent) { QMetaObject::invokeMethod(pipeline_, "set_dynamic_motion_strength", Qt::QueuedConnection, Q_ARG(double, percent)); }
 void MotionBridgeController::set_dynamic_motion_template(int index, bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_dynamic_motion_template", Qt::QueuedConnection, Q_ARG(int, index), Q_ARG(bool, enabled)); }
+void MotionBridgeController::set_dynamic_motion_schedule(int mode, int rest_cycles, int active_cycles) {
+    QMetaObject::invokeMethod(pipeline_, "set_dynamic_motion_schedule", Qt::QueuedConnection,
+        Q_ARG(int, mode), Q_ARG(int, rest_cycles), Q_ARG(int, active_cycles));
+}
 void MotionBridgeController::set_reference_participant(const QString& reference) { QMetaObject::invokeMethod(pipeline_, "set_reference_participant", Qt::QueuedConnection, Q_ARG(QString, reference)); }
 
 QVariantMap MotionBridgeController::primary_screen_available_geometry() const {

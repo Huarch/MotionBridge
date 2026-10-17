@@ -217,6 +217,10 @@ struct DynamicMotionConfig {
     bool enabled{};
     double strength{0.5};
     std::uint32_t templates{kDynamicMotionDefaultTemplates};
+    // 0: continuous, 1: intermittent, 2: randomly select templates per burst.
+    int mode{};
+    int rest_cycles{4};
+    int active_cycles{2};
 };
 
 struct SafetyConfig {
