@@ -400,7 +400,7 @@ Rectangle {
                                 value, panel.controller.dynamicMotionActiveCycles)
                         }
                         CycleCounter {
-                            title: qsTr("Cycles per pattern")
+                            title: qsTr("Sample cycles")
                             value: panel.controller.dynamicMotionActiveCycles; maximum: 8
                             onEdited: value => panel.controller.set_dynamic_motion_schedule(panel.controller.dynamicMotionMode,
                                 panel.controller.dynamicMotionRestCycles, value)
@@ -424,7 +424,7 @@ Rectangle {
         TemplateGrid { options: panel.templates }
         Label {
             Layout.fillWidth: true
-            text: qsTr("Each sample replaces the whole pose; strength scales travel. All six axes share the original timing.")
+            text: qsTr("Sample speed follows the animation; longer paths take more time. Strength scales travel.")
             color: panel.mutedText; font.pixelSize: 10
             wrapMode: Text.WordWrap
         }

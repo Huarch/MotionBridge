@@ -361,7 +361,25 @@ Rectangle {
                     root.openPopupNear(speedButton, speedPopup)
                 }
             }
-            Label { text: (root.axisValue * 100).toFixed(1) + "%"; color: root.primaryText; font.family: "Cascadia Mono"; font.pixelSize: 17; font.weight: Font.DemiBold }
+            FontMetrics {
+                id: axisNumberMetrics
+                font.family: "Cascadia Mono"
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+            Label {
+                id: axisNumber
+                objectName: "axisPositionValue"
+                Layout.minimumWidth: Math.ceil(axisNumberMetrics.advanceWidth("100.00%")) + 2
+                Layout.preferredWidth: Layout.minimumWidth
+                Layout.maximumWidth: Layout.minimumWidth
+                horizontalAlignment: Text.AlignRight
+                text: (root.axisValue * 100).toFixed(1) + "%"
+                color: root.primaryText
+                font.family: "Cascadia Mono"
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
         }
         Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 8; radius: 4; color: root.trackSurface

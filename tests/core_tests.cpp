@@ -185,18 +185,21 @@ double repeated_stroke(int sample) {
 void test_script_library_holds_and_slow_transitions() {
     const std::array<bool,6> mask{true,true,true,true,true,true};
     for (const auto& entry : reference_motion_catalog) {
-        DynamicMotion dynamic{1}; dynamic.set_config({true,1,entry.bit}); Axes input;
+        DynamicMotion dynamic{1}; dynamic.set_config({true,1,entry.bit}); Axes input,previous; double previous_source=0;
         for(int i=0;i<1600;++i){
             input[0]=repeated_stroke(i);const auto output=dynamic.apply(input,mask);
             for(const auto value:output.values)assert(std::isfinite(value)&&value>=0&&value<=1);
+            if(i>0)for(int axis=0;axis<6;++axis)
+                assert(std::abs(output[axis]-previous[axis])<=std::abs(input[0]-previous_source)+1e-9);
+            previous=output;previous_source=input[0];
         }
         const auto held=dynamic.apply(input,mask);
         dynamic.set_config({false,1,entry.bit});
         for(int i=0;i<50;++i)assert(dynamic.apply(input,mask).values==held.values);
-        auto previous=held;
+        previous=held;
         for(int i=0;i<400;++i){
             input[0]+=.00002;const auto output=dynamic.apply(input,mask);
-            for(int axis=0;axis<6;++axis)assert(std::abs(output[axis]-previous[axis])<.001);
+            for(int axis=0;axis<6;++axis)assert(std::abs(output[axis]-previous[axis])<=.00002+1e-9);
             previous=output;
         }
         auto disabled=mask;disabled[3]=false;require_close(dynamic.apply(input,disabled)[3],input[3]);
@@ -250,7 +253,7 @@ void test_extracted_reference_motion_keys_and_shared_pose() {
         DynamicMotion full{1},half{1},noisy{1};
         full.set_config({true,1,selected});half.set_config({true,.5,selected});noisy.set_config({true,1,selected});
         Axes input,corrupt;double r0low=1,r0high=0,pitchlow=1,pitchhigh=0;
-        for(int i=0;i<6000;++i){
+        for(int i=0;i<10000;++i){
             const auto phase=i%200;input[0]=.67+.15*(phase<=100?phase/100.0:(200-phase)/100.0);corrupt=input;
             for(int axis=1;axis<6;++axis)corrupt[axis]=i%2?.1:.9;
             const auto a=full.apply(input,mask),b=half.apply(input,mask),c=noisy.apply(corrupt,mask,false,0);
@@ -268,7 +271,7 @@ void test_extracted_reference_motion_keys_and_shared_pose() {
         else assert(r0low==.5&&r0high==.5);
         const auto held=full.apply(input,mask);full.set_config({true,0,selected});
         for(int i=0;i<50;++i)assert(full.apply(input,mask).values==held.values);
-        for(int i=6000;i<7000;++i){const auto phase=i%200;input[0]=.67+.15*(phase<=100?phase/100.0:(200-phase)/100.0);full.apply(input,mask);}
+        for(int i=10000;i<12000;++i){const auto phase=i%200;input[0]=.67+.15*(phase<=100?phase/100.0:(200-phase)/100.0);full.apply(input,mask);}
         assert(full.apply(input,mask).values==input.values);
         full.reset();assert(full.apply(input,mask).values==input.values);
     }
@@ -278,17 +281,16 @@ void test_script_library_random_blocks_and_legacy_schedule() {
     const std::array<bool,6> mask{true,true,true,true,true,true};
     for(const int mode:{0,1,2}){
         DynamicMotion dynamic{12345};
-        dynamic.set_config({true,1,DynamicReferenceTwist|DynamicReferencePitch,mode,4,3});
+        dynamic.set_config({true,1,DynamicReferenceTwist|DynamicReferencePulse,mode,4,3});
         assert(dynamic.config().mode==(mode==0?0:1));
-        Axes input;double first=0,second=0,rest=0;
-        for(int i=0;i<5600;++i){
+        Axes input;bool positive=false,negative=false;
+        for(int i=0;i<12000;++i){
             input[0]=repeated_stroke(i);const auto output=dynamic.apply(input,mask);
-            if(i==650)first=output[3];
-            if(i==1350)second=output[3];
-            if(i/100==10&&mode!=0)rest=std::max(rest,std::abs(output[3]-.5));
+            positive|=output[3]>.89;negative|=output[3]<.11;
+            if(mode!=0 && i<400)assert(output.values==input.values); // Initial ordinary cycles.
             if(i==650)for(int pause=0;pause<100;++pause)assert(dynamic.apply(input,mask).values==output.values);
         }
-        if(mode!=0){assert(rest<.0001);assert((first>.88&&second<.51)||(first<.51&&second>.88));}
+        assert(positive&&negative); // A fixed-side sample must give way to its opposite.
     }
     // A new pool member does not interrupt the already selected pose.
     DynamicMotion stable{123},edited{123};

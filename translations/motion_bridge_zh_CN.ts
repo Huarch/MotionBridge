@@ -727,11 +727,11 @@
     <message><source>Continuous random</source><translation>持续随机</translation></message>
     <message><source>Intermittent random</source><translation>间歇随机</translation></message>
     <message><source>Normal cycles</source><translation>普通往复</translation></message>
-    <message><source>Cycles per pattern</source><translation>每段往复</translation></message>
+    <message><source>Sample cycles</source><translation>样本往复</translation></message>
     <message><source>Randomly choose one complete pattern per block; avoid repeats. Two-cycle patterns finish both cycles.</source><translation>每段随机选择一套完整动作，有备选时避免连选；双周期样本会完成整组动作。</translation></message>
     <message><source>Alternate normal cycles and one randomly selected pattern. Pauses hold position and cycle count.</source><translation>普通往复后插入一套随机动作；暂停时保持位置与计数。</translation></message>
     <message><source>SCRIPT SAMPLES · choose a random pool</source><translation>脚本样本 · 勾选参与随机的动作</translation></message>
-    <message><source>Each sample replaces the whole pose; strength scales travel. All six axes share the original timing.</source><translation>样本接管整体动作，强度调节幅度；六轴保留原始配合节奏。</translation></message>
+    <message><source>Sample speed follows the animation; longer paths take more time. Strength scales travel.</source><translation>速度跟随原动画，较长动作会延长播放；强度调节幅度。</translation></message>
     <message><source>Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.</source><translation>切换随动作渐变，暂停时保持。Intiface 仅输出主轴；USB / Wi-Fi 支持已启用的多轴。</translation></message>
 </context>
 <context>

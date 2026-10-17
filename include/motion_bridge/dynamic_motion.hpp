@@ -23,14 +23,14 @@ public:
         config.active_cycles = std::clamp(config.active_cycles, 1, 8);
         if (config.mode != config_.mode || config.rest_cycles != config_.rest_cycles
             || config.active_cycles != config_.active_cycles || config.enabled != config_.enabled) {
-            block_end_.reset(); resting_ = config.mode != 0;
+            block_end_.reset(); active_end_phase_.reset(); resting_ = config.mode != 0;
         }
         config_ = config;
     }
     const DynamicMotionConfig& config() const { return config_; }
     void reset() {
-        previous_stroke_.reset(); activations_.fill(0); strength_ = 0;
-        block_end_.reset(); choice_ = 0; resting_ = config_.mode != 0;
+        previous_stroke_.reset(); previous_output_.reset(); speed_guard_ = false; activations_.fill(0); strength_ = 0;
+        block_end_.reset(); active_end_phase_.reset(); choice_ = 0; resting_ = config_.mode != 0;
         steps_.fill(0); step_index_ = 0;
         cycle_.reset(); reference_ready_ = false; reference_phase_ = 0;
     }
@@ -39,7 +39,7 @@ public:
         if (!active_axes[0] || !std::isfinite(input[0])) { reset(); return input; }
         cycle_.update(std::clamp(input[0], 0.0, 1.0));
         if (!previous_stroke_) {
-            previous_stroke_ = input[0];
+            previous_stroke_ = input[0]; previous_output_ = input;
             return input;
         }
         const auto step = input[0] - *previous_stroke_;
@@ -67,6 +67,7 @@ public:
                 if (!target && activations_[index] < 1e-6) activations_[index] = 0;
             }
         }
+        advance_reference_phase(distance,active_axes);
         Axes pose; pose.values.fill(0);
         double weight = 0;
         for (const auto& entry : reference_motion_catalog) {
@@ -78,7 +79,8 @@ public:
             for (std::size_t axis=0; axis<6; ++axis) pose[axis] += activation*sampled[axis];
             weight += activation;
         }
-        if (weight == 0) return input;
+        if (weight == 0) return follow_output(input,active_axes,distance);
+        speed_guard_ = true;
         const auto mix = std::clamp(weight,0.0,1.0);
         const auto gate = std::clamp(mix*mix*mix*(mix*(mix*6.0-15.0)+10.0),0.0,1.0);
         auto output = input;
@@ -93,10 +95,11 @@ public:
             // Source position loss still uses the engine hold/return pipeline.
             output[axis] = std::lerp(input[axis],std::clamp(target,0.0,1.0),gate);
         }
-        return output;
+        return follow_output(output,active_axes,distance);
     }
 private:
     void update_reference_path(double position, double distance) {
+        reference_distance_=0;
         if (!cycle_.ready()) return;
         if (!reference_ready_) {
             reference_ready_ = true;
@@ -116,14 +119,49 @@ private:
         reference_stroke_ += (previous_reference_source_-reference_stroke_)*follow_alpha
             + (position-previous_reference_source_)*ramp;
         previous_reference_source_ = position;
-        const auto advance = std::abs(reference_stroke_-previous)/(2.0*std::max(0.01,reference_span_));
-        // Re-lock gradually to real source turns, never snapping a profile
-        // forward/back when a hysteresis observer confirms an endpoint.
-        const auto error = std::remainder(cycle_.phase()-reference_phase_,1.0);
-        reference_phase_ += advance + std::clamp(error*alpha,-advance*0.5,advance*0.5);
-        reference_phase_ -= std::floor(reference_phase_/16.0)*16.0;
+        reference_distance_ = std::min(distance,std::abs(reference_stroke_-previous));
     }
-    void draw_template(std::uint64_t cycles) {
+    void advance_reference_phase(double distance, const std::array<bool,6>& active_axes) {
+        if (!reference_ready_ || distance<=0) return;
+        double weight=0; std::array<double,6> slopes{};
+        const auto& peaks=reference_motion_catalog_slopes();
+        for (std::size_t i=0; i<reference_motion_catalog.size(); ++i) {
+            const auto& entry=reference_motion_catalog[i];
+            const auto activation=activations_[std::countr_zero(entry.bit)];
+            weight+=activation;
+            for (std::size_t axis=0; axis<6; ++axis)
+                slopes[axis]+=activation*peaks[i][axis]/entry.profile->source_cycles;
+        }
+        double maximum_slope=0;
+        if (weight>0) for (std::size_t axis=0; axis<6; ++axis) {
+            if (!active_axes[axis]) continue;
+            const auto scale=axis==0 ? reference_span_/0.6 : 1.0;
+            maximum_slope=std::max(maximum_slope,slopes[axis]*scale/weight);
+        }
+        // Preserve the sample's relative timing by slowing its whole clock.
+        // Strength changes amplitude without changing this speed reference.
+        const auto requested=reference_distance_/(2.0*std::max(0.01,reference_span_));
+        const auto allowed=maximum_slope>0 ? distance/maximum_slope : requested;
+        reference_phase_+=std::min(requested,allowed);
+    }
+    Axes follow_output(const Axes& target, const std::array<bool,6>& active_axes,
+        double distance) {
+        if (!speed_guard_) { previous_output_=target; return target; }
+        double largest=0;
+        for (std::size_t axis=0; axis<6; ++axis) if (active_axes[axis])
+            largest=std::max(largest,std::abs(target[axis]-(*previous_output_)[axis]));
+        const auto fraction=largest>distance ? distance/largest : 1.0;
+        auto output=target;
+        for (std::size_t axis=0; axis<6; ++axis) if (active_axes[axis])
+            output[axis]=std::lerp((*previous_output_)[axis],target[axis],fraction);
+        // One vector-wide fraction preserves axis coordination. Unused
+        // movement budget is discarded; it cannot be released after a pause.
+        previous_output_=output;
+        if (fraction==1 && std::all_of(activations_.begin(),activations_.end(),[](double a){ return a==0; }))
+            speed_guard_=false;
+        return output;
+    }
+    void draw_template() {
         auto pool = config_.templates;
         if (std::popcount(pool)>1) pool &= ~choice_;
         const auto count = std::popcount(pool);
@@ -135,38 +173,42 @@ private:
             // Complete a two-cycle pose even when the requested length is odd.
             const auto length = entry.profile->source_cycles;
             const auto requested = static_cast<unsigned>(config_.active_cycles);
-            block_end_=cycles+((requested+length-1)/length)*length;
+            active_end_phase_=reference_phase_+((requested+length-1)/length)*length;
             break;
         }
     }
     std::uint32_t scheduled_template() {
-        if (!config_.templates) { choice_=0; block_end_.reset(); return 0; }
+        if (!config_.templates) { choice_=0; block_end_.reset(); active_end_phase_.reset(); return 0; }
         const auto cycles=cycle_.completed_cycles();
-        if (!block_end_) {
-            if (config_.mode!=0) { resting_=true; block_end_=cycles+config_.rest_cycles; }
-            else { resting_=false; draw_template(cycles); }
-        } else if (cycles>=*block_end_) {
-            if (config_.mode!=0 && !resting_) { resting_=true; block_end_=cycles+config_.rest_cycles; }
-            else { resting_=false; draw_template(cycles); }
-        } else if (!resting_ && !(config_.templates & choice_)) {
-            draw_template(cycles);
+        if (resting_) {
+            if (!block_end_) block_end_=cycles+config_.rest_cycles;
+            if (cycles<*block_end_) return 0;
+            resting_=false; block_end_.reset(); draw_template();
+        } else if (!active_end_phase_ || !(config_.templates & choice_)) {
+            draw_template();
+        } else if (reference_phase_>=*active_end_phase_) {
+            if (config_.mode!=0) {
+                resting_=true; block_end_=cycles+config_.rest_cycles; active_end_phase_.reset(); return 0;
+            }
+            draw_template();
         }
-        // Additions wait for the next block; a removed running card fades
-        // towards another supported pose on actual travel.
-        return resting_ ? 0 : choice_;
+        return choice_;
     }
     DynamicMotionConfig config_;
     std::optional<double> previous_stroke_;
+    std::optional<Axes> previous_output_;
+    bool speed_guard_{};
     std::array<double,kDynamicMotionTemplateCount> activations_{};
     double strength_{};
     std::optional<std::uint64_t> block_end_;
+    std::optional<double> active_end_phase_;
     bool resting_{};
     std::uint32_t choice_{};
     std::mt19937 random_;
     MovementCycle cycle_;
     bool reference_ready_{};
     double reference_phase_{}, reference_low_{}, reference_span_{1.0};
-    double reference_stroke_{}, previous_reference_source_{};
+    double reference_stroke_{}, previous_reference_source_{}, reference_distance_{};
     std::array<double,4> steps_{};
     std::size_t step_index_{};
 };
