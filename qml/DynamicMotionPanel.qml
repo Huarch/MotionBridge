@@ -277,7 +277,7 @@ Rectangle {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("More variety, in step with the animation.")
+                    text: qsTr("Original script rhythm, coordinated axes.")
                     color: panel.secondaryText
                     font.pixelSize: 10
                     elide: Text.ElideRight
@@ -424,7 +424,7 @@ Rectangle {
         TemplateGrid { options: panel.templates }
         Label {
             Layout.fillWidth: true
-            text: qsTr("Sample speed follows the animation; longer paths take more time. Strength scales travel.")
+            text: qsTr("Samples play at their original script speed. Strength scales travel.")
             color: panel.mutedText; font.pixelSize: 10
             wrapMode: Text.WordWrap
         }

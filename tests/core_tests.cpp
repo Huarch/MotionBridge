@@ -182,25 +182,20 @@ double repeated_stroke(int sample) {
     return .2+.6*(step<=50?step/50.0:(100-step)/50.0);
 }
 
-void test_script_library_holds_and_slow_transitions() {
+void test_script_library_holds_and_sample_time_transitions() {
     const std::array<bool,6> mask{true,true,true,true,true,true};
     for (const auto& entry : reference_motion_catalog) {
-        DynamicMotion dynamic{1}; dynamic.set_config({true,1,entry.bit}); Axes input,previous; double previous_source=0;
+        DynamicMotion dynamic{1}; dynamic.set_config({true,1,entry.bit}); Axes input;
         for(int i=0;i<1600;++i){
             input[0]=repeated_stroke(i);const auto output=dynamic.apply(input,mask);
             for(const auto value:output.values)assert(std::isfinite(value)&&value>=0&&value<=1);
-            if(i>0)for(int axis=0;axis<6;++axis)
-                assert(std::abs(output[axis]-previous[axis])<=std::abs(input[0]-previous_source)+1e-9);
-            previous=output;previous_source=input[0];
         }
         const auto held=dynamic.apply(input,mask);
         dynamic.set_config({false,1,entry.bit});
         for(int i=0;i<50;++i)assert(dynamic.apply(input,mask).values==held.values);
-        previous=held;
         for(int i=0;i<400;++i){
             input[0]+=.00002;const auto output=dynamic.apply(input,mask);
-            for(int axis=0;axis<6;++axis)assert(std::abs(output[axis]-previous[axis])<=.00002+1e-9);
-            previous=output;
+            for(const auto value:output.values)assert(std::isfinite(value)&&value>=0&&value<=1);
         }
         auto disabled=mask;disabled[3]=false;require_close(dynamic.apply(input,disabled)[3],input[3]);
         disabled[0]=false;assert(dynamic.apply(input,disabled).values==input.values);
@@ -277,6 +272,37 @@ void test_extracted_reference_motion_keys_and_shared_pose() {
     }
 }
 
+void test_script_templates_keep_original_time_at_different_game_speeds() {
+    const std::array<bool,6> mask{true,true,true,true,true,true};
+    for (const auto& entry:reference_motion_catalog) {
+        DynamicMotion slow{1},fast{1};Axes input;
+        for(int i=0;i<400;++i){
+            input[0]=repeated_stroke(i);
+            const auto time=std::chrono::microseconds{i*20000LL};
+            slow.apply(input,mask,true,1,time);fast.apply(input,mask,true,1,time);
+        }
+        slow.set_config({true,1,entry.bit,0,4,8});fast.set_config(slow.config());
+        Axes a,b;
+        for(int i=0;i<=300;++i){
+            const auto time=std::chrono::microseconds{(400+i)*20000LL};
+            input[0]=.3+i*.00005;a=slow.apply(input,mask,true,1,time);
+            input[0]=.3+i*.001;b=fast.apply(input,mask,true,1,time);
+            if(i<=100)continue;
+            const auto expected=sample_reference_motion(*entry.profile,i*20.0/entry.profile->duration_ms);
+            for(int axis=0;axis<6;++axis){require_close(a[axis],b[axis]);require_close(a[axis],expected[axis]);}
+        }
+        // A paused source consumes neither template time nor a catch-up debt.
+        for(int i=1;i<=20;++i){
+            const auto time=std::chrono::microseconds{14000000LL+i*1000000LL};
+            input[0]=.315;assert(slow.apply(input,mask,true,1,time).values==a.values);
+        }
+        input[0]=.31505;
+        const auto resumed=slow.apply(input,mask,true,1,std::chrono::microseconds{34020000});
+        const auto expected=sample_reference_motion(*entry.profile,6020.0/entry.profile->duration_ms);
+        for(int axis=0;axis<6;++axis)require_close(resumed[axis],expected[axis]);
+    }
+}
+
 void test_script_library_random_blocks_and_legacy_schedule() {
     const std::array<bool,6> mask{true,true,true,true,true,true};
     for(const int mode:{0,1,2}){
@@ -295,7 +321,7 @@ void test_script_library_random_blocks_and_legacy_schedule() {
     // A new pool member does not interrupt the already selected pose.
     DynamicMotion stable{123},edited{123};
     stable.set_config({true,1,DynamicReferencePitch,1,1,3});edited.set_config(stable.config());Axes input;
-    for(int i=0;i<400;++i){
+    for(int i=0;i<280;++i){
         if(i==250)edited.set_config({true,1,DynamicReferencePitch|DynamicReferenceTwist,1,1,3});
         input[0]=repeated_stroke(i);
         assert(stable.apply(input,mask).values==edited.apply(input,mask).values);
@@ -1086,9 +1112,10 @@ int main() {
     test_contact_and_tcode();
     test_tcode_can_send_only_changed_axes_with_real_interval();
     test_slow_quantized_commands_preserve_the_observed_speed();
-    test_script_library_holds_and_slow_transitions();
+    test_script_library_holds_and_sample_time_transitions();
     test_dynamic_motion_respects_ranges_and_stream_safety();
     test_extracted_reference_motion_keys_and_shared_pose();
+    test_script_templates_keep_original_time_at_different_game_speeds();
     test_script_library_random_blocks_and_legacy_schedule();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();

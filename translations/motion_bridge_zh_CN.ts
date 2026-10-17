@@ -720,7 +720,7 @@
     <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
     <message><source>%1 selected · random pool</source><translation>已选 %1 项 · 随机抽取</translation></message>
     <message><source>%1 selected · ready when enabled</source><translation>已选 %1 项 · 开启后生效</translation></message>
-    <message><source>More variety, in step with the animation.</source><translation>跟随动画节奏，让重复动作更有变化。</translation></message>
+    <message><source>Original script rhythm, coordinated axes.</source><translation>脚本原始节奏，完整多轴联动。</translation></message>
     <message><source>STRENGTH</source><translation>强度</translation></message>
     <message><source>Enhancement on</source><translation>动态增强已开启</translation></message>
     <message><source>Enhancement off · choose templates before enabling</source><translation>动态增强已关闭，可先选择模板</translation></message>
@@ -731,7 +731,7 @@
     <message><source>Randomly choose one complete pattern per block; avoid repeats. Two-cycle patterns finish both cycles.</source><translation>每段随机选择一套完整动作，有备选时避免连选；双周期样本会完成整组动作。</translation></message>
     <message><source>Alternate normal cycles and one randomly selected pattern. Pauses hold position and cycle count.</source><translation>普通往复后插入一套随机动作；暂停时保持位置与计数。</translation></message>
     <message><source>SCRIPT SAMPLES · choose a random pool</source><translation>脚本样本 · 勾选参与随机的动作</translation></message>
-    <message><source>Sample speed follows the animation; longer paths take more time. Strength scales travel.</source><translation>速度跟随原动画，较长动作会延长播放；强度调节幅度。</translation></message>
+    <message><source>Samples play at their original script speed. Strength scales travel.</source><translation>按脚本原始速度播放，强度调节行程。</translation></message>
     <message><source>Changes blend with movement; pauses hold. Intiface: stroke only. USB / Wi-Fi: enabled axes.</source><translation>切换随动作渐变，暂停时保持。Intiface 仅输出主轴；USB / Wi-Fi 支持已启用的多轴。</translation></message>
 </context>
 <context>

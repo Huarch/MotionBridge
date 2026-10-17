@@ -599,40 +599,4 @@ inline Axes sample_reference_motion(const ReferenceMotionProfile& profile, doubl
     }
     return result;
 }
-// Exact maximum |d(position)/d(profile phase)| for each periodic cubic.
-// This accounts for steep short segments, not just the stroke frequency.
-inline std::array<double,6> reference_motion_peak_slopes(const ReferenceMotionProfile& profile) {
-    std::array<double,6> peaks{};
-    for (std::size_t axis=0; axis<6; ++axis) {
-        const auto keys=profile.tracks[axis];
-        for (std::size_t right=1; right<keys.size(); ++right) {
-            const auto left=right-1;
-            const auto h=keys[right].at_ms-keys[left].at_ms;
-            const auto y0=keys[left].position, y1=keys[right].position;
-            const auto m0=reference_motion_tangent(keys,left), m1=reference_motion_tangent(keys,right);
-            const auto a=2*y0-2*y1+h*(m0+m1);
-            const auto b=-3*y0+3*y1-h*(2*m0+m1);
-            const auto c=h*m0;
-            const auto derivative=[&](double u) { return std::abs((3*a*u*u+2*b*u+c)*profile.duration_ms/h); };
-            auto peak=std::max(derivative(0),derivative(1));
-            if (std::abs(a)>1e-15) {
-                const auto u=-b/(3*a);
-                if (u>0 && u<1) peak=std::max(peak,derivative(u));
-            }
-            peaks[axis]=std::max(peaks[axis],peak);
-        }
-    }
-    return peaks;
-}
-
-inline const auto& reference_motion_catalog_slopes() {
-    static const auto slopes=[] {
-        std::array<std::array<double,6>,reference_motion_catalog.size()> values{};
-        for (std::size_t i=0; i<values.size(); ++i)
-            values[i]=reference_motion_peak_slopes(*reference_motion_catalog[i].profile);
-        return values;
-    }();
-    return slopes;
-}
-
 } // namespace motion_bridge
