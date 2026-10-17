@@ -11,6 +11,8 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <array>
+#include <limits>
 
 namespace {
 
@@ -18,21 +20,25 @@ class ReferenceParticipantSettingRestore final {
 public:
     ReferenceParticipantSettingRestore() {
         const auto settings = motion_bridge_settings();
-        existed_ = settings.contains(key_);
-        if (existed_) value_ = settings.value(key_);
+        for(std::size_t index=0;index<keys_.size();++index){
+            existed_[index] = settings.contains(keys_[index]);
+            if (existed_[index]) values_[index] = settings.value(keys_[index]);
+        }
     }
 
     ~ReferenceParticipantSettingRestore() {
         auto settings = motion_bridge_settings();
-        if (existed_) settings.setValue(key_, value_);
-        else settings.remove(key_);
+        for(std::size_t index=0;index<keys_.size();++index){
+            if (existed_[index]) settings.setValue(keys_[index], values_[index]);
+            else settings.remove(keys_[index]);
+        }
         settings.sync();
     }
 
 private:
-    const QString key_{QStringLiteral("contact/referenceParticipant")};
-    bool existed_{};
-    QVariant value_;
+    const std::array<QString,3> keys_{"contact/referenceParticipant","motion/dynamicEnabled","motion/dynamicStrength"};
+    std::array<bool,3> existed_{};
+    std::array<QVariant,3> values_;
 };
 
 } // namespace
@@ -77,6 +83,20 @@ int main(int argc, char** argv) {
     }
 
     RealtimePipeline pipeline;
+    bool dynamic_enabled=false;double dynamic_strength=0;
+    QObject::connect(&pipeline,&RealtimePipeline::dynamic_motion_settings_changed,[&](bool enabled,double strength){dynamic_enabled=enabled;dynamic_strength=strength;});
+    pipeline.set_dynamic_motion_enabled(true);pipeline.set_dynamic_motion_strength(85);
+    auto dynamic_settings=motion_bridge_settings();
+    if(!dynamic_enabled||dynamic_strength!=85||!dynamic_settings.value("motion/dynamicEnabled").toBool()
+        ||dynamic_settings.value("motion/dynamicStrength").toDouble()!=.85){
+        std::cerr<<"Dynamic enhancement settings did not persist\n";return EXIT_FAILURE;
+    }
+    pipeline.set_dynamic_motion_strength(200);
+    if(dynamic_strength!=100)return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_strength(std::numeric_limits<double>::quiet_NaN());
+    if(dynamic_strength!=100)return EXIT_FAILURE;
+    pipeline.set_dynamic_motion_enabled(false);
+    if(dynamic_enabled)return EXIT_FAILURE;
     auto* router = pipeline.findChild<DeviceRouter*>();
     if (router == nullptr) {
         std::cerr << "Realtime pipeline did not create a device router\n";

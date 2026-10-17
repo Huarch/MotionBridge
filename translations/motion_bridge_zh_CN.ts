@@ -689,6 +689,10 @@
         <source>Always on top</source>
         <translation>窗口始终置顶</translation>
     </message>
+    <message><source>DYNAMIC ENHANCEMENT</source><translation>动态增强</translation></message>
+    <message><source>STRENGTH</source><translation>强度</translation></message>
+    <message><source>Varies depth and feel with the animation, adding gentle multi-axis accents. Changes blend during movement; still frames keep their position.</source><translation>随动画变化深浅与轻重，并加入轻微的多轴变化。开关和强度随动作渐变，静止时保持当前位置。</translation></message>
+    <message><source>Intiface enhances stroke only. USB / Wi-Fi can also output the enabled auxiliary axes.</source><translation>Intiface 仅增强主轴；USB / Wi-Fi 可同时输出已启用的辅助轴变化。</translation></message>
 </context>
 <context>
     <name>MotionBridgeController</name>

@@ -194,6 +194,11 @@ struct PreferredTravelStatus {
     unsigned int stable_half_strokes{};
 };
 
+struct DynamicMotionConfig {
+    bool enabled{};
+    double strength{0.5};
+};
+
 struct SafetyConfig {
     std::chrono::milliseconds hold_for{250};
     std::chrono::milliseconds return_for{600};

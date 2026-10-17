@@ -35,6 +35,8 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QVariantList axisMaximums READ axis_maximums NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList axisTravelPreferences READ axis_travel_preferences NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList axisTravelStatuses READ axis_travel_statuses NOTIFY snapshotChanged)
+    Q_PROPERTY(bool dynamicMotionEnabled READ dynamic_motion_enabled NOTIFY settingsChanged)
+    Q_PROPERTY(double dynamicMotionStrength READ dynamic_motion_strength NOTIFY settingsChanged)
     Q_PROPERTY(bool safetyDistanceEnabled READ safety_distance_enabled NOTIFY settingsChanged)
     Q_PROPERTY(double safetyDistanceCm READ safety_distance_cm NOTIFY settingsChanged)
     Q_PROPERTY(int outputRateHz READ output_rate_hz NOTIFY settingsChanged)
@@ -83,6 +85,8 @@ public:
     [[nodiscard]] QVariantList axis_maximums() const;
     [[nodiscard]] QVariantList axis_travel_preferences() const;
     [[nodiscard]] QVariantList axis_travel_statuses() const;
+    [[nodiscard]] bool dynamic_motion_enabled() const;
+    [[nodiscard]] double dynamic_motion_strength() const;
     [[nodiscard]] bool safety_distance_enabled() const;
     [[nodiscard]] double safety_distance_cm() const;
     [[nodiscard]] int output_rate_hz() const;
@@ -119,6 +123,8 @@ public:
     Q_INVOKABLE void set_axis_preferred_travel_enabled(int axis, bool enabled);
     Q_INVOKABLE void set_axis_preferred_travel_range(int axis, double minimum_percent, double maximum_percent);
     Q_INVOKABLE void reset_axis_travel_learning(int axis);
+    Q_INVOKABLE void set_dynamic_motion_enabled(bool enabled);
+    Q_INVOKABLE void set_dynamic_motion_strength(double percent);
     Q_INVOKABLE void set_safety_distance_enabled(bool enabled);
     Q_INVOKABLE void set_safety_distance_cm(double centimeters);
     Q_INVOKABLE void set_output_rate_hz(int value);
@@ -177,6 +183,8 @@ private:
     QVariantList axis_maximums_{1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
     QVariantList axis_travel_preferences_;
     QVariantList axis_travel_statuses_;
+    bool dynamic_motion_enabled_{};
+    double dynamic_motion_strength_{50.0};
     bool safety_distance_enabled_{};
     double safety_distance_cm_{10.0};
     int output_rate_hz_{50};

@@ -55,6 +55,9 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
         axis_travel_preferences_ = preferences;
         emit settingsChanged();
     });
+    connect(pipeline_, &RealtimePipeline::dynamic_motion_settings_changed, this, [this](bool enabled, double strength) {
+        dynamic_motion_enabled_ = enabled; dynamic_motion_strength_ = strength; emit settingsChanged();
+    });
     connect(pipeline_, &RealtimePipeline::contact_settings_changed, this, [this](const bool safety_distance_enabled, const double safety_distance_cm) {
         safety_distance_enabled_ = safety_distance_enabled;
         safety_distance_cm_ = safety_distance_cm;
@@ -122,6 +125,8 @@ QVariantList MotionBridgeController::axis_minimums() const { return axis_minimum
 QVariantList MotionBridgeController::axis_maximums() const { return axis_maximums_; }
 QVariantList MotionBridgeController::axis_travel_preferences() const { return axis_travel_preferences_; }
 QVariantList MotionBridgeController::axis_travel_statuses() const { return axis_travel_statuses_; }
+bool MotionBridgeController::dynamic_motion_enabled() const { return dynamic_motion_enabled_; }
+double MotionBridgeController::dynamic_motion_strength() const { return dynamic_motion_strength_; }
 bool MotionBridgeController::safety_distance_enabled() const { return safety_distance_enabled_; }
 double MotionBridgeController::safety_distance_cm() const { return safety_distance_cm_; }
 int MotionBridgeController::output_rate_hz() const { return output_rate_hz_; }
@@ -178,6 +183,8 @@ void MotionBridgeController::set_axis_smart_limit_curve(const int axis, const do
                               Q_ARG(double, upper_input), Q_ARG(double, upper_factor));
 }
 void MotionBridgeController::set_stream_path(const QString& path) { QMetaObject::invokeMethod(pipeline_, "set_stream_path", Qt::QueuedConnection, Q_ARG(QString, path)); }
+void MotionBridgeController::set_dynamic_motion_enabled(bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_dynamic_motion_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled)); }
+void MotionBridgeController::set_dynamic_motion_strength(double percent) { QMetaObject::invokeMethod(pipeline_, "set_dynamic_motion_strength", Qt::QueuedConnection, Q_ARG(double, percent)); }
 void MotionBridgeController::set_reference_participant(const QString& reference) { QMetaObject::invokeMethod(pipeline_, "set_reference_participant", Qt::QueuedConnection, Q_ARG(QString, reference)); }
 
 QVariantMap MotionBridgeController::primary_screen_available_geometry() const {

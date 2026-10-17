@@ -212,6 +212,24 @@ void RealtimePipeline::reset_axis_travel_learning(const int axis) {
     last_ui_snapshot_.reset();
 }
 
+void RealtimePipeline::set_dynamic_motion_enabled(const bool enabled) {
+    auto config = engine_.dynamic_motion_config();
+    if (config.enabled == enabled) return;
+    config.enabled = enabled; engine_.set_dynamic_motion(config);
+    auto settings = motion_bridge_settings(); settings.setValue("motion/dynamicEnabled", enabled);
+    publish_dynamic_motion_settings();
+}
+
+void RealtimePipeline::set_dynamic_motion_strength(const double percent) {
+    if (!std::isfinite(percent)) return;
+    auto config = engine_.dynamic_motion_config();
+    const auto strength = std::clamp(percent, 0.0, 100.0) / 100.0;
+    if (std::abs(config.strength - strength) < 0.0001) return;
+    config.strength = strength; engine_.set_dynamic_motion(config);
+    auto settings = motion_bridge_settings(); settings.setValue("motion/dynamicStrength", strength);
+    publish_dynamic_motion_settings();
+}
+
 void RealtimePipeline::set_safety_distance_enabled(const bool enabled) {
     auto contact = engine_.contact_config();
     if (contact.safety_distance_enabled == enabled) return;
@@ -715,6 +733,9 @@ void RealtimePipeline::load_settings() {
     }
     engine_.set_axis_tuning(tuning);
     publish_connection_settings();
+    engine_.set_dynamic_motion({settings.value("motion/dynamicEnabled", false).toBool(),
+        settings.value("motion/dynamicStrength", 0.5).toDouble()});
+    publish_dynamic_motion_settings();
     publish_axis_gains();
     publish_axis_ranges();
     publish_axis_travel_preferences();
@@ -763,6 +784,11 @@ void RealtimePipeline::publish_axis_travel_preferences() {
 void RealtimePipeline::publish_contact_settings() {
     const auto& contact = engine_.contact_config();
     emit contact_settings_changed(contact.safety_distance_enabled, contact.safety_distance_meters * 100.0);
+}
+
+void RealtimePipeline::publish_dynamic_motion_settings() {
+    const auto& config = engine_.dynamic_motion_config();
+    emit dynamic_motion_settings_changed(config.enabled, config.strength * 100.0);
 }
 
 void RealtimePipeline::publish_output_processing_settings() {

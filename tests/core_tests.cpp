@@ -177,6 +177,69 @@ void test_slow_quantized_commands_preserve_the_observed_speed() {
     assert(slow_command.find("I1000")!=std::string::npos);
 }
 
+double repeated_stroke(int sample) {
+    const auto step=sample%100;
+    return .2+.6*(step<=50?step/50.0:(100-step)/50.0);
+}
+
+void test_dynamic_motion_variation_preserves_direction_and_still_frames() {
+    DynamicMotion dynamic;std::array<bool,6> mask{true,true,true,true,true,true};
+    Axes input;
+    for(int i=0;i<100;++i){input[0]=repeated_stroke(i);assert(dynamic.apply(input,mask).values==input.values);}
+    dynamic.reset();dynamic.set_config({true,1.0});
+    double previous_input=.2,previous_output=.2,mid_low=1,mid_high=0,twist_low=1,twist_high=0;
+    Axes result;
+    for(int i=0;i<=2400;++i){
+        input[0]=repeated_stroke(i);
+        result=dynamic.apply(input,mask);
+        for(double value:result.values)assert(std::isfinite(value)&&value>=0&&value<=1);
+        if(i&&input[0]!=previous_input)assert((result[0]-previous_output)*(input[0]-previous_input)>0);
+        if(i%100==25&&i>400){mid_low=std::min(mid_low,result[0]);mid_high=std::max(mid_high,result[0]);}
+        twist_low=std::min(twist_low,result[3]);twist_high=std::max(twist_high,result[3]);
+        previous_input=input[0];previous_output=result[0];
+    }
+    assert(mid_high-mid_low>.01&&twist_high-twist_low>.02);
+    const auto held=dynamic.apply(input,mask);
+    for(int i=0;i<200;++i)assert(dynamic.apply(input,mask).values==held.values);
+    dynamic.set_config({false,1.0});
+    assert(dynamic.apply(input,mask).values==held.values);
+    input[0]+=.00002;
+    const auto resumed=dynamic.apply(input,mask);
+    assert(resumed[0]>held[0]&&resumed[0]-held[0]<.00004);
+    auto previous_slow=resumed[0];
+    for(int i=0;i<300;++i){
+        input[0]+=.00002;const auto slow=dynamic.apply(input,mask);
+        assert(slow[0]>previous_slow&&slow[0]-previous_slow<.00004);previous_slow=slow[0];
+    }
+    mask[3]=false;assert(dynamic.apply(input,mask)[3]==input[3]);
+    const auto no_rotation=dynamic.apply(input,mask,false,0.0);
+    for(int axis=3;axis<6;++axis)require_close(no_rotation[axis],input[axis]);
+    mask[0]=false;assert(dynamic.apply(input,mask).values==input.values);
+    dynamic.reset();mask.fill(true);assert(dynamic.apply(input,mask).values==input.values);
+}
+
+void test_dynamic_motion_respects_ranges_and_stream_safety() {
+    MotionEngine enhanced,baseline;enhanced.set_dynamic_motion({true,1.0});
+    auto tuning=enhanced.axis_tuning();tuning[0].output_min=.3;tuning[0].output_max=.6;
+    enhanced.set_axis_tuning(tuning);baseline.set_axis_tuning(tuning);
+    auto frame=orthogonal_frame();frame.l0_reference_length=true;frame.capture_clock_kind="test_source";
+    frame.active_axes[3]=false;EngineSnapshot last;
+    for(int i=0;i<800;++i){
+        frame.monotonic_time=std::chrono::microseconds{i*20000LL};frame.capture_monotonic_us=frame.monotonic_time.count();
+        frame.participants[1].bones.at("M_Gen").position.y=repeated_stroke(i);
+        last=enhanced.process(frame);const auto original=baseline.process(frame);
+        assert(last.raw_axes.values==original.raw_axes.values);
+        assert(last.device_axes[0]>=.3&&last.device_axes[0]<=.6);
+        require_close(last.device_axes[3],.5);
+    }
+    const auto held=enhanced.process_missing(frame.monotonic_time+std::chrono::milliseconds{100});
+    assert(held.state==MotionState::Holding&&held.device_axes.values==last.device_axes.values);
+    const auto returning=enhanced.process_missing(frame.monotonic_time+std::chrono::milliseconds{550});
+    for(int axis=0;axis<6;++axis)require_close(returning.device_axes[axis],(last.device_axes[axis]+.5)*.5);
+    enhanced.reset_binding_state();baseline.reset_binding_state();
+    assert(enhanced.process(frame).device_axes.values==baseline.process(frame).device_axes.values);
+}
+
 void test_output_soft_start_tracks_actual_command() {
     OutputSignalConfig config;
     config.soft_start_enabled = true;
@@ -961,6 +1024,8 @@ int main() {
     test_contact_and_tcode();
     test_tcode_can_send_only_changed_axes_with_real_interval();
     test_slow_quantized_commands_preserve_the_observed_speed();
+    test_dynamic_motion_variation_preserves_direction_and_still_frames();
+    test_dynamic_motion_respects_ranges_and_stream_safety();
     test_output_soft_start_tracks_actual_command();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();

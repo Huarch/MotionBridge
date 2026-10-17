@@ -1,5 +1,7 @@
 # Motion Bridge
 
+Dynamic enhancement is available under Motion Tuning and is off by default. One switch and a strength slider combine gradual stroke-depth and response-curve variation with small independent auxiliary-axis accents. Variation advances with measured motion, preserving stroke direction and cycle count; stationary input holds its position. Switching and strength changes blend during movement. Existing stream-loss behavior, user gain/ranges, axis switches and output protection still apply. Intiface outputs stroke only; USB/Wi-Fi can also output enabled auxiliary axes. Generated accents are an optional effect, separate from the measured game geometry.
+
 [简体中文](README-ZH.md)
 
 Native Windows bridge that converts real-time game motion into multi-axis device output. Fallen Doll is the first bundled game adapter, while the public `motion-frame/v1` input keeps the application open to additional games. The core is C++20 and does not depend on Qt; the desktop application uses Qt 6/QML.

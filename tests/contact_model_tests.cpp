@@ -271,6 +271,25 @@ void test_slow_auxiliary_motion_is_continuous_in_both_directions(){
         close(previous,input[5],"Stopping at a noncentral position must retain that position");
     }
 }
+void test_dynamic_rotation_accents_follow_orientation_loss_safety(){
+    auto f=frame("anal_origin");MotionEngine engine;engine.set_dynamic_motion({true,1.0});EngineSnapshot last;
+    for(int i=0;i<900;++i){
+        f.monotonic_time=std::chrono::milliseconds{i*20};
+        f.participants[1].bones.at("contact").position.y=.1+.035*std::sin(i*.08);
+        entrance(f,orientation(10,12,-8));last=engine.process(f);
+    }
+    require(std::abs(last.device_axes[3]-last.raw_axes[3])>1e-4,"Dynamic rotation must also work with legacy clockless input");
+    const auto last_time=f.monotonic_time;f.participants[1].bones.erase("left");
+    for(int i=1;i<=90;++i){
+        f.monotonic_time=last_time+std::chrono::milliseconds{i*10};
+        f.participants[1].bones.at("contact").position.y=.1+.035*std::sin((900+i)*.08);
+        const auto lost=engine.process(f);
+        require(lost.state==MotionState::Active&&!lost.contact.rotation_valid,"Position must remain live during orientation loss");
+        const auto retained=i*10<=250?1.0:std::max(0.0,1.0-(i*10-250)/600.0);
+        for(int axis=3;axis<6;++axis)
+            close(lost.device_axes[axis],.5+(last.device_axes[axis]-.5)*retained,"Generated rotation must share the existing hold and bounded return");
+    }
+}
 }
 int main(){try{
     test_anal_geometry_without_entry_phase_zero();test_mouth_uses_rigid_head_independently_of_jaw();
@@ -284,5 +303,6 @@ int main(){try{
     test_action_phase_isolates_continuity_and_tracks_sampled_turns();
     test_auxiliary_hold_preserves_offsets_and_slow_motion();
     test_slow_auxiliary_motion_is_continuous_in_both_directions();
+    test_dynamic_rotation_accents_follow_orientation_loss_safety();
     std::cout<<"Contact model geometry checks passed: "<<checks<<'\n';
 }catch(const std::exception& e){std::cerr<<"Contact model test failed after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
