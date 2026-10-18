@@ -3,6 +3,7 @@
 #include "motion_bridge/types.hpp"
 #include "motion_bridge/stroke_phase_tracker.hpp"
 #include "motion_bridge/auxiliary_axis_hold.hpp"
+#include "motion_bridge/activity_window.hpp"
 
 #include <chrono>
 #include <optional>
@@ -83,6 +84,7 @@ private:
     std::array<PreferredTravelRuntime, 6> travel_runtime_{};
     StrokePhaseTracker stroke_phase_tracker_;
     AuxiliaryAxisHold auxiliary_axis_hold_;
+    ActivityWindow activity_window_;
     std::string learning_clock_key_;
     std::optional<std::chrono::microseconds> previous_learning_time_;
 };

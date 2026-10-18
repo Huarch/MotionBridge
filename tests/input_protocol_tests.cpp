@@ -82,6 +82,29 @@ void check_active(const MotionFrame& frame, const double expected_l0 = 0.6) {
     require(std::abs(result.raw_axes[0] - expected_l0) < 1e-6, "Calibrated L0 differs from fixture geometry");
 }
 
+void activity_window_tests(const QString& root) {
+    auto packet = QJsonDocument::fromJson(lines(root + "/adapters/motion-frame-v1.extended.example.ndjson").front()).object();
+    auto geometry = packet["directGeometry"].toObject();
+    geometry.remove("l0MinMeters"); geometry.remove("l0MaxMeters");
+    geometry["l0Normalization"] = "activity_window";
+    packet["directGeometry"] = geometry;
+    Reader reader; reader.packet(packet);
+    require(reader.frames.size() == 1 && reader.frames[0].l0_activity_window
+            && !reader.frames[0].l0_reference_length, "Activity window must remain distinct from reference length");
+    MotionEngine engine;
+    const auto first = engine.process(reader.frames[0]);
+    require(first.state == MotionState::Active && std::abs(first.raw_axes[0] - .5) < 1e-6,
+            "Uncalibrated activity window must initialize around the observed offset");
+    // Existing native fixtures declare both an activity mode and calibration.
+    // Parsing must preserve the mode while the explicit range takes priority.
+    Reader native;
+    const auto records = lines(root + "/tests/fixtures/motion-protocol/fallen-doll-playtest.ndjson");
+    for (int i = 0; i < 3; ++i) native.append(records[i] + '\n');
+    require(native.frames.size() == 1 && native.frames[0].l0_activity_window,
+            "Native stream dropped the activity normalization contract");
+    check_active(native.frames[0], .5);
+}
+
 void vaginal_contact_tests(const QString& root) {
     auto active = QJsonDocument::fromJson(lines(root + "/adapters/motion-frame-v1.extended.example.ndjson").front()).object();
     auto participants = active["participants"].toArray();
@@ -586,6 +609,7 @@ int main(int argc, char** argv) {
     try {
         const QString root = QStringLiteral(MOTION_BRIDGE_SOURCE_DIR);
         public_tests(root);
+        activity_window_tests(root);
         vaginal_contact_tests(root);
         contact_model_tests(root);
         framed_tests(argc > 1 ? QString::fromLocal8Bit(argv[1]) : root + "/tests/fixtures/motion-protocol");

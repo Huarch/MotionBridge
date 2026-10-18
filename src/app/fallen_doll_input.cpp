@@ -174,7 +174,8 @@ void apply_geometry(MotionFrame& frame, const QJsonObject& geometry, const bool 
     }
     if (geometry.contains("l0Normalization")) {
         const auto normalization = geometry.value("l0Normalization").toString();
-        frame.l0_reference_length = normalization == u"reference_length" || normalization == u"activity_window"
+        frame.l0_activity_window = normalization == u"activity_window";
+        frame.l0_reference_length = normalization == u"reference_length"
             || (normalization.isEmpty() && !geometry.value("targetSemantic").toString().isEmpty());
     } else if (geometry.contains("targetSemantic")) {
         frame.l0_reference_length = !geometry.value("targetSemantic").toString().isEmpty();

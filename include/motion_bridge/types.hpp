@@ -127,6 +127,8 @@ struct MotionFrame {
     std::string target_up_axis;
     std::string target_right_axis;
     std::string action_phase;
+    // Empirical nonhuman travel is distinct from full reference length.
+    bool l0_activity_window{};
 };
 
 struct Axes {

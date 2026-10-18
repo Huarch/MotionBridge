@@ -345,6 +345,7 @@ void MotionEngine::reset_binding_state() {
     reset_live_binding_state();
 }
 void MotionEngine::reset_live_binding_state() {
+    activity_window_.reset();
     stroke_phase_tracker_.reset();
     auxiliary_axis_hold_.reset();
     learning_clock_key_.clear(); previous_learning_time_.reset();
@@ -381,6 +382,7 @@ void MotionEngine::set_axis_travel_preference(const std::size_t axis, PreferredT
 }
 void MotionEngine::reset_axis_travel_learning(const std::size_t axis) {
     if (axis >= travel_runtime_.size()) return;
+    if (axis == 0) activity_window_.reset();
     auto& runtime = travel_runtime_[axis];
     if (!runtime.profile_key.empty()) runtime.cache.erase(runtime.profile_key);
     const auto active_key = runtime.profile_key;
@@ -723,11 +725,19 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     }
     angle_binding_key_ = binding_key;
 
+    const auto learning_time = frame.capture_monotonic_us
+        ? std::chrono::microseconds{*frame.capture_monotonic_us} : frame.monotonic_time;
+    const auto activity_window = frame.l0_activity_window && frame.active_axes[0]
+        && !(frame.direct_l0_min_meters && frame.direct_l0_max_meters)
+        && !(geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters);
+    if (!activity_window) activity_window_.reset();
     Axes raw;
     const auto absolute_l0 = frame.direct_l0_min_meters && frame.direct_l0_max_meters
         ? range01(axial, *frame.direct_l0_min_meters, *frame.direct_l0_max_meters)
         : geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters
             ? range01(axial, *frame.target_frame->l0_min_meters, *frame.target_frame->l0_max_meters)
+        : activity_window ? activity_window_.update(axial, length,
+            frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time, travel_configs_[0])
         : (bilateral || frame.l0_reference_length || entrance_contact)
             ? range01(axial, 0.0, length)
             : range01(axial, contact_.l0_min_meters, contact_.l0_max_meters);
@@ -745,8 +755,6 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     // Invalid results follow the same hold/return path as missing positions.
     for (const auto value : raw.values) if (!std::isfinite(value)) return std::nullopt;
     const auto stroke_phase = stroke_phase_tracker_.update(axial / length, frame);
-    const auto learning_time = frame.capture_monotonic_us
-        ? std::chrono::microseconds{*frame.capture_monotonic_us} : frame.monotonic_time;
     const auto learning_clock = frame.session_id + "|" + (frame.capture_monotonic_us ? frame.capture_clock_kind : "receiver");
     if (learning_clock != learning_clock_key_ || (previous_learning_time_ && learning_time < *previous_learning_time_)) {
         for (std::size_t index = 0; index < raw.values.size(); ++index) reset_axis_travel_live_state(index, travel_profile_key);
@@ -755,6 +763,12 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     }
     previous_learning_time_ = learning_time;
     for (std::size_t index = 0; index < raw.values.size(); ++index) {
+        if (index == 0 && activity_window) {
+            travel_runtime_[0].status = activity_window_.status(travel_configs_[0]);
+            const auto center = activity_window_.output_center(learning_time);
+            travel_runtime_[0].optimized_center = contact_.invert_l0 != frame.direct_l0_inverted ? 1.0 - center : center;
+            continue;
+        }
         raw[index] = frame.active_axes[index]
             ? optimize_axis(index, raw[index], travel_profile_key, learning_time)
             : 0.5;

@@ -524,6 +524,67 @@ void learn_l0_loop(MotionEngine& engine, MotionFrame& frame, const double low, c
     }
 }
 
+void test_activity_window_preserves_offset_strokes_and_resets_binding() {
+    MotionEngine engine;
+    auto frame = orthogonal_frame();
+    frame.l0_activity_window = true;
+    frame.participants[0].bones["Penis09"].position.y = 0.32;
+    // Both points exceed the full shaft length, but their motion is real.
+    require_close(process_l0(engine, frame, 0.50, 0).raw_axes[0], 0.5);
+    require_close(process_l0(engine, frame, 0.54, 100).raw_axes[0], 0.625);
+    require_close(process_l0(engine, frame, 0.50, 200).raw_axes[0], 0.5);
+    frame.action_phase = "other";
+    require_close(process_l0(engine, frame, -0.50, 300).raw_axes[0], 0.5);
+    require_close(process_l0(engine, frame, -0.46, 400).raw_axes[0], 0.625);
+    frame.session_id = "new-session";
+    require_close(process_l0(engine, frame, 1.50, 500).raw_axes[0], 0.5);
+    frame.direct_l0_min_meters = 1.0; frame.direct_l0_max_meters = 2.0;
+    require_close(process_l0(engine, frame, 1.25, 600).raw_axes[0], 0.25);
+}
+
+void test_activity_window_learns_physical_travel_without_double_expansion() {
+    MotionEngine engine;
+    engine.set_axis_travel_preference(0, {true, 0.15, 0.85, 4.0});
+    auto frame = orthogonal_frame();
+    frame.l0_activity_window = true;
+    frame.participants[0].bones["Penis09"].position.y = 0.32;
+    learn_l0_loop(engine, frame, 0.50, 0.60);
+    const auto high = process_l0(engine, frame, 0.60, 1400);
+    require_close(high.raw_axes[0], 0.85);
+    require_close(process_l0(engine, frame, 0.50, 1500).raw_axes[0], 0.15);
+    assert(high.preferred_travel[0].state == PreferredTravelState::Locked);
+    // No artificial changes while the game holds a pose.
+    require_close(process_l0(engine, frame, 0.50, 2500).raw_axes[0], 0.15);
+}
+
+void test_activity_window_passes_continuous_slow_motion() {
+    MotionEngine engine;
+    auto frame = orthogonal_frame(); frame.l0_activity_window = true;
+    frame.participants[0].bones["Penis09"].position.y = 0.32;
+    auto previous = process_l0(engine, frame, 0.5, 0).raw_axes[0];
+    for (int sample = 1; sample <= 250; ++sample) {
+        const auto current = process_l0(engine, frame, 0.5 + sample * 0.00001, sample * 20).raw_axes[0];
+        require_close(current - previous, 0.00001 / 0.32);
+        previous = current;
+    }
+}
+
+void test_activity_window_retains_compound_loops() {
+    ActivityWindow window;
+    const PreferredTravelConfig config{true, 0.15, 0.85, 4.0};
+    // Several different excursions occur inside the same eight-second loop.
+    const std::array<double, 8> points{0.392, 0.507, 0.487, 0.537, 0.480, 0.535, 0.515, 0.523};
+    double low = 1.0, high = 0.0;
+    for (int sample = 0; sample <= 1200; ++sample) {
+        const auto second = sample / 50;
+        const auto fraction = (sample % 50) / 50.0;
+        const auto value = points[second % 8] + (points[(second + 1) % 8] - points[second % 8]) * fraction;
+        const auto output = window.update(value, 0.32, "compound", std::chrono::milliseconds{sample * 20}, config);
+        if (sample >= 800) { low = std::min(low, output); high = std::max(high, output); }
+    }
+    require_close(low, 0.15); require_close(high, 0.85);
+}
+
 EngineSnapshot process_l1(MotionEngine& engine, MotionFrame& frame, const double value, const int milliseconds) {
     // The synthetic frame's reference-forward direction is -Z and the
     // default lateral range is +/-0.15 m.
@@ -984,6 +1045,10 @@ int main() {
     test_direct_profile_uses_reference_length_and_axis_mask();
     test_direct_profile_can_calibrate_signed_l0_range();
     test_direct_profile_can_invert_l0_without_flipping_global_setting();
+    test_activity_window_preserves_offset_strokes_and_resets_binding();
+    test_activity_window_learns_physical_travel_without_double_expansion();
+    test_activity_window_passes_continuous_slow_motion();
+    test_activity_window_retains_compound_loops();
     test_l0_preferred_travel_is_disabled_by_default();
     test_l0_preferred_travel_expands_only_after_stable_loop();
     test_l0_preferred_travel_never_shrinks_large_motion();
