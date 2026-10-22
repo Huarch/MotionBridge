@@ -588,13 +588,15 @@ void test_activity_window_retains_compound_loops() {
 void test_l0_preference_follows_dominant_motion_including_cached_profiles() {
     for (const bool activity : {false, true}) {
       for (const bool cached : {false, true}) {
+       for (const bool rotating : {false, true}) {
         MotionEngine engine, original;
         engine.set_axis_travel_preference(0, {true, 0.15, 0.85, 4.0});
         auto frame = orthogonal_frame();
         frame.l0_reference_length = true; frame.l0_activity_window = activity;
         // First learn a genuine short axial stroke. Keep the same action and
         // phase when it changes to an orbit, exercising an already locked gain.
-        double orbit_error = 0.0, axial_travel_low = 1.0, axial_travel_high = 0.0;
+        double orbit_error = 0.0, orbit_low = 1.0, orbit_high = 0.0;
+        double axial_travel_low = 1.0, axial_travel_high = 0.0;
         for (int sample = 0; sample <= 1500; ++sample) {
             const auto t = sample * .02;
             const auto phase = t * 2.0 * std::numbers::pi;
@@ -602,11 +604,20 @@ void test_l0_preference_follows_dominant_motion_including_cached_profiles() {
             auto& pos = frame.participants[1].bones["M_Gen"].position;
             pos = {orbit ? .08 * std::cos(phase) : 0.0,
                    .5 + .015 * std::sin(phase), orbit ? .08 * std::sin(phase) : 0.0};
+            // Apply a world-Y twist to the fixture's target orientation. The
+            // same lateral orbit without rotation must retain L0 preference.
+            const auto half_twist = orbit && rotating ? std::numbers::pi / 12 * std::sin(phase) : 0.0;
+            const auto k = std::sqrt(.5);
+            frame.participants[1].bones["M_Gen"].rotation = {0,
+                k * (std::cos(half_twist) - std::sin(half_twist)), 0,
+                -k * (std::cos(half_twist) + std::sin(half_twist))};
             frame.monotonic_time = std::chrono::milliseconds{sample * 20};
             const auto enhanced = engine.process(frame);
             const auto plain = original.process(frame);
             if (t >= 14.0 && t < 20.0) {
                 orbit_error = std::max(orbit_error, std::abs(enhanced.raw_axes[0] - plain.raw_axes[0]));
+                orbit_low = std::min(orbit_low, enhanced.raw_axes[0]);
+                orbit_high = std::max(orbit_high, enhanced.raw_axes[0]);
                 for (std::size_t axis = 1; axis < 6; ++axis)
                     require_close(enhanced.raw_axes[axis], plain.raw_axes[axis]);
             }
@@ -615,8 +626,10 @@ void test_l0_preference_follows_dominant_motion_including_cached_profiles() {
                 axial_travel_high = std::max(axial_travel_high, enhanced.raw_axes[0]);
             }
         }
-        assert(orbit_error < 0.0001);
+        if (rotating) assert(orbit_error < 0.0001);
+        else assert(orbit_high - orbit_low > 0.10);
         assert(axial_travel_high - axial_travel_low > 0.10);
+       }
       }
     }
 }
@@ -673,10 +686,16 @@ void test_orbit_suppression_survives_delivery_pause() {
             const bool orbit = t >= 8;
             f.participants[1].bones["M_Gen"].position = {orbit ? .08 * std::cos(angle) : 0,
                 .5 + .015 * std::sin(angle), orbit ? .08 * std::sin(angle) : 0};
+            const auto half_twist = orbit ? std::numbers::pi / 12 * std::sin(angle) : 0.0;
+            const auto k = std::sqrt(.5);
+            f.participants[1].bones["M_Gen"].rotation = {0,
+                k * (std::cos(half_twist) - std::sin(half_twist)), 0,
+                -k * (std::cos(half_twist) + std::sin(half_twist))};
             f.monotonic_time = std::chrono::milliseconds{i * 20};
             output = engine.process(f);
         }
         const auto before = output.device_axes[0];
+        require_close(output.raw_axes[0], .5 + .015 * std::sin(19.98 * 2 * std::numbers::pi));
         f.monotonic_time += std::chrono::milliseconds{300};
         require_close(engine.process(f).device_axes[0], before);
         // A duplicated source timestamp must not reactivate a cached gain.
