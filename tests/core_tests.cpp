@@ -585,6 +585,58 @@ void test_activity_window_retains_compound_loops() {
     require_close(low, 0.15); require_close(high, 0.85);
 }
 
+void test_l0_preference_follows_dominant_motion_including_cached_profiles() {
+    for (const bool activity : {false, true}) {
+      for (const bool cached : {false, true}) {
+        MotionEngine engine, original;
+        engine.set_axis_travel_preference(0, {true, 0.15, 0.85, 4.0});
+        auto frame = orthogonal_frame();
+        frame.l0_reference_length = true; frame.l0_activity_window = activity;
+        // First learn a genuine short axial stroke. Keep the same action and
+        // phase when it changes to an orbit, exercising an already locked gain.
+        double orbit_error = 0.0, axial_travel_low = 1.0, axial_travel_high = 0.0;
+        for (int sample = 0; sample <= 1500; ++sample) {
+            const auto t = sample * .02;
+            const auto phase = t * 2.0 * std::numbers::pi;
+            const bool orbit = t >= (cached ? 8.0 : 0.0) && t < 20.0;
+            auto& pos = frame.participants[1].bones["M_Gen"].position;
+            pos = {orbit ? .08 * std::cos(phase) : 0.0,
+                   .5 + .015 * std::sin(phase), orbit ? .08 * std::sin(phase) : 0.0};
+            frame.monotonic_time = std::chrono::milliseconds{sample * 20};
+            const auto enhanced = engine.process(frame);
+            const auto plain = original.process(frame);
+            if (t >= 14.0 && t < 20.0) {
+                orbit_error = std::max(orbit_error, std::abs(enhanced.raw_axes[0] - plain.raw_axes[0]));
+                for (std::size_t axis = 1; axis < 6; ++axis)
+                    require_close(enhanced.raw_axes[axis], plain.raw_axes[axis]);
+            }
+            if (t >= 26.0) {
+                axial_travel_low = std::min(axial_travel_low, enhanced.raw_axes[0]);
+                axial_travel_high = std::max(axial_travel_high, enhanced.raw_axes[0]);
+            }
+        }
+        assert(orbit_error < 0.0001);
+        assert(axial_travel_high - axial_travel_low > 0.10);
+      }
+    }
+}
+
+void test_l0_preference_gate_observes_rotation_and_active_axis_mask() {
+    for (const bool rotation_enabled : {false, true}) {
+        L0PreferenceGate gate;
+        std::array<bool, 6> active{true, false, false, false, rotation_enabled, rotation_enabled};
+        double weight = 1.0;
+        for (int sample = 0; sample < 500; ++sample) {
+            const auto phase = sample * .02 * 2.0 * std::numbers::pi;
+            weight = gate.update({.1 + .001 * std::sin(phase), 0, 0, 0,
+                15 * std::cos(phase), 15 * std::sin(phase)}, .2, active, true,
+                "rotation", std::chrono::milliseconds{sample * 20});
+        }
+        if (rotation_enabled) assert(weight < 0.0001);
+        else require_close(weight, 1.0);
+    }
+}
+
 EngineSnapshot process_l1(MotionEngine& engine, MotionFrame& frame, const double value, const int milliseconds) {
     // The synthetic frame's reference-forward direction is -Z and the
     // default lateral range is +/-0.15 m.
@@ -1049,6 +1101,8 @@ int main() {
     test_activity_window_learns_physical_travel_without_double_expansion();
     test_activity_window_passes_continuous_slow_motion();
     test_activity_window_retains_compound_loops();
+    test_l0_preference_follows_dominant_motion_including_cached_profiles();
+    test_l0_preference_gate_observes_rotation_and_active_axis_mask();
     test_l0_preferred_travel_is_disabled_by_default();
     test_l0_preferred_travel_expands_only_after_stable_loop();
     test_l0_preferred_travel_never_shrinks_large_motion();

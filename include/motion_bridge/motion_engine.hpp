@@ -4,6 +4,7 @@
 #include "motion_bridge/stroke_phase_tracker.hpp"
 #include "motion_bridge/auxiliary_axis_hold.hpp"
 #include "motion_bridge/activity_window.hpp"
+#include "motion_bridge/l0_preference_gate.hpp"
 
 #include <chrono>
 #include <optional>
@@ -37,7 +38,7 @@ private:
     [[nodiscard]] std::optional<EngineSnapshot> calculate(const MotionFrame& frame);
     [[nodiscard]] Axes tune(const Axes& raw, const std::array<bool, 6>& active_axes, const std::string& binding_key);
     [[nodiscard]] EngineSnapshot apply_safety(EngineSnapshot next, std::chrono::microseconds now);
-    [[nodiscard]] double optimize_axis(std::size_t axis, double value, const std::string& profile_key, std::chrono::microseconds now);
+    [[nodiscard]] double optimize_axis(std::size_t axis, double value, const std::string& profile_key, std::chrono::microseconds now, double expansion_weight = 1.0);
     void reset_axis_travel_live_state(std::size_t axis, const std::string& profile_key);
     void record_axis_turning_point(std::size_t axis, double value, std::chrono::microseconds now);
 
@@ -85,6 +86,7 @@ private:
     StrokePhaseTracker stroke_phase_tracker_;
     AuxiliaryAxisHold auxiliary_axis_hold_;
     ActivityWindow activity_window_;
+    L0PreferenceGate l0_preference_gate_;
     std::string learning_clock_key_;
     std::optional<std::chrono::microseconds> previous_learning_time_;
 };

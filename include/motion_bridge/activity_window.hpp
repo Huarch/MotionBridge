@@ -16,12 +16,13 @@ public:
     void reset() { *this = {}; }
 
     double update(double value, double reference_length, const std::string& key,
-                  std::chrono::microseconds now, const PreferredTravelConfig& config) {
+                  std::chrono::microseconds now, const PreferredTravelConfig& config, double expansion_weight = 1.0) {
         if (!initialized_ || key != key_ || now < previous_time_) {
             reset(); initialized_ = true; key_ = key;
             initial_span_ = std::max(reference_length, 0.01);
             from_center_ = center_ = anchor_ = extremum_ = value;
             from_span_ = span_ = initial_span_;
+            from_natural_span_ = natural_span_ = initial_span_;
             window_started_ = now; window_low_ = window_high_ = value;
         }
         previous_time_ = now;
@@ -59,19 +60,21 @@ public:
             window_started_ = now; window_low_ = window_high_ = value; window_turns_ = 0;
         }
         const auto [center, span] = mapping(now);
-        return clamp(output_center(now) + (value - center) / span);
+        const auto natural = 0.5 + (value - center) / natural_span(now);
+        const auto preferred = output_center(now) + (value - center) / span;
+        return clamp(natural + (preferred - natural) * expansion_weight);
     }
 
-    double output_center(std::chrono::microseconds now) const {
+    double output_center(std::chrono::microseconds now, double expansion_weight = 1.0) const {
         const auto blend = transition_ ? progress(now) : 1.0;
-        return from_output_center_ + (output_center_ - from_output_center_) * blend;
+        return 0.5 + (from_output_center_ + (output_center_ - from_output_center_) * blend - 0.5) * expansion_weight;
     }
 
-    PreferredTravelStatus status(const PreferredTravelConfig& config) const {
+    PreferredTravelStatus status(const PreferredTravelConfig& config, double expansion_weight = 1.0) const {
         if (!config.enabled) return {};
-        return {learned_ ? (limited_ ? PreferredTravelState::Limited : PreferredTravelState::Locked)
+        return {learned_ ? (limited_ || expansion_weight < 0.95 ? PreferredTravelState::Limited : PreferredTravelState::Locked)
                          : PreferredTravelState::Learning,
-                observed_travel_ / initial_span_, initial_span_ / span_, stable_count_};
+                observed_travel_ / initial_span_, initial_span_ * ((1.0 - expansion_weight) / natural_span_ + expansion_weight / span_), stable_count_};
     }
 
 private:
@@ -88,6 +91,10 @@ private:
         const auto t = transition_ ? progress(now) : 1.0;
         return {from_center_ + (center_ - from_center_) * t,
                 from_span_ + (span_ - from_span_) * t};
+    }
+    double natural_span(std::chrono::microseconds now) const {
+        const auto t = transition_ ? progress(now) : 1.0;
+        return from_natural_span_ + (natural_span_ - from_natural_span_) * t;
     }
     void learn(std::chrono::microseconds now, const PreferredTravelConfig& config) {
         if (half_strokes_.size() < 6) return;
@@ -111,10 +118,12 @@ private:
         const auto desired_travel = config.enabled ? config.preferred_maximum - config.preferred_minimum : 0.8;
         const auto desired_span = observed_travel_ / std::max(desired_travel, 0.1);
         const auto next_span = std::max(desired_span, initial_span_ / (config.enabled ? config.maximum_gain : 1.0));
+        const auto next_natural_span = std::max(observed_travel_ / 0.8, initial_span_);
         const auto next_output_center = config.enabled ? (config.preferred_minimum + config.preferred_maximum) * 0.5 : 0.5;
         if (!learned_ || std::abs(next_center - center_) > initial_span_ * 0.05
             || std::abs(next_span - span_) > span_ * 0.1 || next_output_center != output_center_) {
             const auto current = mapping(now);
+            from_natural_span_ = natural_span(now); natural_span_ = next_natural_span;
             from_center_ = current.first; from_span_ = current.second;
             const auto blend = transition_ ? progress(now) : 1.0;
             from_output_center_ += (output_center_ - from_output_center_) * blend;
@@ -131,6 +140,7 @@ private:
     std::chrono::microseconds window_started_{};
     std::optional<std::chrono::microseconds> transition_;
     double initial_span_{1.0}, from_center_{}, center_{}, from_span_{1.0}, span_{1.0};
+    double from_natural_span_{1.0}, natural_span_{1.0};
     double from_output_center_{0.5}, output_center_{0.5};
     double anchor_{}, extremum_{}, observed_travel_{};
     double window_low_{}, window_high_{};

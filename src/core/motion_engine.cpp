@@ -345,6 +345,7 @@ void MotionEngine::reset_binding_state() {
     reset_live_binding_state();
 }
 void MotionEngine::reset_live_binding_state() {
+    l0_preference_gate_.reset();
     activity_window_.reset();
     stroke_phase_tracker_.reset();
     auxiliary_axis_hold_.reset();
@@ -454,7 +455,7 @@ void MotionEngine::record_axis_turning_point(const std::size_t axis, const doubl
     gain_envelope_valid_[axis] = false;
 }
 
-double MotionEngine::optimize_axis(const std::size_t axis, const double value, const std::string& profile_key, const std::chrono::microseconds now) {
+double MotionEngine::optimize_axis(const std::size_t axis, const double value, const std::string& profile_key, const std::chrono::microseconds now, const double expansion_weight) {
     auto& runtime = travel_runtime_[axis];
     const auto& config = travel_configs_[axis];
     runtime.optimized_center.reset();
@@ -463,6 +464,13 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
         return value;
     }
     if (profile_key != runtime.profile_key) reset_axis_travel_live_state(axis, profile_key);
+
+    if (expansion_weight < 0.95 && !runtime.profile) {
+        runtime.has_sample = false; runtime.direction = 0;
+        runtime.last_turning_point.reset(); runtime.half_strokes.clear();
+        runtime.status = {PreferredTravelState::Learning, 0.0, 1.0, 0};
+        return value;
+    }
 
     if (!runtime.profile) {
         if (!runtime.has_sample) {
@@ -511,12 +519,12 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
     const auto target_center = enlarging
         ? config.preferred_minimum + expanded_travel * 0.5
         : runtime.profile->center;
-    runtime.optimized_center = target_center;
-    const auto optimized = clamp01(target_center + (value - runtime.profile->center) * gain);
+    runtime.optimized_center = runtime.profile->center + (target_center - runtime.profile->center) * expansion_weight;
+    const auto optimized = value + (clamp01(target_center + (value - runtime.profile->center) * gain) - value) * expansion_weight;
     runtime.status.observed_travel = source_travel;
-    runtime.status.applied_gain = gain;
+    runtime.status.applied_gain = 1.0 + (gain - 1.0) * expansion_weight;
     runtime.status.stable_half_strokes = static_cast<unsigned int>(kTravelRequiredStableHalfStrokes);
-    runtime.status.state = desired_gain > config.maximum_gain + kEpsilon
+    runtime.status.state = expansion_weight < 0.95 || desired_gain > config.maximum_gain + kEpsilon
         ? PreferredTravelState::Limited : PreferredTravelState::Locked;
     if (!runtime.transition_at) return optimized;
     const auto elapsed = std::max(std::chrono::microseconds::zero(), now - *runtime.transition_at);
@@ -727,6 +735,10 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
 
     const auto learning_time = frame.capture_monotonic_us
         ? std::chrono::microseconds{*frame.capture_monotonic_us} : frame.monotonic_time;
+    const auto l0_expansion_weight = l0_preference_gate_.update(
+        {axial, dot(translation_delta, *reference_forward), dot(translation_delta, *reference_right), twist, roll, pitch},
+        length, frame.active_axes, rotation_valid,
+        frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time);
     const auto activity_window = frame.l0_activity_window && frame.active_axes[0]
         && !(frame.direct_l0_min_meters && frame.direct_l0_max_meters)
         && !(geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters);
@@ -737,7 +749,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         : geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters
             ? range01(axial, *frame.target_frame->l0_min_meters, *frame.target_frame->l0_max_meters)
         : activity_window ? activity_window_.update(axial, length,
-            frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time, travel_configs_[0])
+            frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time, travel_configs_[0], l0_expansion_weight)
         : (bilateral || frame.l0_reference_length || entrance_contact)
             ? range01(axial, 0.0, length)
             : range01(axial, contact_.l0_min_meters, contact_.l0_max_meters);
@@ -764,13 +776,13 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     previous_learning_time_ = learning_time;
     for (std::size_t index = 0; index < raw.values.size(); ++index) {
         if (index == 0 && activity_window) {
-            travel_runtime_[0].status = activity_window_.status(travel_configs_[0]);
-            const auto center = activity_window_.output_center(learning_time);
+            travel_runtime_[0].status = activity_window_.status(travel_configs_[0], l0_expansion_weight);
+            const auto center = activity_window_.output_center(learning_time, l0_expansion_weight);
             travel_runtime_[0].optimized_center = contact_.invert_l0 != frame.direct_l0_inverted ? 1.0 - center : center;
             continue;
         }
         raw[index] = frame.active_axes[index]
-            ? optimize_axis(index, raw[index], travel_profile_key, learning_time)
+            ? optimize_axis(index, raw[index], travel_profile_key, learning_time, index == 0 ? l0_expansion_weight : 1.0)
             : 0.5;
     }
     std::array<PreferredTravelStatus, 6> travel_statuses;
