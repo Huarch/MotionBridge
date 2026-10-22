@@ -430,6 +430,18 @@ void public_tests(const QString& root) {
     require(overwritten.frames.size() == 2 && overwritten.frames.back().session_id == "restarted-producer",
             "Truncate and regrow past old offset must detect new session");
 
+    Reader replaced;
+    replaced.packet(active);
+    const auto old_path = replaced.path + ".previous";
+    require(QFile::rename(replaced.path, old_path), "Cannot move previous game stream aside");
+    QFile new_game(replaced.path);
+    require(new_game.open(QIODevice::WriteOnly), "Cannot create next game stream at the same path");
+    require(new_game.write(replacement_bytes) == replacement_bytes.size(), "Cannot write next game session");
+    new_game.close();
+    require(QMetaObject::invokeMethod(&replaced.input, "read_appended", Qt::DirectConnection), "Cannot poll replacement stream");
+    require(replaced.frames.size() == 2 && replaced.frames.back().session_id == "restarted-producer",
+            "Replacing the shared stream must not leave the reader attached to the previous file");
+
     Reader bounded;
     bounded.append(QByteArray(4 * 1024 * 1024 + 1, 'x'));
     require(bounded.frames.empty(), "Oversized partial line published");

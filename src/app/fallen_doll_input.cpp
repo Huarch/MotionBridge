@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 
 #include <algorithm>
 #include <array>
@@ -572,6 +573,10 @@ void FallenDollInput::read_appended() {
             return;
         }
     }
+    // Keep the cursor/session, but release the Windows file handle between
+    // polls. A persistent read handle prevents the next game from replacing
+    // the shared spool and can retain buffered data from the previous writer.
+    const auto close_stream = qScopeGuard([this] { stream_file_->close(); });
     if (stream_file_->size() < offset_) {
         offset_ = 0;
         partial_line_.clear();
