@@ -52,6 +52,7 @@ private:
         std::unordered_map<std::string, PreferredTravelProfile> cache;
         std::string profile_key;
         std::optional<PreferredTravelProfile> profile;
+        std::optional<PreferredTravelProfile> previous_profile;
         std::optional<std::chrono::microseconds> transition_at;
         bool has_sample{};
         double anchor{};

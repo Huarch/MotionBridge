@@ -16,10 +16,17 @@ public:
     double update(const std::array<double, 6>& source, double length,
                   const std::array<bool, 6>& active, bool rotation_valid,
                   const std::string& key, std::chrono::microseconds now) {
-        if (!initialized_ || key != key_ || now <= previous_time_
-            || now - previous_time_ > std::chrono::milliseconds{250}) {
+        if (!initialized_ || key != key_ || now < previous_time_) {
             reset(); initialized_ = true; key_ = key;
             previous_ = source; previous_time_ = now; rotation_valid_ = rotation_valid;
+            return weight_;
+        }
+        if (now == previous_time_) return weight_;
+        if (now - previous_time_ > std::chrono::milliseconds{250}) {
+            // A delivery pause supplies no evidence that L0 became dominant.
+            // Rebase velocity observations while retaining suppression/gain.
+            previous_ = source; previous_time_ = now; rotation_valid_ = rotation_valid;
+            axial_power_ = secondary_power_ = 0.0;
             return weight_;
         }
         const auto dt = std::chrono::duration<double>(now - previous_time_).count();

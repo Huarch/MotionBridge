@@ -637,6 +637,70 @@ void test_l0_preference_gate_observes_rotation_and_active_axis_mask() {
     }
 }
 
+void test_activity_preference_switch_changes_held_pose_smoothly() {
+    ActivityWindow window;
+    PreferredTravelConfig config{true, .15, .85, 4};
+    double previous = .5;
+    for (int i = 0; i <= 1250; ++i)
+        previous = window.update(.55 + .05 * std::cos(i * .02 * 2 * std::numbers::pi),
+            .32, "held", std::chrono::milliseconds{i * 20}, config);
+    require_close(previous, .85);
+    config.enabled = false;
+    for (int i = 1251; i <= 2500; ++i) {
+        const auto current = window.update(.6, .32, "held", std::chrono::milliseconds{i * 20}, config);
+        assert(std::abs(current - previous) < .015);
+        previous = current;
+    }
+    require_close(previous, .5 + .05 / .32);
+    assert(window.status(config).state == PreferredTravelState::Disabled);
+    config.enabled = true;
+    for (int i = 2501; i <= 2550; ++i) {
+        const auto current = window.update(.6, .32, "held", std::chrono::milliseconds{i * 20}, config);
+        assert(std::abs(current - previous) < .015);
+        previous = current;
+    }
+    require_close(previous, .85);
+}
+
+void test_orbit_suppression_survives_delivery_pause() {
+    for (const bool activity : {false, true}) {
+        MotionEngine engine;
+        engine.set_axis_travel_preference(0, {true, .15, .85, 4});
+        auto f = orthogonal_frame(); f.l0_reference_length = true; f.l0_activity_window = activity;
+        EngineSnapshot output;
+        for (int i = 0; i < 1000; ++i) {
+            const auto t = i * .02, angle = t * 2 * std::numbers::pi;
+            const bool orbit = t >= 8;
+            f.participants[1].bones["M_Gen"].position = {orbit ? .08 * std::cos(angle) : 0,
+                .5 + .015 * std::sin(angle), orbit ? .08 * std::sin(angle) : 0};
+            f.monotonic_time = std::chrono::milliseconds{i * 20};
+            output = engine.process(f);
+        }
+        const auto before = output.device_axes[0];
+        f.monotonic_time += std::chrono::milliseconds{300};
+        require_close(engine.process(f).device_axes[0], before);
+        // A duplicated source timestamp must not reactivate a cached gain.
+        require_close(engine.process(f).device_axes[0], before);
+    }
+}
+
+void test_preferred_travel_relearns_sustained_motion_change() {
+    MotionEngine engine;
+    engine.set_axis_travel_preference(0, {true, .15, .85, 4});
+    auto f = orthogonal_frame(); f.l0_reference_length = true;
+    double low = 1, high = 0, previous = .5;
+    for (int i = 0; i <= 2000; ++i) {
+        const auto t = i * .02;
+        const auto value = (t < 10 ? .2 : .7) + .02 * std::sin(t * 2 * std::numbers::pi);
+        const auto output = process_l0(engine, f, value, i * 20);
+        if (t >= 12) assert(std::abs(output.device_axes[0] - previous) < .1);
+        if (t >= 30) { low = std::min(low, output.device_axes[0]); high = std::max(high, output.device_axes[0]); }
+        previous = output.device_axes[0];
+    }
+    assert(high - low > .15);
+    assert(high < .4 && low > .1);
+}
+
 EngineSnapshot process_l1(MotionEngine& engine, MotionFrame& frame, const double value, const int milliseconds) {
     // The synthetic frame's reference-forward direction is -Z and the
     // default lateral range is +/-0.15 m.
@@ -1103,6 +1167,9 @@ int main() {
     test_activity_window_retains_compound_loops();
     test_l0_preference_follows_dominant_motion_including_cached_profiles();
     test_l0_preference_gate_observes_rotation_and_active_axis_mask();
+    test_activity_preference_switch_changes_held_pose_smoothly();
+    test_orbit_suppression_survives_delivery_pause();
+    test_preferred_travel_relearns_sustained_motion_change();
     test_l0_preferred_travel_is_disabled_by_default();
     test_l0_preferred_travel_expands_only_after_stable_loop();
     test_l0_preferred_travel_never_shrinks_large_motion();

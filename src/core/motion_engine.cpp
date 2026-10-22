@@ -398,6 +398,7 @@ void MotionEngine::reset_axis_travel_live_state(const std::size_t axis, const st
     auto& runtime = travel_runtime_[axis];
     runtime.profile_key = profile_key;
     runtime.profile.reset();
+    runtime.previous_profile.reset();
     runtime.transition_at.reset();
     runtime.has_sample = false;
     runtime.anchor = 0.0;
@@ -447,7 +448,22 @@ void MotionEngine::record_axis_turning_point(const std::size_t axis, const doubl
     runtime.status.stable_half_strokes = static_cast<unsigned int>(stable_travels.size());
     if (stable_travels.size() < kTravelRequiredStableHalfStrokes) return;
 
-    runtime.profile = PreferredTravelProfile{median(stable_centers), median(stable_travels)};
+    const auto candidate_center = median(stable_centers);
+    std::vector<double> coherent_centers, coherent_travels;
+    for (std::size_t i = 0; i < stable_centers.size(); ++i) {
+        if (std::abs(stable_centers[i] - candidate_center) <= tolerance) {
+            coherent_centers.push_back(stable_centers[i]);
+            coherent_travels.push_back(stable_travels[i]);
+        }
+    }
+    if (coherent_centers.size() < kTravelRequiredStableHalfStrokes) return;
+    if (runtime.transition_at && now - *runtime.transition_at < kTravelTransitionDuration) return;
+    const PreferredTravelProfile candidate{median(coherent_centers), median(coherent_travels)};
+    runtime.half_strokes.clear();
+    if (runtime.profile && std::abs(candidate.center - runtime.profile->center) <= tolerance
+        && std::abs(candidate.travel - runtime.profile->travel) <= tolerance) return;
+    runtime.previous_profile = runtime.profile;
+    runtime.profile = candidate;
     runtime.cache[runtime.profile_key] = *runtime.profile;
     runtime.transition_at = now;
     // Manual Gain must begin observing the newly expanded primary motion,
@@ -465,14 +481,16 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
     }
     if (profile_key != runtime.profile_key) reset_axis_travel_live_state(axis, profile_key);
 
-    if (expansion_weight < 0.95 && !runtime.profile) {
+    if (expansion_weight < 0.95) {
         runtime.has_sample = false; runtime.direction = 0;
         runtime.last_turning_point.reset(); runtime.half_strokes.clear();
-        runtime.status = {PreferredTravelState::Learning, 0.0, 1.0, 0};
-        return value;
+        if (!runtime.profile) {
+            runtime.status = {PreferredTravelState::Learning, 0.0, 1.0, 0};
+            return value;
+        }
     }
 
-    if (!runtime.profile) {
+    if (expansion_weight >= 0.95) {
         if (!runtime.has_sample) {
             runtime.has_sample = true;
             runtime.anchor = value;
@@ -519,7 +537,8 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
     const auto target_center = enlarging
         ? config.preferred_minimum + expanded_travel * 0.5
         : runtime.profile->center;
-    runtime.optimized_center = runtime.profile->center + (target_center - runtime.profile->center) * expansion_weight;
+    const auto optimized_center = runtime.profile->center + (target_center - runtime.profile->center) * expansion_weight;
+    runtime.optimized_center = optimized_center;
     const auto optimized = value + (clamp01(target_center + (value - runtime.profile->center) * gain) - value) * expansion_weight;
     runtime.status.observed_travel = source_travel;
     runtime.status.applied_gain = 1.0 + (gain - 1.0) * expansion_weight;
@@ -530,8 +549,24 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
     const auto elapsed = std::max(std::chrono::microseconds::zero(), now - *runtime.transition_at);
     const auto blend = smoothstep01(static_cast<double>(elapsed.count()) /
                                     static_cast<double>(kTravelTransitionDuration.count()));
-    if (elapsed >= kTravelTransitionDuration) runtime.transition_at.reset();
-    return value + (optimized - value) * blend;
+    auto previous_value = value;
+    auto previous_center = runtime.profile->center;
+    auto previous_gain = 1.0;
+    if (runtime.previous_profile) {
+        const auto& previous = *runtime.previous_profile;
+        previous_gain = std::clamp(preferred_travel / std::max(previous.travel, kEpsilon), 1.0, config.maximum_gain);
+        const auto center = previous_gain > 1.0 + kEpsilon
+            ? config.preferred_minimum + previous.travel * previous_gain * 0.5 : previous.center;
+        previous_value += (clamp01(center + (value - previous.center) * previous_gain) - value) * expansion_weight;
+        previous_center = previous.center + (center - previous.center) * expansion_weight;
+        previous_gain = 1.0 + (previous_gain - 1.0) * expansion_weight;
+    }
+    runtime.optimized_center = previous_center + (optimized_center - previous_center) * blend;
+    runtime.status.applied_gain = previous_gain + (runtime.status.applied_gain - previous_gain) * blend;
+    if (elapsed >= kTravelTransitionDuration) {
+        runtime.transition_at.reset(); runtime.previous_profile.reset();
+    }
+    return previous_value + (optimized - previous_value) * blend;
 }
 
 std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) {

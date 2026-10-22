@@ -25,6 +25,16 @@ public:
             from_natural_span_ = natural_span_ = initial_span_;
             window_started_ = now; window_low_ = window_high_ = value;
         }
+        if (previous_config_ && learned_
+            && (previous_config_->enabled != config.enabled
+                || previous_config_->preferred_minimum != config.preferred_minimum
+                || previous_config_->preferred_maximum != config.preferred_maximum
+                || previous_config_->maximum_gain != config.maximum_gain)) {
+            // Settings must take effect even if the animation holds a pose.
+            // Start from the current mapping rather than waiting for a turn.
+            set_window(center_, observed_travel_, now, config, true);
+        }
+        previous_config_ = config;
         previous_time_ = now;
         window_low_ = std::min(window_low_, value); window_high_ = std::max(window_high_, value);
         const auto hysteresis = std::max(0.0005, initial_span_ * 0.008);
@@ -113,14 +123,14 @@ private:
         half_strokes_.clear();
     }
     void set_window(double next_center, double travel, std::chrono::microseconds now,
-                    const PreferredTravelConfig& config) {
+                    const PreferredTravelConfig& config, bool force = false) {
         observed_travel_ = travel;
         const auto desired_travel = config.enabled ? config.preferred_maximum - config.preferred_minimum : 0.8;
         const auto desired_span = observed_travel_ / std::max(desired_travel, 0.1);
         const auto next_span = std::max(desired_span, initial_span_ / (config.enabled ? config.maximum_gain : 1.0));
         const auto next_natural_span = std::max(observed_travel_ / 0.8, initial_span_);
         const auto next_output_center = config.enabled ? (config.preferred_minimum + config.preferred_maximum) * 0.5 : 0.5;
-        if (!learned_ || std::abs(next_center - center_) > initial_span_ * 0.05
+        if (force || !learned_ || std::abs(next_center - center_) > initial_span_ * 0.05
             || std::abs(next_span - span_) > span_ * 0.1 || next_output_center != output_center_) {
             const auto current = mapping(now);
             from_natural_span_ = natural_span(now); natural_span_ = next_natural_span;
@@ -139,6 +149,7 @@ private:
     std::chrono::microseconds previous_time_{};
     std::chrono::microseconds window_started_{};
     std::optional<std::chrono::microseconds> transition_;
+    std::optional<PreferredTravelConfig> previous_config_;
     double initial_span_{1.0}, from_center_{}, center_{}, from_span_{1.0}, span_{1.0};
     double from_natural_span_{1.0}, natural_span_{1.0};
     double from_output_center_{0.5}, output_center_{0.5};
