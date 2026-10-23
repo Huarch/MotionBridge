@@ -543,7 +543,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: root.axisIndex === 0
                 enabled: root.preferredTravelEnabled
-                Label { text: qsTr("DYNAMIC TRAVEL"); color: root.secondaryText; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.5 }
+                Label { text: qsTr("DYNAMIC VARIATION"); color: root.secondaryText; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.5 }
                 Item { Layout.fillWidth: true }
                 CompactToggle {
                     checked: root.dynamicTravelEnabled
@@ -585,7 +585,7 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 text: root.axisIndex === 0
-                    ? qsTr("Maps the learned endpoints to this interval. Dynamic travel smoothly varies L0 depth and range over eight game cycles.")
+                    ? qsTr("Maps the learned endpoints to this interval. Dynamic variation smoothly changes L0 depth and range over eight game cycles.")
                     : qsTr("Maps the learned stable endpoints to this preferred interval. Extra motion keeps the remaining headroom.")
                 wrapMode: Text.WordWrap
                 color: root.mutedText
