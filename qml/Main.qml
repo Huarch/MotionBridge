@@ -55,9 +55,6 @@ ApplicationWindow {
         if (visibility === Window.Maximized) return
         const titleAnchorX = x
         const titleAnchorY = y
-        const targetWidth = tuningExpanded ? 1160
-                          : connectionExpanded ? 960
-                          : 860
         // These workspaces have fixed layouts. Using their asynchronous
         // implicitHeight here can capture an intermediate value immediately
         // after visibility changes and leave the panel clipped. Keep explicit
@@ -66,22 +63,16 @@ ApplicationWindow {
                            : connectionExpanded ? 540
                            : tuningExpanded ? 700
                            : 190
-        const targetMinimumWidth = tuningExpanded ? 980
-                                 : connectionExpanded ? 860
-                                 : 800
         const area = screen ? screen.availableGeometry : null
-        const fittedWidth = area && area.width > 0 ? Math.min(targetWidth, Math.max(800, area.width - 12)) : targetWidth
         const fittedHeight = area && area.height > 0 ? Math.min(targetHeight, Math.max(186, area.height - 12)) : targetHeight
         // The expanded workspace is scrollable, so let the outer window fit
         // the usable desktop at high DPI instead of extending under the
         // taskbar. This is especially relevant at Windows 150% scaling.
-        minimumWidth = Math.min(targetMinimumWidth, fittedWidth)
         minimumHeight = expanded ? fittedHeight : 186
-        width = fittedWidth
         height = fittedHeight
-        // Keep the custom title bar fixed and grow the workspaces to the right
-        // and downward. Re-centering here can push the only drag surface above
-        // the desktop when the compact window is close to the top edge.
+        // Preserve the user's current width. The expanded layouts already
+        // reflow between two and three columns, so opening a workspace should
+        // only grow the window downward.
         x = titleAnchorX
         y = titleAnchorY
         keepTitleBarVisible(window, 46)
