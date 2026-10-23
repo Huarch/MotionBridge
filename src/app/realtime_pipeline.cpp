@@ -206,6 +206,29 @@ void RealtimePipeline::set_axis_preferred_travel_range(const int axis, const dou
     publish_axis_travel_preferences();
 }
 
+void RealtimePipeline::set_l0_dynamic_travel_enabled(const bool enabled) {
+    auto config = engine_.l0_dynamic_travel_config();
+    if (config.enabled == enabled) return;
+    config.enabled = enabled;
+    engine_.set_l0_dynamic_travel(config);
+    auto settings = motion_bridge_settings();
+    settings.setValue("motion/L0/preferredTravelDynamicEnabled", enabled);
+    last_ui_snapshot_.reset();
+    publish_axis_travel_preferences();
+}
+
+void RealtimePipeline::set_l0_dynamic_travel_strength(const double percent) {
+    auto config = engine_.l0_dynamic_travel_config();
+    const auto strength = std::clamp(percent, 0.0, 45.0) / 100.0;
+    if (std::abs(config.strength - strength) < 0.0001) return;
+    config.strength = strength;
+    engine_.set_l0_dynamic_travel(config);
+    auto settings = motion_bridge_settings();
+    settings.setValue("motion/L0/preferredTravelDynamicStrength", static_cast<int>(std::lround(strength * 10000.0)));
+    last_ui_snapshot_.reset();
+    publish_axis_travel_preferences();
+}
+
 void RealtimePipeline::reset_axis_travel_learning(const int axis) {
     if (axis < 0 || axis >= 6) return;
     engine_.reset_axis_travel_learning(static_cast<std::size_t>(axis));
@@ -701,6 +724,11 @@ void RealtimePipeline::load_settings() {
         travel.maximum_gain = axis < 3 ? 4.0 : 2.0;
         engine_.set_axis_travel_preference(axis, travel);
     }
+    auto dynamic_travel = engine_.l0_dynamic_travel_config();
+    dynamic_travel.enabled = settings.value("motion/L0/preferredTravelDynamicEnabled", true).toBool();
+    dynamic_travel.strength = static_cast<double>(std::clamp(
+        settings.value("motion/L0/preferredTravelDynamicStrength", 2500).toInt(), 0, 4500)) / 10000.0;
+    engine_.set_l0_dynamic_travel(dynamic_travel);
     auto tuning = engine_.axis_tuning();
     for (int index = 0; index < 6; ++index) {
         auto& item = tuning[static_cast<std::size_t>(index)]; const auto axis_name = QString::fromLatin1(kAxisNames[static_cast<std::size_t>(index)]);
@@ -749,13 +777,18 @@ void RealtimePipeline::publish_axis_ranges() {
 
 void RealtimePipeline::publish_axis_travel_preferences() {
     QVariantList preferences;
+    const auto& dynamic = engine_.l0_dynamic_travel_config();
+    std::size_t axis = 0;
     for (const auto& config : engine_.axis_travel_preferences()) {
         preferences.push_back(QVariantMap{
             {"enabled", config.enabled},
             {"preferredMinimum", config.preferred_minimum * 100.0},
             {"preferredMaximum", config.preferred_maximum * 100.0},
             {"maximumGain", config.maximum_gain},
+            {"dynamicEnabled", axis == 0 && dynamic.enabled},
+            {"dynamicStrength", axis == 0 ? dynamic.strength * 100.0 : 0.0},
         });
+        ++axis;
     }
     emit axis_travel_preferences_changed(preferences);
 }

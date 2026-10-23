@@ -346,6 +346,7 @@ void MotionEngine::reset_binding_state() {
 }
 void MotionEngine::reset_live_binding_state() {
     l0_preference_gate_.reset();
+    l0_dynamic_travel_.reset();
     activity_window_.reset();
     stroke_phase_tracker_.reset();
     auxiliary_axis_hold_.reset();
@@ -376,14 +377,23 @@ void MotionEngine::set_axis_travel_preference(const std::size_t axis, PreferredT
     const auto maximum_allowed_gain = axis < 3 ? 4.0 : 2.0;
     config.maximum_gain = std::clamp(config.maximum_gain, 1.0, maximum_allowed_gain);
     travel_configs_[axis] = config;
+    if (axis == 0) l0_dynamic_travel_.reset();
     if (!config.enabled) {
         travel_runtime_[axis].status = {};
         travel_runtime_[axis].optimized_center.reset();
     }
 }
+void MotionEngine::set_l0_dynamic_travel(L0DynamicTravelConfig config) {
+    config.strength = std::clamp(config.strength, 0.0, 0.45);
+    if (config.enabled != l0_dynamic_travel_config_.enabled
+        || std::abs(config.strength - l0_dynamic_travel_config_.strength) > kEpsilon) {
+        l0_dynamic_travel_.reset();
+    }
+    l0_dynamic_travel_config_ = config;
+}
 void MotionEngine::reset_axis_travel_learning(const std::size_t axis) {
     if (axis >= travel_runtime_.size()) return;
-    if (axis == 0) activity_window_.reset();
+    if (axis == 0) { activity_window_.reset(); l0_dynamic_travel_.reset(); }
     auto& runtime = travel_runtime_[axis];
     if (!runtime.profile_key.empty()) runtime.cache.erase(runtime.profile_key);
     const auto active_key = runtime.profile_key;
@@ -393,6 +403,7 @@ const ContactConfig& MotionEngine::contact_config() const noexcept { return cont
 const std::string& MotionEngine::motion_binding_key() const noexcept { return angle_binding_key_; }
 const std::array<AxisTuning, 6>& MotionEngine::axis_tuning() const noexcept { return tuning_; }
 const std::array<PreferredTravelConfig, 6>& MotionEngine::axis_travel_preferences() const noexcept { return travel_configs_; }
+const L0DynamicTravelConfig& MotionEngine::l0_dynamic_travel_config() const noexcept { return l0_dynamic_travel_config_; }
 
 void MotionEngine::reset_axis_travel_live_state(const std::size_t axis, const std::string& profile_key) {
     auto& runtime = travel_runtime_[axis];
@@ -820,6 +831,13 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             ? optimize_axis(index, raw[index], travel_profile_key, learning_time, index == 0 ? l0_expansion_weight : 1.0)
             : 0.5;
     }
+    auto dynamic_travel = l0_dynamic_travel_config_;
+    dynamic_travel.enabled = dynamic_travel.enabled && travel_configs_[0].enabled
+        && frame.active_axes[0]
+        && travel_runtime_[0].status.state != PreferredTravelState::Disabled
+        && travel_runtime_[0].status.state != PreferredTravelState::Learning;
+    raw[0] = l0_dynamic_travel_.update(raw[0], dynamic_travel, l0_expansion_weight,
+        learning_clock + "|" + travel_profile_key);
     std::array<PreferredTravelStatus, 6> travel_statuses;
     for (std::size_t index = 0; index < travel_statuses.size(); ++index) {
         travel_statuses[index] = travel_runtime_[index].status;

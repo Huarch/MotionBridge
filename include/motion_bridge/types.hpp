@@ -189,6 +189,13 @@ struct PreferredTravelConfig {
     double maximum_gain{4.0};
 };
 
+struct L0DynamicTravelConfig {
+    bool enabled{};
+    // Fraction of the learned preferred span that may be removed from one
+    // endpoint. The engine clamps this to 45%, leaving a useful stroke.
+    double strength{0.25};
+};
+
 struct PreferredTravelStatus {
     PreferredTravelState state{PreferredTravelState::Disabled};
     double observed_travel{};

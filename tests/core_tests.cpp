@@ -650,6 +650,64 @@ void test_l0_preference_gate_observes_rotation_and_active_axis_mask() {
     }
 }
 
+void test_l0_dynamic_travel_is_regular_and_keeps_source_reversals() {
+    L0DynamicTravel dynamic;
+    const L0DynamicTravelConfig config{true, 0.25};
+    std::vector<double> cycle_lows, cycle_highs;
+    double previous_input = 0.15, previous_output = 0.15;
+    int input_turns = 0, output_turns = 0, input_direction = 0, output_direction = 0;
+    for (int cycle = 0; cycle < 18; ++cycle) {
+        double low = 1.0, high = 0.0;
+        for (int sample = 0; sample <= 200; ++sample) {
+            const auto fraction = sample <= 100 ? sample / 100.0 : (200 - sample) / 100.0;
+            const auto input = 0.15 + 0.70 * fraction;
+            const auto output = dynamic.update(input, config, 1.0, "regular");
+            assert(output >= 0.1499 && output <= 0.8501);
+            assert(std::abs(output - previous_output) < 0.025);
+            if (cycle >= 2) {
+                low = std::min(low, output); high = std::max(high, output);
+                const auto next_input_direction = input > previous_input ? 1 : input < previous_input ? -1 : input_direction;
+                const auto next_output_direction = output > previous_output ? 1 : output < previous_output ? -1 : output_direction;
+                if (input_direction && next_input_direction != input_direction) ++input_turns;
+                if (output_direction && next_output_direction != output_direction) ++output_turns;
+                input_direction = next_input_direction; output_direction = next_output_direction;
+            }
+            previous_input = input; previous_output = output;
+        }
+        if (cycle >= 2) { cycle_lows.push_back(low); cycle_highs.push_back(high); }
+    }
+    const auto [lowest_low, highest_low] = std::minmax_element(cycle_lows.begin(), cycle_lows.end());
+    const auto [lowest_high, highest_high] = std::minmax_element(cycle_highs.begin(), cycle_highs.end());
+    assert(*highest_low - *lowest_low > 0.12);
+    assert(*highest_high - *lowest_high > 0.12);
+    assert(std::abs(input_turns - output_turns) <= 1);
+
+    const auto held = dynamic.update(previous_input, config, 1.0, "regular");
+    require_close(dynamic.update(previous_input, config, 1.0, "regular"), held);
+    require_close(dynamic.update(previous_input, config, 0.0, "regular"), previous_input);
+}
+
+void test_l0_dynamic_travel_runs_after_preferred_mapping() {
+    MotionEngine fixed, dynamic;
+    fixed.set_axis_travel_preference(0, {true, 0.15, 0.85, 4.0});
+    dynamic.set_axis_travel_preference(0, {true, 0.15, 0.85, 4.0});
+    dynamic.set_l0_dynamic_travel({true, 0.25});
+    auto fixed_frame = orthogonal_frame(), dynamic_frame = fixed_frame;
+    fixed_frame.l0_reference_length = dynamic_frame.l0_reference_length = true;
+    double maximum_difference = 0.0;
+    for (int sample = 0; sample <= 1800; ++sample) {
+        const auto source = 0.5 + 0.05 * std::sin(sample * .02 * 2 * std::numbers::pi);
+        const auto fixed_output = process_l0(fixed, fixed_frame, source, sample * 20);
+        const auto dynamic_output = process_l0(dynamic, dynamic_frame, source, sample * 20);
+        if (sample >= 600) {
+            maximum_difference = std::max(maximum_difference,
+                std::abs(dynamic_output.raw_axes[0] - fixed_output.raw_axes[0]));
+            assert(dynamic_output.raw_axes[0] >= 0.149 && dynamic_output.raw_axes[0] <= 0.851);
+        }
+    }
+    assert(maximum_difference > 0.06);
+}
+
 void test_activity_preference_switch_changes_held_pose_smoothly() {
     ActivityWindow window;
     PreferredTravelConfig config{true, .15, .85, 4};
@@ -1186,6 +1244,8 @@ int main() {
     test_activity_window_retains_compound_loops();
     test_l0_preference_follows_dominant_motion_including_cached_profiles();
     test_l0_preference_gate_observes_rotation_and_active_axis_mask();
+    test_l0_dynamic_travel_is_regular_and_keeps_source_reversals();
+    test_l0_dynamic_travel_runs_after_preferred_mapping();
     test_activity_preference_switch_changes_held_pose_smoothly();
     test_orbit_suppression_survives_delivery_pause();
     test_preferred_travel_relearns_sustained_motion_change();

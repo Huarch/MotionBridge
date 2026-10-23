@@ -5,6 +5,7 @@
 #include "motion_bridge/auxiliary_axis_hold.hpp"
 #include "motion_bridge/activity_window.hpp"
 #include "motion_bridge/l0_preference_gate.hpp"
+#include "motion_bridge/l0_dynamic_travel.hpp"
 
 #include <chrono>
 #include <optional>
@@ -23,12 +24,14 @@ public:
     void set_axis_tuning(std::array<AxisTuning, 6> tuning);
     void set_axis_return_position(std::size_t axis, double position);
     void set_axis_travel_preference(std::size_t axis, PreferredTravelConfig config);
+    void set_l0_dynamic_travel(L0DynamicTravelConfig config);
     void reset_axis_travel_learning(std::size_t axis);
     void reset_binding_state();
     [[nodiscard]] const ContactConfig& contact_config() const noexcept;
     [[nodiscard]] const std::string& motion_binding_key() const noexcept;
     [[nodiscard]] const std::array<AxisTuning, 6>& axis_tuning() const noexcept;
     [[nodiscard]] const std::array<PreferredTravelConfig, 6>& axis_travel_preferences() const noexcept;
+    [[nodiscard]] const L0DynamicTravelConfig& l0_dynamic_travel_config() const noexcept;
 
     [[nodiscard]] EngineSnapshot process(const MotionFrame& frame);
     [[nodiscard]] EngineSnapshot process_missing(std::chrono::microseconds now);
@@ -88,6 +91,8 @@ private:
     AuxiliaryAxisHold auxiliary_axis_hold_;
     ActivityWindow activity_window_;
     L0PreferenceGate l0_preference_gate_;
+    L0DynamicTravelConfig l0_dynamic_travel_config_{};
+    L0DynamicTravel l0_dynamic_travel_;
     std::string learning_clock_key_;
     std::optional<std::chrono::microseconds> previous_learning_time_;
 };

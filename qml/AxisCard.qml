@@ -42,6 +42,8 @@ Rectangle {
     readonly property real preferredMinimum: travelPreference && travelPreference.preferredMinimum !== undefined ? travelPreference.preferredMinimum : (axisIndex === 0 ? 0 : 20)
     readonly property real preferredMaximum: travelPreference && travelPreference.preferredMaximum !== undefined ? travelPreference.preferredMaximum : (axisIndex === 0 ? 60 : 80)
     readonly property real preferredTravelMaximumGain: travelPreference && travelPreference.maximumGain !== undefined ? travelPreference.maximumGain : (axisIndex < 3 ? 4.0 : 2.0)
+    readonly property bool dynamicTravelEnabled: axisIndex === 0 && travelPreference && travelPreference.dynamicEnabled === true
+    readonly property real dynamicTravelStrength: axisIndex === 0 && travelPreference && travelPreference.dynamicStrength !== undefined ? travelPreference.dynamicStrength : 25
     readonly property string preferredTravelState: travelStatus && travelStatus.state !== undefined ? travelStatus.state : "disabled"
     readonly property real observedTravel: travelStatus && travelStatus.observedTravel !== undefined ? travelStatus.observedTravel : 0
     readonly property real automaticGain: travelStatus && travelStatus.automaticGain !== undefined ? travelStatus.automaticGain : 1.0
@@ -537,6 +539,34 @@ Rectangle {
                     onValueModified: (nextValue) => root.controller.set_axis_preferred_travel_range(root.axisIndex, root.preferredMinimum, nextValue)
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.axisIndex === 0
+                enabled: root.preferredTravelEnabled
+                Label { text: qsTr("DYNAMIC TRAVEL"); color: root.secondaryText; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.5 }
+                Item { Layout.fillWidth: true }
+                CompactToggle {
+                    checked: root.dynamicTravelEnabled
+                    onToggled: root.controller.set_l0_dynamic_travel_enabled(checked)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.axisIndex === 0
+                enabled: root.preferredTravelEnabled && root.dynamicTravelEnabled
+                Label { text: qsTr("VARIATION"); color: root.secondaryText; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.5 }
+                Item { Layout.fillWidth: true }
+                StableStepper {
+                    Layout.preferredWidth: 112
+                    from: 0; to: 45; stepSize: 1
+                    value: root.dynamicTravelStrength
+                    decimals: 0
+                    suffixText: "%"
+                    numberWidth: 42
+                    suffixWidth: 10
+                    onValueModified: (nextValue) => root.controller.set_l0_dynamic_travel_strength(nextValue)
+                }
+            }
             Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: 1
                 color: root.darkTheme ? "#293547" : "#E0E6ED"
@@ -554,7 +584,9 @@ Rectangle {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Maps the learned stable endpoints to this preferred interval. Extra motion keeps the remaining headroom.")
+                text: root.axisIndex === 0
+                    ? qsTr("Maps the learned endpoints to this interval. Dynamic travel smoothly varies L0 depth and range over eight game cycles.")
+                    : qsTr("Maps the learned stable endpoints to this preferred interval. Extra motion keeps the remaining headroom.")
                 wrapMode: Text.WordWrap
                 color: root.mutedText
                 font.pixelSize: 9

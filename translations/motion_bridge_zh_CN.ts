@@ -114,6 +114,21 @@
         <translation>最大值</translation>
     </message>
     <message>
+        <location filename="../qml/AxisCard.qml" line="549"/>
+        <source>DYNAMIC TRAVEL</source>
+        <translation>动态行程</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisCard.qml" line="561"/>
+        <source>VARIATION</source>
+        <translation>变化强度</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisCard.qml" line="590"/>
+        <source>Maps the learned endpoints to this interval. Dynamic travel smoothly varies L0 depth and range over eight game cycles.</source>
+        <translation>将识别到的端点映射到此区间；动态行程按八个游戏往复平滑改变 L0 的深浅与幅度。</translation>
+    </message>
+    <message>
         <location filename="../qml/AxisCard.qml" line="539"/>
         <source>Maps the learned stable endpoints to this preferred interval. Extra motion keeps the remaining headroom.</source>
         <translation>将识别到的稳定端点映射到偏好区间，额外动作继续使用剩余余量。</translation>

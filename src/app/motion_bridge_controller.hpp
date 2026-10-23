@@ -118,6 +118,8 @@ public:
     Q_INVOKABLE void set_axis_range(int axis, double minimum, double maximum);
     Q_INVOKABLE void set_axis_preferred_travel_enabled(int axis, bool enabled);
     Q_INVOKABLE void set_axis_preferred_travel_range(int axis, double minimum_percent, double maximum_percent);
+    Q_INVOKABLE void set_l0_dynamic_travel_enabled(bool enabled);
+    Q_INVOKABLE void set_l0_dynamic_travel_strength(double percent);
     Q_INVOKABLE void reset_axis_travel_learning(int axis);
     Q_INVOKABLE void set_safety_distance_enabled(bool enabled);
     Q_INVOKABLE void set_safety_distance_cm(double centimeters);
