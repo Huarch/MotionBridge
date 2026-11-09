@@ -120,15 +120,11 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
             const auto axis=unit(sub(reference.bones.at("Penis02").position,origin));
             const double span=length(sub(reference.bones.at("Penis09").position,origin));
             if(!axis||!std::isfinite(span)||span<=1e-5) {incomplete=true;continue;}
-            const auto support=reference.bones.at("M_Hips").rotation;
-            const auto support_right=rotate(support,{-1,0,0});
-            auto right=unit(sub(support_right,mul(*axis,dot(support_right,*axis))));
-            if(!right) {
-                const auto up=rotate(support,{0,1,0});
-                right=unit(sub(up,mul(*axis,dot(up,*axis))));
-            }
-            if(!right) continue;
-            const auto forward=cross(*right,*axis);
+            auto reference_frame=metadata;
+            reference_frame.reference_plane=spec.plane?spec.plane:source.reference_plane;
+            auto basis_config=contact;basis_config.support_bone="M_Hips";
+            const auto basis=MotionEngine::reference_basis(reference_frame,reference,*axis,basis_config);
+            if(!basis) {incomplete=true;continue;}
             for(const auto& owner:source.participants) {
                 if(owner.stable_key==ref.stable_key) continue;
                 auto surfaces=owner.target_frames;
@@ -138,7 +134,10 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                         if(surface.contact_semantic=="left_foot") left_foot=&surface;
                         if(surface.contact_semantic=="right_foot") right_foot=&surface;
                     }
-                    if(left_foot&&right_foot) {
+                    // A composite stores one secondary bone, without a second
+                    // origin offset. Keep calibrated offset feet individual.
+                    if(left_foot&&right_foot&&left_foot->origin_mode.empty()&&right_foot->origin_mode.empty()
+                        &&length(left_foot->origin_offset_meters)<1e-8&&length(right_foot->origin_offset_meters)<1e-8) {
                         const auto left=owner.bones.find(left_foot->origin_bone),right=owner.bones.find(right_foot->origin_bone);
                         const auto within=[&](Vec3 p) {
                             const auto delta=sub(p,origin);const double t=std::clamp(dot(delta,*axis),0.0,span);
@@ -153,20 +152,10 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                 for(const auto& surface:surfaces) {
                     const auto part=std::find(kContactParts.begin(),kContactParts.end(),surface.contact_semantic);
                     if(part==kContactParts.end()||!config_.enabled[static_cast<std::size_t>(part-kContactParts.begin())]) continue;
-                    const auto center=owner.bones.find(surface.origin_bone);
                     const auto point=owner.bones.find(surface.source_bone);
-                    if(center==owner.bones.end()||point==owner.bones.end()) {incomplete=true;continue;}
-                    auto anchor=center->second.position;
-                    if(surface.origin_mode=="lateral_midpoint") {
-                        const auto l=owner.bones.find(surface.left_bone),r=owner.bones.find(surface.right_bone);
-                        if(l==owner.bones.end()||r==owner.bones.end()) {incomplete=true;continue;}
-                        anchor=mul(add(l->second.position,r->second.position),0.5);
-                    }
-                    if(!surface.secondary_origin_bone.empty()) {
-                        const auto other=owner.bones.find(surface.secondary_origin_bone);
-                        if(other==owner.bones.end()) {incomplete=true;continue;}
-                        anchor=mul(add(anchor,other->second.position),0.5);
-                    }
+                    const auto geometry=MotionEngine::target_geometry(owner,surface);
+                    if(!geometry||point==owner.bones.end()) {incomplete=true;continue;}
+                    const auto anchor=geometry->origin;
                     if(!finite(anchor)) {incomplete=true;continue;}
                     if(candidates.size()>=256) {reset();status_.reason="candidate_limit";return std::nullopt;}
                     Candidate c;
@@ -190,21 +179,24 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     if(!evaluated.contact.valid) {incomplete=true;continue;}
                     const auto delta=sub(anchor,origin); const double axial=dot(delta,*axis);
                     const double radial=length(sub(delta,mul(*axis,axial)));
-                    const double end_distance=std::max({0.0,-evaluated.contact.axial_meters,evaluated.contact.axial_meters-span});
-                    c.distance=std::hypot(evaluated.contact.radial_meters,end_distance);
+                    const double end_distance=std::max({0.0,-axial,axial-span});
+                    c.distance=std::hypot(radial,end_distance);
                     c.hit=evaluated.contact.contact_valid&&c.distance<=config_.maximum_distance_meters;
                     double alignment=1.0;
-                    const auto left=owner.bones.find(surface.left_bone),right_marker=owner.bones.find(surface.right_bone),front=owner.bones.find(surface.forward_bone);
-                    if(left!=owner.bones.end()&&right_marker!=owner.bones.end()&&front!=owner.bones.end()) {
-                        const auto normal=unit(cross(sub(right_marker->second.position,left->second.position),sub(front->second.position,anchor)));
-                        if(normal) alignment=std::abs(dot(*normal,*axis));
-                    }
+                    if(geometry->normal) alignment=std::abs(dot(*geometry->normal,*axis));
                     const bool entrance=surface.contact_semantic=="vaginal_origin"||surface.contact_semantic=="anal_origin"||surface.contact_semantic=="mouth_origin";
                     if(entrance&&alignment<0.25) c.hit=false;
                     if(!evaluated.contact.rotation_valid) for(std::size_t i=3;i<6;++i) c.frame.active_axes[i]=false;
-                    c.input.values={1-evaluated.contact.axial_meters/span,0.5+dot(delta,*right)/(2*std::max(1e-5,contact.lateral_range_meters)),
-                        0.5+dot(delta,forward)/(2*std::max(1e-5,contact.lateral_range_meters)),
-                        0.5+evaluated.contact.twist_degrees/180,0.5+evaluated.contact.roll_degrees/60,0.5+evaluated.contact.pitch_degrees/60};
+                    const double lateral_range=geometry->semantic_contact?span*.5:contact.lateral_range_meters;
+                    double depth=evaluated.contact.axial_meters/span;
+                    if(contact.invert_l0!=c.frame.direct_l0_inverted) depth=1-depth;
+                    // Preserve Standard's axis signs and units, without
+                    // clamping far poses: Driven still needs their velocity.
+                    c.input.values={depth,0.5+dot(delta,basis->forward)/(2*std::max(1e-5,lateral_range)),
+                        0.5+dot(delta,basis->right)/(2*std::max(1e-5,lateral_range)),
+                        0.5+evaluated.contact.twist_degrees/(2*std::max(1e-5,contact.twist_range_degrees)),
+                        0.5+evaluated.contact.roll_degrees/(2*std::max(1e-5,contact.tilt_range_degrees)),
+                        0.5+evaluated.contact.pitch_degrees/(2*std::max(1e-5,contact.tilt_range_degrees))};
                     auto& h=history_[c.key];
                     const double age=seconds(time-h.time);
                     if(h.time.count()>0&&age>0&&age<0.25) {
@@ -229,7 +221,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
         if(!nearest||c.distance<nearest->distance) nearest=&c;
     }
     if(best&&current&&current->hit&&best!=current) {
-        if(best->score<current->score+0.1) best=current;
+        if(best->score<current->score+0.1) {best=current;challenger_.clear();challenge_since_.reset();}
         else {
             if(challenger_!=best->key) {challenger_=best->key;challenge_since_=time;}
             if(!challenge_since_||seconds(time-*challenge_since_)<config_.confirm_seconds) best=current;

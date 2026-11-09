@@ -16,6 +16,17 @@
 
 namespace motion_bridge {
 
+struct ContactTargetGeometry {
+    Vec3 origin;
+    std::optional<Vec3> normal;
+    bool semantic_contact{};
+};
+
+struct ContactReferenceBasis {
+    Vec3 right;
+    Vec3 forward;
+};
+
 class MotionEngine {
 public:
     explicit MotionEngine(ContactConfig contact = {}, SafetyConfig safety = {});
@@ -35,6 +46,12 @@ public:
 
     [[nodiscard]] EngineSnapshot process(const MotionFrame& frame);
     [[nodiscard]] EngineSnapshot process_missing(std::chrono::microseconds now);
+    // Pure geometry shared by selection and signal generation. These calls
+    // do not tune, learn, retain a target or update the device safety state.
+    [[nodiscard]] static std::optional<ContactTargetGeometry> target_geometry(
+        const Participant& participant, const TargetContactFrame& frame);
+    [[nodiscard]] static std::optional<ContactReferenceBasis> reference_basis(
+        const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config);
 
 private:
     void reset_live_binding_state();

@@ -46,3 +46,13 @@ resets Auto's no-contact timer. Empty waiting/exit records retain their mode.
 Missing full surface calibration may use an explicitly declared position-only
 `point` from the edition's existing functional rig facts. It never borrows
 another character's plane and keeps unsupported rotations neutral.
+
+Geometry consistency checks (2026-11-10): selection now shares Standard's
+calibrated contact origins and orientation precedence. Physical distance is
+measured against the finite reference segment while retaining the engine's
+contact-validity gate. Driven uses the declared reference plane, Standard's
+axis signs and configured ranges, with unclamped pose inputs for velocity.
+Offset-calibrated feet remain individual candidates instead of forming an
+inaccurate midpoint. Interrupted challenger advantage restarts confirmation.
+The build and all 10 CTest executables pass; these checks do not establish
+live bone calibration or physical-device behavior.

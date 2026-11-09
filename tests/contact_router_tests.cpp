@@ -27,8 +27,71 @@ MotionFrame frame(double time=0.02,bool hit=true) {
     surface(t,"hand","right_hand",{0.3,0.1,0});surface(t,"foot","right_foot",{hit?0.0:0.2,0.1,0});
     f.participants={r,t};return f;
 }
+void move_surface(Participant& target,const std::string& name,Vec3 position) {
+    const auto old=target.bones.at(name).position;
+    for(const auto& suffix:{"","F","L","R"}) {
+        auto& value=target.bones.at(name+suffix).position;
+        value={value.x+position.x-old.x,value.y+position.y-old.y,value.z+position.z-old.z};
+    }
+}
+void calibrated_geometry_tests() {
+    ContactRouter router;
+    auto offset=frame();
+    move_surface(offset.participants[1],"hand",{.06,.1,0});
+    move_surface(offset.participants[1],"foot",{.02,.1,0});
+    offset.participants[1].target_frames[0].origin_offset_meters={-.06,0,0};
+    const auto selected=router.route(offset,{});
+    assert(selected&&selected->target_frame->source_bone=="hand");
+
+    // A calibrated bone basis takes precedence over unused surface landmarks.
+    auto oriented=frame();auto& target=oriented.participants[1];
+    target.bones.clear();target.target_frames.clear();
+    surface(target,"mouth","mouth_origin",{0,.1,0});
+    auto& mouth=target.target_frames[0];mouth.mode="plane_intersection";
+    mouth.orientation_bone="head";mouth.orientation_up_axis="+local_y";mouth.orientation_right_axis="+local_x";
+    target.bones["head"]=bone("head",{0,.1,0});
+    target.bones["mouthF"].position={0,.13,0};
+    router.reset();assert(router.route(oriented,{}));
+
+    // Driven and Standard must use the same declared pelvis frame.
+    auto config=router.config();config.mode=ContactDriveMode::Driven;router.configure(config);
+    std::optional<MotionFrame> driven;
+    for(int i=1;i<=50;++i) {
+        auto pose=frame(i*.02,false);auto& reference=pose.participants[0];
+        reference.bones["M_Spine1"]=bone("M_Spine1",{0,.1,0});
+        reference.bones["L_Thigh"]=bone("L_Thigh",{0,0,-.05});
+        reference.bones["R_Thigh"]=bone("R_Thigh",{0,0,.05});
+        move_surface(pose.participants[1],"foot",{0,.1,.2+i*.0008});
+        driven=router.route(pose,{});assert(driven&&driven->driven_axes);
+    }
+    assert((*driven->driven_axes)[2]>.5001);
+    assert(std::abs((*driven->driven_axes)[1]-.5)<1e-9);
+    router.configure(config);
+    for(int i=1;i<=50;++i) {
+        auto pose=frame(i*.02,false);
+        move_surface(pose.participants[1],"foot",{.2,.1+i*.0008,0});
+        driven=router.route(pose,{});assert(driven&&driven->driven_axes);
+    }
+    assert((*driven->driven_axes)[0]>.5001);
+}
+void continuous_switch_tests() {
+    ContactRouter router;auto config=router.config();config.confirm_seconds=.1;router.configure(config);
+    const auto sample=[&](double time,double hand_x) {
+        auto pose=frame(time);move_surface(pose.participants[1],"hand",{hand_x,.1,0});
+        move_surface(pose.participants[1],"foot",{.015,.1,0});
+        return router.route(pose,{});
+    };
+    assert(sample(.02,.3)->target_frame->source_bone=="foot");
+    assert(sample(.04,0)->target_frame->source_bone=="foot");
+    assert(sample(.06,.014)->target_frame->source_bone=="foot"); // Advantage was interrupted.
+    assert(sample(.08,0)->target_frame->source_bone=="foot");
+    assert(sample(.14,0)->target_frame->source_bone=="foot");
+    assert(sample(.20,0)->target_frame->source_bone=="hand");
+}
 }
 int main() {
+    calibrated_geometry_tests();
+    continuous_switch_tests();
     ContactRouter router;ContactConfig contact;
     auto selected=router.route(frame(),contact);
     assert(selected&&selected->target_frame->source_bone=="foot");

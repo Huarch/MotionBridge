@@ -326,6 +326,39 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
 
 double clamp01(const double value) noexcept { return std::clamp(value, 0.0, 1.0); }
 
+std::optional<ContactTargetGeometry> MotionEngine::target_geometry(
+    const Participant& participant, const TargetContactFrame& spec) {
+    MotionFrame frame;
+    frame.target_frame = spec;
+    const auto model = contact_model(frame, false);
+    const auto* source = bone(&participant, spec.source_bone);
+    if (!source) return {};
+    auto origin = model == ContactModel::Generic
+        ? std::optional<Vec3>{source->position} : contact_origin(spec, &participant);
+    if (!origin) return {};
+    if (model != ContactModel::Generic && model != ContactModel::Entrance && !spec.secondary_origin_bone.empty()) {
+        const auto* secondary = bone(&participant, spec.secondary_origin_bone);
+        if (!secondary) return {};
+        *origin = scale(add(*origin, secondary->position), 0.5);
+    }
+    const auto basis = target_contact_basis(frame, &participant);
+    return ContactTargetGeometry{*origin, basis ? std::optional<Vec3>{basis->up} : std::nullopt,
+        model != ContactModel::Generic};
+}
+
+std::optional<ContactReferenceBasis> MotionEngine::reference_basis(
+    const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config) {
+    const auto* support = bone(&reference, config.support_bone);
+    if (!support) return {};
+    const auto plane = reference_plane(frame, &reference);
+    auto right = plane ? normalize(project_on_plane(plane->tangent, axis)) : std::optional<Vec3>{};
+    if (!right) right = normalize(project_on_plane(local_axis(support->rotation, config.support_right_axis), axis));
+    if (!right) right = normalize(project_on_plane(local_axis(support->rotation, config.support_up_axis), axis));
+    if (!right) return {};
+    const auto forward = normalize(cross(*right, axis));
+    return forward ? std::optional<ContactReferenceBasis>{{*right, *forward}} : std::nullopt;
+}
+
 MotionEngine::MotionEngine(ContactConfig contact, SafetyConfig safety) : contact_(std::move(contact)), safety_(safety) {
     for (std::size_t axis = 1; axis < travel_configs_.size(); ++axis) {
         travel_configs_[axis].preferred_minimum = 0.2;
@@ -642,16 +675,10 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         magnitude(radial) > std::clamp(contact_.safety_distance_meters, 0.02, 0.50)) return std::nullopt;
 
     const auto body_plane = reference_plane(frame, reference);
-    auto reference_right = body_plane
-        ? normalize(project_on_plane(body_plane->tangent, *axis))
-        : std::optional<Vec3>{};
-    if (!reference_right) {
-        reference_right = normalize(project_on_plane(local_axis(support->rotation, contact_.support_right_axis), *axis));
-    }
-    if (!reference_right) reference_right = normalize(project_on_plane(local_axis(support->rotation, contact_.support_up_axis), *axis));
-    if (!reference_right) return std::nullopt;
-    const auto reference_forward = normalize(cross(*reference_right, *axis));
-    if (!reference_forward) return std::nullopt;
+    const auto reference_axes = reference_basis(frame, *reference, *axis, contact_);
+    if (!reference_axes) return std::nullopt;
+    const auto& reference_right = reference_axes->right;
+    const auto& reference_forward = reference_axes->forward;
 
     const auto contact_basis = bilateral ? std::optional<TargetBasis>{} : target_contact_basis(frame, target_owner);
     auto translation_delta = body_plane ? project_on_plane(delta, body_plane->normal) : radial;
@@ -749,7 +776,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             rotation_basis = surface_rotation_basis(*rotation_basis, *axis, model);
         }
         auto angles = rotation_basis
-            ? contact_frame_angles(*rotation_basis, *axis, *reference_right, *reference_forward)
+            ? contact_frame_angles(*rotation_basis, *axis, reference_right, reference_forward)
             : std::nullopt;
         if (angles) {
             if (contact_angles_) {
@@ -780,9 +807,9 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         }
     } else {
         if (magnitude(target_right) <= kEpsilon) return std::nullopt;
-        const auto wrapped_twist = signed_angle_degrees(*reference_right, target_right, *axis);
-        const auto wrapped_roll = -signed_angle_degrees(*axis, project_on_plane(target_up, *reference_forward), *reference_forward);
-        const auto wrapped_pitch = signed_angle_degrees(*axis, project_on_plane(target_up, *reference_right), *reference_right);
+        const auto wrapped_twist = signed_angle_degrees(reference_right, target_right, *axis);
+        const auto wrapped_roll = -signed_angle_degrees(*axis, project_on_plane(target_up, reference_forward), reference_forward);
+        const auto wrapped_pitch = signed_angle_degrees(*axis, project_on_plane(target_up, reference_right), reference_right);
         if (binding_changed || !twist_baseline_ || !roll_baseline_ || !pitch_baseline_) {
             twist_baseline_ = wrapped_twist;
             roll_baseline_ = wrapped_roll;
@@ -797,7 +824,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     const auto learning_time = frame.capture_monotonic_us
         ? std::chrono::microseconds{*frame.capture_monotonic_us} : frame.monotonic_time;
     const auto l0_expansion_weight = l0_preference_gate_.update(
-        {axial, dot(translation_delta, *reference_forward), dot(translation_delta, *reference_right), twist, roll, pitch},
+        {axial, dot(translation_delta, reference_forward), dot(translation_delta, reference_right), twist, roll, pitch},
         length, frame.active_axes, rotation_valid,
         frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time);
     const auto activity_window = frame.l0_activity_window && frame.active_axes[0]
@@ -819,8 +846,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     // the global control remains a user override, so two inversions cancel.
     if (contact_.invert_l0 != frame.direct_l0_inverted) raw[0] = 1.0 - raw[0];
     const auto lateral_range = geometry_contact ? length * 0.5 : contact_.lateral_range_meters;
-    raw[1] = symmetric01(dot(translation_delta, *reference_forward), lateral_range);
-    raw[2] = symmetric01(dot(translation_delta, *reference_right), lateral_range);
+    raw[1] = symmetric01(dot(translation_delta, reference_forward), lateral_range);
+    raw[2] = symmetric01(dot(translation_delta, reference_right), lateral_range);
     raw[3] = symmetric01(twist, contact_.twist_range_degrees);
     raw[4] = symmetric01(roll, contact_.tilt_range_degrees);
     raw[5] = symmetric01(pitch, contact_.tilt_range_degrees);
