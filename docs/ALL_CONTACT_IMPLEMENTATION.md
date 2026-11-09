@@ -32,10 +32,14 @@ Playtest all-contact acquisition now uses a strict local controller/performer/
 participant-instance graph, independent of action names, with no legacy action
 fallback on failed ownership. Its outer local-action gate is retained. The
 complete graph has 57 object-mock checks, but still needs real-game reflection,
-multiplayer and Desktop/VR verification. Demo retains its existing separate
-HManager/Montage acquisition until a current participant list and lifecycle
-signal are proven; see `EXPERIMENT_GATE_AUDIT.md`. This acceptance item is not
-complete across editions.
+multiplayer and Desktop/VR verification. Demo now has a separate instance path
+using the reciprocal local-player/controller relationship, owned animation/group
+components and four current interface slots. Requested state 0 closes the gate;
+preparation starts at 1, while absent actual playback produces waiting. The
+Demo path has 54 object-mock checks and nine matching Desktop/VR bytecode
+structure comparisons. Both editions retain the old name-based path only when
+all-contact sampling is disabled. Live reflection and lifecycle acceptance
+remain incomplete across editions; see `EXPERIMENT_GATE_AUDIT.md`.
 All-contact samples retain the complete admitted participant group. A failed
 participant discards the whole sample; a new participant/rig/contact inventory
 resets Auto's no-contact timer. Empty waiting/exit records retain their mode.
