@@ -1,5 +1,38 @@
 # Motion input contract
 
+## All-contact experiment streams
+
+An adapter can declare `contactSelection: "all"` and require `all-contacts/v1`.
+This means `action.active` covers the local experiment, including preparation,
+main, Special and ending sections. The action ID/category/phase are diagnostic
+metadata and do not select a body part. Experiment exit still publishes an
+inactive frame. Do not open the experiment gate from unrelated room animations.
+
+Each participant supplies all its declared `targetFrames`, and optionally
+`referenceFrames`. A reference frame declares `referenceOriginBone`,
+`referenceDirectionBone`, `referenceTipBone`, `referenceSupportBone`, optional
+`referencePlane`, `outputAxes`, `l0Normalization` (`reference_length` or
+`activity_window`), and the existing calibrated `axisFallback` format. Keep
+native names and send each unique bone once. Multiple appendages remain
+separate reference candidates on the same actor. Stable keys identify concrete
+actor components across sections and change when an actor is replaced.
+An explicit target `mode: "point"` requires only `sourceBone` and `originBone`.
+It carries a known position with no calibrated surface orientation; rotational
+output remains unavailable. The other modes still require their landmarks.
+
+The consumer selects geometric contact across the supplied surfaces/references,
+applies part exclusions and maximum distance, and routes Standard, Driven or
+Auto. An all-contact packet cannot contain action-specific `contactPairs`.
+Missing positions/reference geometry are invalid input, not proof of no contact.
+The no-contact delay uses valid sample time and resets after a source gap.
+Legacy packets without this capability retain their existing action mappings.
+
+See `motion-frame-v1.all-contacts.example.ndjson`. Driven is a live relative-pose
+response with a displacement anchor, velocity follow, springs, damping,
+boundary stiffness and bounded speed. It never generates an autonomous wave
+after source loss. Its normalized response is an independent implementation
+inspired by SR6Control v3; it does not move objects in the game.
+
 ## Responsibilities and coordinates
 
 The producer identifies the active action and exact participants, reads their functional bones, and declares contact semantics. The consumer validates a complete sample, resolves its contact, calculates motion, and applies user output settings. Recognition alone does not prove the contact mapping or resulting motion is correct.

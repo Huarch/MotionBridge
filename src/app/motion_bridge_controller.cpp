@@ -60,6 +60,12 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
         safety_distance_cm_ = safety_distance_cm;
         emit settingsChanged();
     });
+    connect(pipeline_, &RealtimePipeline::contact_routing_changed,this,[this](const QVariantMap& values) {
+        contact_routing_=values;emit settingsChanged();
+    });
+    connect(pipeline_, &RealtimePipeline::contact_routing_status_changed,this,[this](const QVariantMap& values) {
+        contact_routing_status_=values;emit snapshotChanged();
+    });
     connect(pipeline_, &RealtimePipeline::output_processing_settings_changed, this,
         [this](const int rate_hz, const bool intiface_target_time_automatic,
                const int intiface_target_time_ms, const bool soft_start_enabled,
@@ -144,6 +150,9 @@ QString MotionBridgeController::update_status() const { return update_status_; }
 QString MotionBridgeController::update_url() const { return update_url_; }
 
 void MotionBridgeController::set_armed(const bool armed) { QMetaObject::invokeMethod(pipeline_, "set_armed", Qt::QueuedConnection, Q_ARG(bool, armed)); }
+void MotionBridgeController::set_contact_routing(const QVariantMap& changes) {
+    QMetaObject::invokeMethod(pipeline_,"set_contact_routing",Qt::QueuedConnection,Q_ARG(QVariantMap,changes));
+}
 void MotionBridgeController::emergency_stop() { QMetaObject::invokeMethod(pipeline_, "emergency_stop", Qt::QueuedConnection); }
 void MotionBridgeController::set_output_mode(const QString& mode) { QMetaObject::invokeMethod(pipeline_, "set_output_mode", Qt::QueuedConnection, Q_ARG(QString, mode)); }
 void MotionBridgeController::set_usb_port(const QString& port) { QMetaObject::invokeMethod(pipeline_, "set_usb_port", Qt::QueuedConnection, Q_ARG(QString, port)); }

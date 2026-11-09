@@ -1,5 +1,6 @@
 #include "fallen_doll_input.hpp"
 #include "motion_bridge/motion_engine.hpp"
+#include "motion_bridge/contact_router.hpp"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -614,6 +615,32 @@ void action_phase_tests(const QString& root) {
     }
     require(mixed.frames.empty(),"One sampled frame must not combine participants from different action stages");
 }
+void all_contact_tests(const QString& root) {
+    for(const auto* edition:{"fallen-doll-demo","fallen-doll-playtest"}) {
+        Reader reader;
+        for(const auto& line:lines(root+"/tests/fixtures/all-contacts/"+edition+".ndjson")) reader.append(line+'\n');
+        require(reader.frames.size()==3,"Every all-contact frame must survive native parsing");
+        ContactRouter router;ContactConfig config;
+        for(const auto& frame:reader.frames) {
+            require(frame.all_contacts,"All-contact selection marker was lost");
+            require(frame.target_participant_key.empty(),"Legacy alias selection must not consume all-contact candidates");
+            std::size_t targets=0,refs=0;
+            for(const auto& p:frame.participants) {targets+=p.target_frames.size();refs+=p.reference_frames.size();}
+            require(targets==9&&refs>0,"Native reference and all target surfaces must reach the router");
+            const auto selected=router.route(frame,config);
+            require(selected&&selected->target_frame->contact_semantic=="right_foot","Hand-labelled experiment must route actual foot contact");
+        }
+        require(reader.frames.front().action_phase=="preparation"&&reader.frames.back().action_phase=="special","Experiment sections were lost");
+    }
+    Reader reader;
+    auto packet=QJsonDocument::fromJson(lines(root+"/adapters/motion-frame-v1.all-contacts.example.ndjson").front()).object();
+    reader.packet(packet);
+    require(reader.frames.size()==1&&reader.frames.back().all_contacts,"Public all-contact capability must be accepted");
+    auto actors=packet["participants"].toArray();auto actor=actors[0].toObject();
+    actor["referenceFrames"]=QJsonArray{QJsonObject{{"referenceOriginBone","one"}}};actors[0]=actor;
+    packet["participants"]=actors;packet["sequence"]=2;reader.packet(packet);
+    require(reader.frames.size()==1,"Incomplete reference declarations must be rejected");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -627,6 +654,7 @@ int main(int argc, char** argv) {
         framed_tests(argc > 1 ? QString::fromLocal8Bit(argv[1]) : root + "/tests/fixtures/motion-protocol");
         discovery_tests(root);
         action_phase_tests(root);
+        all_contact_tests(root);
         std::cout << "Input protocol integration checks passed: " << checks << '\n';
         return 0;
     } catch (const std::exception& error) {

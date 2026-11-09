@@ -1,0 +1,99 @@
+#include "motion_bridge/contact_router.hpp"
+#include "motion_bridge/motion_engine.hpp"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+using namespace motion_bridge;
+namespace {
+BonePose bone(std::string name,Vec3 p) {return {std::move(name),p,{}};}
+void surface(Participant& p,std::string name,std::string semantic,Vec3 pos) {
+    p.bones[name]=bone(name,pos);
+    p.bones[name+"F"]=bone(name+"F",{pos.x,pos.y,pos.z+0.03});
+    p.bones[name+"L"]=bone(name+"L",{pos.x-0.03,pos.y,pos.z});
+    p.bones[name+"R"]=bone(name+"R",{pos.x+0.03,pos.y,pos.z});
+    TargetContactFrame f;f.mode="plane_normal";f.source_bone=name;f.origin_bone=name;
+    f.forward_bone=name+"F";f.left_bone=name+"L";f.right_bone=name+"R";f.contact_semantic=semantic;
+    p.target_frames.push_back(f);
+}
+MotionFrame frame(double time=0.02,bool hit=true) {
+    MotionFrame f;f.game_id="test";f.session_id="one";f.action_active=true;f.all_contacts=true;
+    f.monotonic_time=std::chrono::microseconds{static_cast<long long>(time*1e6)};
+    f.capture_monotonic_us=f.monotonic_time.count();f.action_id="hand-labelled-but-foot-contact";
+    Participant r;r.stable_key="reference";
+    r.bones["Penis01"]=bone("Penis01",{0,0,0});r.bones["Penis02"]=bone("Penis02",{0,0.05,0});
+    r.bones["Penis09"]=bone("Penis09",{0,0.2,0});r.bones["M_Hips"]=bone("M_Hips",{0,0,0});
+    r.reference_frames.push_back({});
+    Participant t;t.stable_key="target";
+    surface(t,"hand","right_hand",{0.3,0.1,0});surface(t,"foot","right_foot",{hit?0.0:0.2,0.1,0});
+    f.participants={r,t};return f;
+}
+}
+int main() {
+    ContactRouter router;ContactConfig contact;
+    auto selected=router.route(frame(),contact);
+    assert(selected&&selected->target_frame->source_bone=="foot");
+    assert(router.status().contact&&router.status().mode=="STANDARD");
+    MotionEngine engine;
+    assert(engine.process(*selected).contact.contact_valid);
+    const auto binding=engine.motion_binding_key();
+    auto special=frame(.04);special.action_phase="special";special.action_id="other-diagnostic-name";
+    selected=router.route(special,contact);assert(selected);
+    (void)engine.process(*selected);assert(engine.motion_binding_key()==binding);
+    auto config=router.config();config.enabled[5]=false;router.configure(config);
+    assert(!router.route(frame(),contact)); // Foot exclusion cannot reuse a prior selection.
+    config.enabled[5]=true;config.maximum_distance_meters=0.01;router.configure(config);
+    auto distant=frame();distant.participants[1].bones["foot"].position.x=0.02;
+    assert(!router.route(distant,contact));
+    config.mode=ContactDriveMode::Auto;config.lost_seconds=0.4;config.confirm_seconds=0.1;config.minimum_hold_seconds=0.1;
+    config.maximum_distance_meters=0.1;router.configure(config);
+    assert(!router.route(frame(0.02,false),contact));
+    for(int i=2;i<=20;++i) assert(!router.route(frame(i*0.02,false),contact));
+    auto driven=router.route(frame(0.44,false),contact);assert(driven&&driven->driven_axes&&router.status().mode=="DRIVEN");
+    // A static relative pose stays at rest; Driven must not invent an oscillator.
+    for(int i=23;i<40;++i) {
+        driven=router.route(frame(i*0.02,false),contact);assert(driven&&driven->driven_axes);
+        for(double v:*driven->driven_axes) assert(std::abs(v-0.5)<1e-9);
+    }
+    auto moved=frame(0.8,false);moved.participants[1].bones["foot"].position.y+=0.04;
+    driven=router.route(moved,contact);assert(driven&&driven->driven_axes);
+    assert(std::abs((*driven->driven_axes)[0]-0.5)>1e-6);
+    assert(std::abs((*driven->driven_axes)[0]-0.5)<=0.06+1e-9);
+    assert(router.route(frame(0.82,true),contact)->driven_axes);
+    for(int i=42;i<=46;++i) (void)router.route(frame(i*0.02,true),contact);
+    selected=router.route(frame(0.94,true),contact);assert(selected&&!selected->driven_axes);
+    auto inactive=frame(0.96,false);inactive.action_active=false;assert(!router.route(inactive,contact));
+    assert(!router.route(frame(0.98,false),contact)); // Exit resets no-contact time.
+    auto missing=frame(1.0,false);missing.participants[0].bones.erase("Penis02");
+    assert(!router.route(missing,contact));assert(router.status().mode=="IDLE");
+    assert(!router.route(frame(2.0,false),contact)); // A stream gap also resets the timer.
+    auto second=frame(2.02);auto other=second.participants[0];other.stable_key="far-reference";
+    for(auto& [_,b]:other.bones) b.position.x+=2;
+    second.participants.insert(second.participants.begin(),other);
+    router.reset();selected=router.route(second,contact);
+    assert(selected&&selected->resolved_reference_participant_key=="reference");
+    contact.reference_participant="far-reference";assert(!router.route(frame(2.04),contact));
+    contact.reference_participant.clear();router.reset();
+    auto feet=frame(3);surface(feet.participants[1],"left-foot","left_foot",{-0.01,0.1,0});
+    feet.participants[1].bones["foot"].position.x=.01;
+    selected=router.route(feet,contact);assert(selected&&router.status().part=="both_feet");
+    feet.participants[1].bones["left-foot"].position.x=-.4;
+    feet.capture_monotonic_us=3020000;feet.monotonic_time=std::chrono::microseconds{3020000};
+    selected=router.route(feet,contact);assert(selected&&router.status().part=="right_foot");
+    const auto simulate=[](double interval) {
+        ContactRouter r;auto c=r.config();c.mode=ContactDriveMode::Driven;r.configure(c);
+        std::optional<MotionFrame> result;
+        for(int step=1;step<=static_cast<int>(1.0/interval);++step) {
+            auto f=frame(step*interval,false);f.participants[1].bones["foot"].position.y+=step*interval*.02;
+            result=r.route(f,{});assert(result&&result->driven_axes);
+        }
+        return (*result->driven_axes)[0];
+    };
+    assert(std::abs(simulate(.01)-simulate(.02))<.01);
+    router.reset();auto point=frame(4);
+    point.participants[1].target_frames[1].mode="point";
+    point.participants[1].target_frames[1].forward_bone.clear();point.participants[1].target_frames[1].left_bone.clear();point.participants[1].target_frames[1].right_bone.clear();
+    selected=router.route(point,{});assert(selected&&!selected->active_axes[3]);
+    MotionEngine point_engine;const auto point_result=point_engine.process(*selected);
+    assert(point_result.contact.valid&&!point_result.contact.rotation_valid&&std::abs(point_result.raw_axes[3]-.5)<1e-9);
+    std::cout<<"All-contact selection, distance, exclusions, Auto timing and Driven pose tests passed\n";
+}

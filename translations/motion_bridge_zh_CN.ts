@@ -805,4 +805,159 @@
         <translation>自动</translation>
     </message>
 </context>
+<context>
+    <name>ContactControl</name>
+    <message>
+        <source>Contact selection and driving</source>
+        <translation>接触选择与驱动</translation>
+    </message>
+    <message>
+        <source>Both feet</source>
+        <translation>双脚</translation>
+    </message>
+    <message>
+        <source>Vaginal</source>
+        <translation>阴道</translation>
+    </message>
+    <message>
+        <source>Anal</source>
+        <translation>肛门</translation>
+    </message>
+    <message>
+        <source>Mouth</source>
+        <translation>口部</translation>
+    </message>
+    <message>
+        <source>Right hand</source>
+        <translation>右手</translation>
+    </message>
+    <message>
+        <source>Left hand</source>
+        <translation>左手</translation>
+    </message>
+    <message>
+        <source>Right foot</source>
+        <translation>右脚</translation>
+    </message>
+    <message>
+        <source>Left foot</source>
+        <translation>左脚</translation>
+    </message>
+    <message>
+        <source>Right breast</source>
+        <translation>右胸</translation>
+    </message>
+    <message>
+        <source>Left breast</source>
+        <translation>左胸</translation>
+    </message>
+    <message>
+        <source>Action-mapped stream</source>
+        <translation>按动作映射的数据流</translation>
+    </message>
+    <message>
+        <source>Contact data incomplete</source>
+        <translation>接触数据不完整</translation>
+    </message>
+    <message>
+        <source>Outside distance limit</source>
+        <translation>超出响应距离</translation>
+    </message>
+    <message>
+        <source>Waiting for contact</source>
+        <translation>等待接触</translation>
+    </message>
+    <message>
+        <source>Waiting for data</source>
+        <translation>等待数据</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <source>Driven</source>
+        <translation>跟随驱动</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Preparation, main and special actions share the same contact points. Requires an all-contact Mod stream.</source>
+        <translation>准备、过程和特殊动作共用全部接触点。需要支持全部位采集的 Mod 数据流。</translation>
+    </message>
+    <message>
+        <source>Contact distance (cm)</source>
+        <translation>接触距离（厘米）</translation>
+    </message>
+    <message>
+        <source>Driven range (cm)</source>
+        <translation>跟随距离（厘米）</translation>
+    </message>
+    <message>
+        <source>No contact before Driven (s)</source>
+        <translation>无接触后进入跟随（秒）</translation>
+    </message>
+    <message>
+        <source>Contact confirmation (s)</source>
+        <translation>接触确认时间（秒）</translation>
+    </message>
+    <message>
+        <source>Minimum mode duration (s)</source>
+        <translation>模式最短保持（秒）</translation>
+    </message>
+    <message>
+        <source>Prefer entrance contacts</source>
+        <translation>优先入口接触</translation>
+    </message>
+    <message>
+        <source>Driven response settings</source>
+        <translation>跟随驱动响应设置</translation>
+    </message>
+    <message>
+        <source>Axis</source>
+        <translation>轴</translation>
+    </message>
+    <message>
+        <source>Rest (0–1)</source>
+        <translation>静止位置（0–1）</translation>
+    </message>
+    <message>
+        <source>Displacement (0–1)</source>
+        <translation>位移权重（0–1）</translation>
+    </message>
+    <message>
+        <source>Velocity follow (0–1)</source>
+        <translation>速度跟随（0–1）</translation>
+    </message>
+    <message>
+        <source>Spring (0–200)</source>
+        <translation>弹力（0–200）</translation>
+    </message>
+    <message>
+        <source>Position damping</source>
+        <translation>位置阻尼</translation>
+    </message>
+    <message>
+        <source>Rotation damping</source>
+        <translation>旋转阻尼</translation>
+    </message>
+    <message>
+        <source>Displacement limit</source>
+        <translation>位移上限</translation>
+    </message>
+    <message>
+        <source>Maximum travel per second</source>
+        <translation>每秒最大行程</translation>
+    </message>
+    <message>
+        <source>Boundary start (0–1)</source>
+        <translation>边界起点（0–1）</translation>
+    </message>
+    <message>
+        <source>Boundary strength</source>
+        <translation>边界强度</translation>
+    </message>
+</context>
 </TS>

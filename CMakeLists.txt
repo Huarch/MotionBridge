@@ -11,6 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(motion_bridge_core
+    src/core/contact_router.cpp
     src/core/functional_target_selector.cpp
     src/core/motion_engine.cpp
     src/core/motion_timeline.cpp
@@ -29,6 +30,10 @@ endif()
 
 if(MOTION_BRIDGE_BUILD_TESTS)
     enable_testing()
+    add_executable(contact_router_tests tests/contact_router_tests.cpp)
+    target_link_libraries(contact_router_tests PRIVATE motion_bridge_core)
+    add_test(NAME contact_router_tests COMMAND contact_router_tests)
+    list(APPEND MOTION_BRIDGE_TEST_NAMES contact_router_tests)
     add_executable(motion_bridge_core_tests tests/core_tests.cpp)
     target_link_libraries(motion_bridge_core_tests PRIVATE motion_bridge_core)
     add_test(NAME motion_bridge_core_tests COMMAND motion_bridge_core_tests)
@@ -123,6 +128,7 @@ if(MOTION_BRIDGE_BUILD_GUI)
         QML_FILES
             qml/Main.qml
             qml/AxisCard.qml
+            qml/ContactControl.qml
             qml/AppScrollBar.qml
             qml/AppToolTip.qml
             qml/LinkRod.qml

@@ -62,6 +62,25 @@ struct TargetContactFrame {
     Vec3 origin_offset_meters;
 };
 
+struct BodyReferencePlane {
+    std::string mode;
+    std::string center_bone;
+    std::string forward_bone;
+    std::string left_bone;
+    std::string right_bone;
+};
+
+struct ReferenceContactFrame {
+    std::string origin_bone{"Penis01"};
+    std::string direction_bone{"Penis02"};
+    std::string tip_bone{"Penis09"};
+    std::string support_bone{"M_Hips"};
+    std::optional<BodyReferencePlane> plane;
+    std::array<bool, 6> active_axes{true,true,true,true,true,true};
+    bool activity_window{};
+    std::optional<double> fallback_length_meters;
+};
+
 struct Participant {
     std::string stable_key;
     std::string role;
@@ -73,18 +92,11 @@ struct Participant {
     std::vector<TargetContactFrame> target_frames;
     std::string catalog_id;
     std::string participant_slot;
+    std::vector<ReferenceContactFrame> reference_frames;
 };
 
 // A game adapter may provide a verified body plane with native bone names.
 // It is independent of any one game or species naming convention.
-struct BodyReferencePlane {
-    std::string mode;
-    std::string center_bone;
-    std::string forward_bone;
-    std::string left_bone;
-    std::string right_bone;
-};
-
 struct MotionFrame {
     std::string schema{"motion-frame/v1"};
     std::string game_id;
@@ -129,6 +141,10 @@ struct MotionFrame {
     std::string action_phase;
     // Empirical nonhuman travel is distinct from full reference length.
     bool l0_activity_window{};
+    bool all_contacts{};
+    std::string contact_route_key;
+    // Internal solver result; never accepted directly from a wire packet.
+    std::optional<std::array<double,6>> driven_axes;
 };
 
 struct Axes {

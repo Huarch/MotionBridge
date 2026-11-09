@@ -455,6 +455,7 @@ void RealtimePipeline::set_reference_participant(const QString& reference) {
     // an emergency stop or a device disconnect.
     output_processor_.arm(now());
     contact.reference_participant = next_reference;
+    contact_router_.reset();
     engine_.set_contact_config(contact);
     input_->set_reference_participant(reference);
     timeline_.reset();
@@ -465,6 +466,7 @@ void RealtimePipeline::set_reference_participant(const QString& reference) {
 
 void RealtimePipeline::on_frame(MotionFrame frame) {
     if (!frame.session_id.empty() && frame.session_id != active_session_id_) {
+        contact_router_.reset();
         engine_.reset_binding_state();
         active_session_id_ = frame.session_id;
         timeline_.reset();
@@ -489,7 +491,20 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     // Consume every sampled frame into the shared source timeline. The fixed
     // device clock samples that history without sending a delivery batch as
     // a burst of serial or socket writes.
-    target_snapshot_ = engine_.process(frame);
+    if(frame.all_contacts) {
+        if(auto routed=contact_router_.route(frame,engine_.contact_config())) target_snapshot_=engine_.process(*routed);
+        else target_snapshot_=engine_.process_missing(frame.monotonic_time);
+        const auto& status=contact_router_.status();
+        emit contact_routing_status_changed(QVariantMap{{"mode",QString::fromStdString(status.mode)},
+            {"reason",QString::fromStdString(status.reason)},{"reference",QString::fromStdString(status.reference)},
+            {"target",QString::fromStdString(status.target)},{"part",QString::fromStdString(status.part)},
+            {"contact",status.contact},{"distanceCm",status.distance_meters*100},
+            {"noContactSeconds",status.no_contact_seconds}});
+    } else {
+        contact_router_.reset();
+        target_snapshot_ = engine_.process(frame);
+        emit contact_routing_status_changed(QVariantMap{{"mode","LEGACY"},{"reason","action_mapped_stream"}});
+    }
     if (!frame.action_active && (frame.state.empty() || frame.state == "inactive" || frame.state == "stopped")) timeline_.reset();
     if (target_snapshot_.state == MotionState::Active && target_snapshot_.contact.valid) {
         timeline_.push(target_snapshot_, frame.capture_monotonic_us, frame.monotonic_time,
@@ -501,6 +516,10 @@ void RealtimePipeline::on_output_tick() {
     const auto current = now();
     if (current - last_input_time_ >= std::chrono::milliseconds{25}) {
         target_snapshot_ = engine_.process_missing(current);
+        if(current-last_input_time_>=std::chrono::milliseconds{250}) {
+            contact_router_.reset();
+            emit contact_routing_status_changed(QVariantMap{{"mode","IDLE"},{"reason","missing_input"}});
+        }
     }
     snapshot_ = target_snapshot_;
     if (snapshot_.state == MotionState::Active || snapshot_.state == MotionState::Holding) {
@@ -567,6 +586,7 @@ void RealtimePipeline::save_settings() {
 
 void RealtimePipeline::load_settings() {
     auto settings = motion_bridge_settings();
+    set_contact_routing(settings.value("contactRouting/config").toMap());
     theme_ = settings.value("ui/theme", "dark").toString().toLower() == u"light" ? QStringLiteral("light") : QStringLiteral("dark");
     const auto games_root = QDir::homePath() + "/.f8/studio/games";
     const auto default_path = games_root + "/fallen-doll/runtime/fd-skeleton.ndjson";
@@ -798,6 +818,58 @@ void RealtimePipeline::publish_contact_settings() {
     emit contact_settings_changed(contact.safety_distance_enabled, contact.safety_distance_meters * 100.0);
 }
 
+void RealtimePipeline::set_contact_routing(const QVariantMap& changes) {
+    auto config=contact_router_.config();
+    auto driven=contact_router_.driven_config();
+    const auto number=[&](const char* key,double& target,double factor=1.0) {
+        if(!changes.contains(key)) return;
+        bool ok=false;const double value=changes.value(key).toDouble(&ok);
+        if(ok&&std::isfinite(value)) target=value*factor;
+    };
+    if(changes.contains("mode")) {
+        const auto mode=changes.value("mode").toString();
+        if(mode==u"auto") config.mode=ContactDriveMode::Auto;
+        else if(mode==u"driven") config.mode=ContactDriveMode::Driven;
+        else if(mode==u"standard") config.mode=ContactDriveMode::Standard;
+    }
+    if(changes.value("enabledParts").toList().size()==9) {
+        const auto parts=changes.value("enabledParts").toList();
+        for(std::size_t i=0;i<9;++i) config.enabled[i]=parts[static_cast<qsizetype>(i)].toBool();
+    }
+    if(changes.contains("preferEntrances")) config.prefer_entrances=changes.value("preferEntrances").toBool();
+    number("maximumDistanceCm",config.maximum_distance_meters,0.01);
+    number("drivenDistanceCm",config.driven_distance_meters,0.01);
+    number("lostSeconds",config.lost_seconds);number("confirmSeconds",config.confirm_seconds);
+    number("minimumHoldSeconds",config.minimum_hold_seconds);
+    number("dampingPosition",driven.damping_position);number("dampingRotation",driven.damping_rotation);
+    number("displacementLimit",driven.displacement_limit);number("boundaryStart",driven.boundary_start);
+    number("boundaryStrength",driven.boundary_strength);number("maximumSpeed",driven.maximum_speed);
+    for(const auto* key:{"rest","displacement","follow","spring"}) {
+        const auto values=changes.value(key).toList();if(values.size()!=6) continue;
+        auto* target=QString::fromLatin1(key)==u"rest"?&driven.rest.values:
+            QString::fromLatin1(key)==u"displacement"?&driven.displacement:
+            QString::fromLatin1(key)==u"follow"?&driven.follow:&driven.spring;
+        for(qsizetype i=0;i<6;++i) {
+            bool ok=false;const double v=values[i].toDouble(&ok);
+            if(ok&&std::isfinite(v)) (*target)[static_cast<std::size_t>(i)]=v;
+        }
+    }
+    contact_router_.configure(config,driven);
+    const auto& c=contact_router_.config();const auto& d=contact_router_.driven_config();
+    QVariantList parts,rest,displacement,follow,spring;
+    for(bool enabled:c.enabled) parts.push_back(enabled);
+    for(std::size_t i=0;i<6;++i) {rest.push_back(d.rest[i]);displacement.push_back(d.displacement[i]);follow.push_back(d.follow[i]);spring.push_back(d.spring[i]);}
+    const QVariantMap values{{"mode",c.mode==ContactDriveMode::Auto?"auto":c.mode==ContactDriveMode::Driven?"driven":"standard"},
+        {"enabledParts",parts},{"maximumDistanceCm",c.maximum_distance_meters*100},{"drivenDistanceCm",c.driven_distance_meters*100},
+        {"lostSeconds",c.lost_seconds},{"confirmSeconds",c.confirm_seconds},{"minimumHoldSeconds",c.minimum_hold_seconds},
+        {"preferEntrances",c.prefer_entrances},{"rest",rest},{"displacement",displacement},{"follow",follow},{"spring",spring},
+        {"dampingPosition",d.damping_position},{"dampingRotation",d.damping_rotation},{"displacementLimit",d.displacement_limit},
+        {"boundaryStart",d.boundary_start},{"boundaryStrength",d.boundary_strength},{"maximumSpeed",d.maximum_speed}};
+    auto settings=motion_bridge_settings();settings.setValue("contactRouting/config",values);
+    timeline_.reset();engine_.reset_binding_state();
+    emit contact_routing_changed(values);
+}
+
 void RealtimePipeline::publish_output_processing_settings() {
     QVariantList axis_settings;
     const auto& config = output_processor_.config();
@@ -842,7 +914,7 @@ void RealtimePipeline::publish_participant_choices(const MotionFrame& frame) {
         const auto key = QString::fromStdString(participant.stable_key);
         if (key.isEmpty()) continue;
         const auto label = QString::fromStdString(participant.participant_tag);
-        if (participant.bones.contains(contact.origin_bone)) changed = cache_reference_participant(key, label) || changed;
+        if (participant.bones.contains(contact.origin_bone)||!participant.reference_frames.empty()) changed = cache_reference_participant(key, label) || changed;
     }
     if (changed) emit reference_participants_changed(reference_participants_);
 }

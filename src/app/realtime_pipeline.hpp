@@ -5,6 +5,7 @@
 #include "motion_bridge/motion_engine.hpp"
 #include "motion_bridge/motion_timeline.hpp"
 #include "motion_bridge/output_signal_processor.hpp"
+#include "motion_bridge/contact_router.hpp"
 
 #include <QElapsedTimer>
 #include <QObject>
@@ -58,6 +59,7 @@ public slots:
     void set_stream_path(const QString& path);
     void set_theme(const QString& theme);
     void set_reference_participant(const QString& reference);
+    void set_contact_routing(const QVariantMap& changes);
 
 signals:
     void snapshot_ready(const QString& state, const QString& action, const QString& reference_plane,
@@ -80,6 +82,8 @@ signals:
     void theme_changed(const QString& theme);
     void reference_participants_changed(const QVariantList& references);
     void reference_participant_changed(const QString& reference);
+    void contact_routing_changed(const QVariantMap& settings);
+    void contact_routing_status_changed(const QVariantMap& status);
 
 private slots:
     void on_frame(motion_bridge::MotionFrame frame);
@@ -102,6 +106,7 @@ private:
     [[nodiscard]] std::chrono::microseconds now() const;
 
     motion_bridge::MotionEngine engine_;
+    motion_bridge::ContactRouter contact_router_;
     motion_bridge::MotionTimeline timeline_;
     motion_bridge::OutputSignalProcessor output_processor_;
     FallenDollInput* input_{};

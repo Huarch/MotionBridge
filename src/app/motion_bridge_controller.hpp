@@ -45,6 +45,8 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QVariantList axisOutputSettings READ axis_output_settings NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList referenceParticipants READ reference_participants NOTIFY participantChoicesChanged)
     Q_PROPERTY(QString referenceParticipant READ reference_participant NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap contactRouting READ contact_routing NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap contactRoutingStatus READ contact_routing_status NOTIFY snapshotChanged)
     Q_PROPERTY(QStringList usbPorts READ usb_ports NOTIFY usbPortsChanged)
     Q_PROPERTY(QString theme READ theme NOTIFY themeChanged)
     Q_PROPERTY(int displayScalePercent READ display_scale_percent NOTIFY settingsChanged)
@@ -93,6 +95,8 @@ public:
     [[nodiscard]] QVariantList axis_output_settings() const;
     [[nodiscard]] QVariantList reference_participants() const;
     [[nodiscard]] QString reference_participant() const;
+    [[nodiscard]] QVariantMap contact_routing() const {return contact_routing_;}
+    [[nodiscard]] QVariantMap contact_routing_status() const {return contact_routing_status_;}
     [[nodiscard]] QStringList usb_ports() const;
     [[nodiscard]] QString theme() const;
     [[nodiscard]] int display_scale_percent() const;
@@ -140,6 +144,7 @@ public:
     Q_INVOKABLE void refresh_usb_ports();
     Q_INVOKABLE void set_theme(const QString& theme);
     Q_INVOKABLE void set_reference_participant(const QString& reference);
+    Q_INVOKABLE void set_contact_routing(const QVariantMap& changes);
     Q_INVOKABLE void set_display_scale_percent(int percent);
     Q_INVOKABLE void check_for_updates();
     Q_INVOKABLE QVariantMap primary_screen_available_geometry() const;
@@ -189,6 +194,7 @@ private:
     QVariantList axis_output_settings_;
     QVariantList reference_participants_;
     QString reference_participant_;
+    QVariantMap contact_routing_, contact_routing_status_;
     QStringList usb_ports_;
     QTimer usb_scan_timer_;
     QString theme_{"dark"};

@@ -44,6 +44,16 @@ class AdapterSchemaTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertInvalid(frame)
 
+    def test_all_contact_reference_declarations(self):
+        frame=json.loads((ROOT/'adapters/motion-frame-v1.all-contacts.example.ndjson').read_text(encoding='utf-8'))
+        self.validator.validate(frame)
+        frame['participants'][1]['targetFrames']=[{'mode':'point','sourceBone':'hand','originBone':'hand','contactSemantic':'right_hand'}]
+        self.validator.validate(frame)
+        del frame['participants'][0]['referenceFrames'][0]['referenceTipBone']
+        self.assertInvalid(frame)
+        frame['contactSelection']='first'
+        self.assertInvalid(frame)
+
     def test_counter_boundaries(self):
         for field in ("sequence", "monotonicUs"):
             for value in (-1, 0.5, "1", True, 9007199254740992):

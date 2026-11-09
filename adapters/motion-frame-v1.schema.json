@@ -94,6 +94,7 @@
     "contactBones": {
       "$ref": "#/$defs/stringList"
     },
+    "contactSelection": { "const": "all" },
     "contactPairs": {
       "type": "array",
       "items": {
@@ -203,8 +204,27 @@
           "items": {
             "$ref": "#/$defs/targetFrame"
           }
+        },
+        "referenceFrames": {
+          "type": "array", "maxItems": 32,
+          "items": { "$ref": "#/$defs/referenceFrame" }
         }
       }
+    },
+    "referenceFrame": {
+      "allOf": [
+        { "$ref": "#/$defs/directGeometry" },
+        {
+          "type": "object",
+          "required": ["referenceOriginBone","referenceDirectionBone","referenceTipBone","referenceSupportBone"],
+          "properties": {
+            "referenceOriginBone": { "$ref": "#/$defs/nonempty" },
+            "referenceDirectionBone": { "$ref": "#/$defs/nonempty" },
+            "referenceTipBone": { "$ref": "#/$defs/nonempty" },
+            "referenceSupportBone": { "$ref": "#/$defs/nonempty" }
+          }
+        }
+      ]
     },
     "contactPair": {
       "type": "object",
@@ -292,6 +312,10 @@
     },
     "targetFrame": {
       "type": "object",
+      "allOf": [{
+        "if": {"properties": {"mode": {"not": {"const": "point"}}}},
+        "then": {"required": ["forwardBone", "leftBone", "rightBone"]}
+      }],
       "dependentRequired": {
         "l0MinMeters": [
           "l0MaxMeters"
@@ -303,17 +327,15 @@
       "required": [
         "mode",
         "sourceBone",
-        "originBone",
-        "forwardBone",
-        "leftBone",
-        "rightBone"
+        "originBone"
       ],
       "properties": {
         "mode": {
           "enum": [
             "plane_normal",
             "axis_tangent",
-            "plane_intersection"
+            "plane_intersection",
+            "point"
           ]
         },
         "translationMode": {

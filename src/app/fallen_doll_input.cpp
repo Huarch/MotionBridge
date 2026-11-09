@@ -87,7 +87,7 @@ QString validate_target_frames(const QJsonValue& value) {
         if (!raw_frame.isObject()) return QStringLiteral("Invalid target frame");
         const auto surface = raw_frame.toObject();
         const auto mode = surface.value("mode").toString();
-        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection")
+        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection" && mode != u"point")
             return QStringLiteral("Unknown target frame mode");
         for (const auto* field : {"translationMode", "contactSemantic", "orientationOriginBone", "orientationBone",
                 "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone", "originMode",
@@ -122,6 +122,7 @@ QString validate_target_frames(const QJsonValue& value) {
                 return QStringLiteral("Invalid contact L0 calibration");
         }
         for (const auto* field : {"sourceBone", "originBone", "forwardBone", "leftBone", "rightBone"}) {
+            if(mode==u"point"&&QString::fromLatin1(field)!=u"sourceBone"&&QString::fromLatin1(field)!=u"originBone") continue;
             if (surface.value(field).toString().trimmed().isEmpty()) return QStringLiteral("Invalid target frame bones");
         }
         if (!sources.insert(surface.value("sourceBone").toString().trimmed().toStdString()).second)
@@ -326,7 +327,51 @@ bool valid_geometry(const QJsonObject& geometry) {
     return true;
 }
 
+bool valid_reference_frames(const QJsonValue& value) {
+    if (!value.isArray() || value.toArray().size()>32) return false;
+    for (const auto& raw:value.toArray()) {
+        if (!raw.isObject()) return false;
+        const auto object=raw.toObject();
+        for (const auto* field:{"referenceOriginBone","referenceDirectionBone","referenceTipBone","referenceSupportBone"})
+            if (object.value(field).toString().trimmed().isEmpty()) return false;
+        if (object.contains("outputAxes")) {
+            QJsonObject axes;axes.insert("outputAxes",object.value("outputAxes"));
+            if (!valid_geometry(axes)) return false;
+        }
+        const auto plane=object.value("referencePlane").toObject();
+        if (!plane.value("centerBone").toString().isEmpty()) {
+            QJsonObject geometry;geometry.insert("referencePlane",plane);
+            if (!valid_geometry(geometry)) return false;
+        }
+        if (object.contains("axisFallback")&&!object.value("axisFallback").isNull()) {
+            QJsonObject geometry;geometry.insert("axisFallback",object.value("axisFallback"));
+            if (!valid_geometry(geometry)) return false;
+        }
+    }
+    return true;
+}
+
+std::vector<ReferenceContactFrame> reference_contact_frames(const QJsonValue& value) {
+    std::vector<ReferenceContactFrame> result;
+    for(const auto& raw:value.toArray()) {
+        const auto object=raw.toObject();
+        ReferenceContactFrame spec;
+        spec.origin_bone=object.value("referenceOriginBone").toString().toStdString();
+        spec.direction_bone=object.value("referenceDirectionBone").toString().toStdString();
+        spec.tip_bone=object.value("referenceTipBone").toString().toStdString();
+        spec.support_bone=object.value("referenceSupportBone").toString().toStdString();
+        MotionFrame geometry;apply_geometry(geometry,object);
+        spec.plane=geometry.reference_plane;spec.active_axes=geometry.active_axes;spec.activity_window=geometry.l0_activity_window;
+        const auto fallback=object.value("axisFallback").toObject();
+        if(fallback.value("mode").toString()==u"origin_local_x_reference_length") spec.fallback_length_meters=fallback.value("lengthCm").toDouble()/100;
+        result.push_back(std::move(spec));
+    }
+    return result;
+}
+
 QString validate_public_packet(const QJsonObject& packet) {
+    if(packet.contains("contactSelection")&&packet.value("contactSelection").toString()!=u"all") return QStringLiteral("Invalid contact selection");
+    if(packet.value("contactSelection").toString()==u"all"&&!packet.value("contactPairs").toArray().isEmpty()) return QStringLiteral("All-contact streams cannot include action-specific pairs");
     if (packet.value("gameId").toString().trimmed().isEmpty()) return QStringLiteral("Missing gameId");
     if (!valid_counter(packet.value("sequence")) || !valid_counter(packet.value("monotonicUs")))
         return QStringLiteral("Invalid frame counter or time");
@@ -369,6 +414,7 @@ QString validate_public_packet(const QJsonObject& packet) {
     for (const auto& raw : participants) {
         if (!raw.isObject()) return QStringLiteral("Invalid participant");
         const auto participant = raw.toObject();
+        if (participant.contains("referenceFrames")&&!valid_reference_frames(participant.value("referenceFrames"))) return QStringLiteral("Invalid reference frames");
         for (const auto* field : {"role", "skeletonId", "participantTag", "participantSlot", "catalogId"}) {
             if (participant.contains(field) && !participant.value(field).isString())
                 return QStringLiteral("Invalid participant metadata");
@@ -697,6 +743,9 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         return;
     }
     const auto trailer = packet.value("trailer").toObject();
+    if (trailer.contains("referenceFrames")&&!valid_reference_frames(trailer.value("referenceFrames"))) {reset_pending_frame();return;}
+    if (trailer.contains("contactSelection")&&trailer.value("contactSelection").toString()!=u"all") {reset_pending_frame();return;}
+    if (trailer.value("contactSelection").toString()==u"all"&&!trailer.value("contactPairs").toArray().isEmpty()) {reset_pending_frame();return;}
     if (trailer.contains("hanimePhase") && !trailer.value("hanimePhase").isString()) { reset_pending_frame(); return; }
     if (trailer.contains("targetFrames") && !trailer.value("targetFrames").isNull()) {
         const auto error = validate_target_frames(trailer.value("targetFrames"));
@@ -742,6 +791,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         pending_frame_.monotonic_time = std::chrono::milliseconds{timestamp};
         read_capture_timing(pending_frame_, packet);
         pending_frame_.action_active = trailer.value("hanimeActive").toBool();
+        pending_frame_.all_contacts = trailer.value("contactSelection").toString()==u"all";
         pending_frame_.action_id = trailer.value("hanimeId").toString().toStdString();
         pending_frame_.action_category = trailer.value("hanimeCategory").toString().toStdString();
         pending_frame_.action_phase = trailer.value("hanimePhase").toString().toStdString();
@@ -756,6 +806,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     MotionFrame timing;
     read_capture_timing(timing, packet);
     if (!same_capture_timing(pending_frame_, timing)) { reset_pending_frame(); return; }
+    if (pending_frame_.all_contacts!=(trailer.value("contactSelection").toString()==u"all")) {reset_pending_frame();return;}
     if (pending_frame_.action_phase != trailer.value("hanimePhase").toString().toStdString()
         || pending_frame_.action_id != trailer.value("hanimeId").toString().toStdString()
         || pending_frame_.action_active != trailer.value("hanimeActive").toBool()) { reset_pending_frame(); return; }
@@ -799,6 +850,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         pending_participant_slots_.insert_or_assign(participant.stable_key, participant_slot);
     }
     apply_axis_fallback(participant, direct_geometry);
+    participant.reference_frames=reference_contact_frames(trailer.value("referenceFrames"));
     if (pending_explicit_boundary_) {
         const auto index = packet.value("frameIndex").toInt(-1);
         if (participant.stable_key.empty() || !pending_seen_keys_.insert(participant.stable_key).second
@@ -901,7 +953,7 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
         return;
     }
     const auto required = packet.value("requiredCapabilities").toArray();
-    constexpr std::array<const char*, 5> supported{"contact-pairs/v1", "target-frames/v1", "direct-geometry/v1", "lifecycle/v1", "contact-mapping/v1"};
+    constexpr std::array<const char*, 6> supported{"contact-pairs/v1", "target-frames/v1", "direct-geometry/v1", "lifecycle/v1", "contact-mapping/v1", "all-contacts/v1"};
     for (const auto& capability : required) {
         if (!capability.isString()) {
             validation_error_ = tr("Invalid required capability");
@@ -939,6 +991,7 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
     frame.edition = packet.value("edition").toString().toStdString();
     const auto action = packet.value("action").toObject();
     frame.action_active = action.value("active").toBool();
+    frame.all_contacts=packet.value("contactSelection").toString()==u"all";
     frame.action_id = action.value("id").toString().toStdString();
     frame.action_category = action.value("category").toString().toStdString();
     frame.action_phase = action.value("phase").toString().toStdString();
@@ -960,6 +1013,7 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
         participant.catalog_id = raw.value("catalogId").toString().toStdString();
         participant.participant_slot = raw.value("participantSlot").toString().toStdString();
         participant.target_frames = target_contact_frames(raw.value("targetFrames"));
+        participant.reference_frames=reference_contact_frames(raw.value("referenceFrames"));
         for (const auto& raw_bone : raw.value("bones").toArray()) {
             const auto bone = raw_bone.toObject();
             const auto name = bone.value("name").toString();
@@ -1004,7 +1058,9 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
             }
         }
     }
-    if (frame.action_active && !packet.value("contactPairs").toArray().isEmpty() && pairs_by_reference.empty()) {
+    if(frame.all_contacts) {
+        target_selector_.reset();
+    } else if (frame.action_active && !packet.value("contactPairs").toArray().isEmpty() && pairs_by_reference.empty()) {
         frame.target_selection_required = true;
     } else if (frame.action_active && !candidates.empty()) {
         (void)target_selector_.alias_target(frame, candidates, "Penis01", "M_Gen",
@@ -1020,6 +1076,14 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
 void FallenDollInput::emit_pending_frame() {
     if (pending_timestamp_ < 0) return;
     if (pending_frame_.participants.empty()) {
+        reset_pending_frame();
+        return;
+    }
+    if(pending_frame_.all_contacts) {
+        target_selector_.reset();
+        record_valid_frame(pending_frame_);
+        if(pending_explicit_boundary_) last_published_sequence_=pending_frame_.sequence;
+        emit frame_ready(std::move(pending_frame_));
         reset_pending_frame();
         return;
     }

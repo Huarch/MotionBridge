@@ -1118,6 +1118,12 @@ ApplicationWindow {
                             Item { Layout.fillWidth: true }
                         }
                     }
+                    ContactControl {
+                        visible: window.tuningExpanded
+                        Layout.fillWidth: true
+                        controller: companion
+                        darkTheme: window.darkTheme
+                    }
                     Rectangle {
                         visible: window.tuningExpanded
                         Layout.fillWidth: true

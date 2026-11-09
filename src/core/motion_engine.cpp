@@ -123,7 +123,7 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
 [[nodiscard]] ContactModel contact_model(const MotionFrame& frame, const bool bilateral) {
     if (bilateral || !frame.target_frame) return ContactModel::Generic;
     const auto& spec = *frame.target_frame;
-    if ((spec.mode == "plane_intersection" || spec.translation_mode == "plane_intersection")
+    if ((spec.mode == "plane_intersection" || spec.mode == "point" || spec.translation_mode == "plane_intersection")
         && (spec.contact_semantic == "vaginal_origin" || spec.contact_semantic == "anal_origin"
             || spec.contact_semantic == "mouth_origin")) return ContactModel::Entrance;
     if (spec.contact_semantic == "right_hand" || spec.contact_semantic == "left_hand") return ContactModel::Hand;
@@ -581,6 +581,20 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
 }
 
 std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) {
+    if (frame.action_active && frame.driven_axes) {
+        const auto binding=frame.resolved_reference_participant_key + "|driven|" + frame.target_participant_key + "|" + frame.contact_route_key;
+        if(angle_binding_key_!=binding) reset_live_binding_state();
+        Axes raw;
+        raw.values = *frame.driven_axes;
+        for (std::size_t axis=0; axis<6; ++axis) {
+            if (!std::isfinite(raw[axis])) return std::nullopt;
+            raw[axis] = frame.active_axes[axis] ? clamp01(raw[axis]) : 0.5;
+        }
+        angle_binding_key_ = binding;
+        return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw,
+            tune(raw, frame.active_axes, angle_binding_key_), {}, {true,false,"driven",0,0,0,0,0,0,0,"driven",true},
+            frame.action_id,frame.action_category,frame.action_phase,{}};
+    }
     if (frame.target_selection_required && frame.target_participant_key.empty()) return std::nullopt;
     const auto reference_key = contact_.reference_participant.empty()
         ? frame.resolved_reference_participant_key : contact_.reference_participant;
@@ -687,7 +701,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     const auto target_up = bilateral ? *axis
         : contact_basis ? contact_basis->up
         : local_axis(target->rotation, frame.target_up_axis.empty() ? contact_.target_up_axis : frame.target_up_axis);
-    const auto binding_key = reference->stable_key + "|" + target_owner->stable_key + "|" + frame.action_id + "|" + frame.action_phase + "|"
+    const auto action_binding=frame.all_contacts?frame.contact_route_key:frame.action_id+"|"+frame.action_phase;
+    const auto binding_key = reference->stable_key + "|" + target_owner->stable_key + "|" + action_binding + "|"
         + contact_.target_bone + "|" + contact_.target_secondary_bone + "|" + contact_.target_up_axis + "|" + contact_.target_right_axis
         + "|" + frame.target_up_axis + "|" + frame.target_right_axis
         + "|" + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"
@@ -701,7 +716,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.x)
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.y)
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.z) : "single_bone");
-    const auto travel_profile_key = frame.game_id + "|" + frame.action_id + "|" + frame.action_phase + "|" + reference->skeleton_id + "|"
+    const auto travel_profile_key = frame.game_id + "|" + action_binding + "|" + reference->skeleton_id + "|"
         + target_owner->skeleton_id + "|" + contact_.origin_bone + "|" + contact_.direction_bone + "|"
         + contact_.tip_bone + "|" + contact_.target_bone + "|" + contact_.target_secondary_bone + "|"
         + (frame.target_frame ? frame.target_frame->mode + ":" + frame.target_frame->source_bone + ":"

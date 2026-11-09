@@ -35,9 +35,9 @@ public:
     }
 
 private:
-    const std::array<QString,1> keys_{"contact/referenceParticipant"};
-    std::array<bool,1> existed_{};
-    std::array<QVariant,1> values_;
+    const std::array<QString,2> keys_{"contact/referenceParticipant","contactRouting/config"};
+    std::array<bool,2> existed_{};
+    std::array<QVariant,2> values_;
 };
 
 } // namespace
@@ -104,6 +104,19 @@ int main(int argc, char** argv) {
     if (!router->armed() || emergency_stop_seen) {
         std::cerr << "Selecting a reference participant disarmed the output transport\n";
         return EXIT_FAILURE;
+    }
+
+    QVariantMap routing;
+    QObject::connect(&pipeline,&RealtimePipeline::contact_routing_changed,[&](const QVariantMap& values){routing=values;});
+    QVariantList parts{true,true,true,true,true,false,true,true,true};
+    pipeline.set_contact_routing({{"mode","auto"},{"enabledParts",parts},{"maximumDistanceCm",999},{"lostSeconds",.5}});
+    if(routing.value("mode").toString()!=u"auto"||routing.value("enabledParts").toList()!=parts
+        ||routing.value("maximumDistanceCm").toDouble()!=50||routing.value("lostSeconds").toDouble()!=.5
+        ||motion_bridge_settings().value("contactRouting/config").toMap()!=routing) {
+        std::cerr<<"Contact routing configuration was not validated and persisted\n";return EXIT_FAILURE;
+    }
+    if(!router->armed()||emergency_stop_seen) {
+        std::cerr<<"Contact settings unexpectedly changed transport arming\n";return EXIT_FAILURE;
     }
 
     std::cout << "Realtime participant-routing tests passed\n";
