@@ -798,20 +798,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     if (!participant.stable_key.empty() && !participant_slot.empty()) {
         pending_participant_slots_.insert_or_assign(participant.stable_key, participant_slot);
     }
-    const auto axis_fallback = direct_geometry.value("axisFallback").toObject();
-    if (axis_fallback.value("mode").toString() == u"origin_local_x_reference_length") {
-        const auto length_meters = axis_fallback.value("lengthCm").toDouble() / 100.0;
-        const auto origin = participant.bones.find("Penis01");
-        if (origin != participant.bones.end() && length_meters > 1e-5) {
-            const auto axis = rotate(origin->second.rotation, {1.0, 0.0, 0.0});
-            auto virtual_pose = origin->second;
-            virtual_pose.position = add_scaled(origin->second.position, axis, length_meters);
-            virtual_pose.name = "Penis02";
-            participant.bones.insert_or_assign("Penis02", virtual_pose);
-            virtual_pose.name = "Penis09";
-            participant.bones.insert_or_assign("Penis09", virtual_pose);
-        }
-    }
+    apply_axis_fallback(participant, direct_geometry);
     if (pending_explicit_boundary_) {
         const auto index = packet.value("frameIndex").toInt(-1);
         if (participant.stable_key.empty() || !pending_seen_keys_.insert(participant.stable_key).second

@@ -212,6 +212,17 @@ if(MOTION_BRIDGE_BUILD_GUI)
     set_target_properties(MotionBridge PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
+if(MOTION_BRIDGE_BUILD_TESTS)
+    # Tests use assert for checks and fixture setup; keep them active in Release.
+    foreach(test_target IN LISTS MOTION_BRIDGE_TEST_NAMES)
+        if(MSVC)
+            target_compile_options(${test_target} PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endif()
+    endforeach()
+endif()
+
 if(MOTION_BRIDGE_BUILD_TESTS AND WIN32 AND MINGW)
     # Make every test self-contained with respect to the compiler and Qt
     # runtimes. CTest can then start binaries without relying on the caller's
