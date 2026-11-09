@@ -493,6 +493,7 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     // a burst of serial or socket writes.
     if(frame.all_contacts) {
         if(auto routed=contact_router_.route(frame,engine_.contact_config())) target_snapshot_=engine_.process(*routed);
+        else if(!frame.action_active) target_snapshot_=engine_.process(frame);
         else target_snapshot_=engine_.process_missing(frame.monotonic_time);
         const auto& status=contact_router_.status();
         emit contact_routing_status_changed(QVariantMap{{"mode",QString::fromStdString(status.mode)},

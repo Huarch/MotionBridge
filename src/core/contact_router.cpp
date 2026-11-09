@@ -30,6 +30,30 @@ struct Candidate {
     bool hit{};
 };
 double bounded(double v,double lo,double hi,double fallback) {return std::isfinite(v)?std::clamp(v,lo,hi):fallback;}
+std::string participant_scope(const MotionFrame& frame) {
+    std::vector<std::string> participants;
+    for (const auto& participant : frame.participants) {
+        std::string key;
+        const auto append = [&key](const std::string& value) {
+            key += std::to_string(value.size()) + ":" + value;
+        };
+        append(participant.stable_key);
+        append(participant.skeleton_id);
+        append(participant.catalog_id);
+        std::vector<std::string> geometry;
+        for (const auto& reference : participant.reference_frames)
+            geometry.push_back("r:" + reference.origin_bone + "|" + reference.direction_bone + "|" + reference.tip_bone + "|" + reference.support_bone);
+        for (const auto& target : participant.target_frames)
+            geometry.push_back("t:" + target.mode + "|" + target.contact_semantic + "|" + target.source_bone + "|" + target.origin_bone + "|" + target.secondary_origin_bone);
+        std::sort(geometry.begin(), geometry.end());
+        for (const auto& value : geometry) append(value);
+        participants.push_back(std::move(key));
+    }
+    std::sort(participants.begin(), participants.end());
+    std::string result;
+    for (const auto& value : participants) result += std::to_string(value.size()) + ":" + value;
+    return result;
+}
 }
 void ContactRouter::configure(ContactRoutingConfig config, DrivenConfig driven) {
     config.maximum_distance_meters=bounded(config.maximum_distance_meters,0.001,0.5,0.1);
@@ -52,19 +76,22 @@ void ContactRouter::configure(ContactRoutingConfig config, DrivenConfig driven) 
     config_=config; driven_config_=driven; reset();
 }
 void ContactRouter::reset() {
-    status_={}; session_.clear(); selected_.clear(); challenger_.clear(); solver_key_.clear();
+    status_={}; session_.clear(); participant_scope_.clear(); selected_.clear(); challenger_.clear(); solver_key_.clear();
     previous_.reset(); no_contact_.reset(); confirmed_.reset(); switched_.reset(); challenge_since_.reset();
     history_.clear(); solver_initialized_=false; driven_active_=false;
     position_={}; velocity_.values.fill(0); anchor_={}; previous_target_={};
 }
 std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const ContactConfig& contact) {
     const auto time=source.capture_monotonic_us?std::chrono::microseconds{*source.capture_monotonic_us}:source.monotonic_time;
-    if (session_!=source.session_id || (previous_ && (time<=*previous_||time-*previous_>std::chrono::milliseconds{250}))) reset();
+    const auto scope=participant_scope(source);
+    if (session_!=source.session_id || participant_scope_!=scope
+        || (previous_ && (time<=*previous_||time-*previous_>std::chrono::milliseconds{250}))) reset();
     session_=source.session_id;
+    participant_scope_=scope;
     const double dt=previous_?seconds(time-*previous_):0;
     previous_=time;
     status_={};
-    if (!source.action_active) {reset();return std::nullopt;}
+    if (!source.action_active) {reset();status_.reason=source.reason.empty()?"missing_input":source.reason;return std::nullopt;}
     std::vector<Candidate> candidates;
     auto metadata=source;
     metadata.participants.clear();

@@ -89,6 +89,25 @@ int main() {
         return (*result->driven_axes)[0];
     };
     assert(std::abs(simulate(.01)-simulate(.02))<.01);
+    // A new participant cannot inherit the prior group's no-contact delay.
+    router.configure(config);
+    for(int i=1;i<=20;++i) assert(!router.route(frame(i*.02,false),contact));
+    auto replaced=frame(.42,false);replaced.participants[1].stable_key="replacement-target";
+    assert(!router.route(replaced,contact));
+    assert(router.status().no_contact_seconds==0);
+    for(int i=22;i<=43;++i) {
+        replaced=frame(i*.02,false);replaced.participants[1].stable_key="replacement-target";
+        // Wire ordering alone does not change the admitted group.
+        if(i%2) std::swap(replaced.participants[0],replaced.participants[1]);
+        (void)router.route(replaced,contact);
+    }
+    assert(router.status().mode=="DRIVEN");
+    auto incomplete=frame(.88,false);incomplete.participants[1].stable_key="replacement-target";
+    incomplete.participants[1].bones.erase("hand");
+    assert(!router.route(incomplete,contact));
+    replaced=frame(.90,false);replaced.participants[1].stable_key="replacement-target";
+    assert(!router.route(replaced,contact));
+    assert(router.status().no_contact_seconds==0);
     router.reset();auto point=frame(4);
     point.participants[1].target_frames[1].mode="point";
     point.participants[1].target_frames[1].forward_bone.clear();point.participants[1].target_frames[1].left_bone.clear();point.participants[1].target_frames[1].right_bone.clear();

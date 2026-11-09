@@ -26,6 +26,7 @@ GroupBox {
         return index >= 0 ? labels[index] : ""
     }
     function reasonLabel(reason) {
+        if (reason && (reason.indexOf("scene_") >= 0 || reason.indexOf("performer_") >= 0 || reason.indexOf("client_room_") >= 0 || reason.indexOf("room_") === 0)) return qsTr("Waiting for local participants")
         if (reason === "action_mapped_stream") return qsTr("Action-mapped stream")
         if (reason === "incomplete_contacts" || reason === "geometry_unavailable" || reason === "candidate_limit") return qsTr("Contact data incomplete")
         if (reason === "outside_distance") return qsTr("Outside distance limit")

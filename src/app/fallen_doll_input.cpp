@@ -865,6 +865,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
 
 void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
     if (!valid_capture_timing(packet)) { reset_pending_frame(); return; }
+    if(packet.contains("contactSelection")&&packet.value("contactSelection").toString()!=u"all") {reset_pending_frame();return;}
     const auto session = packet.value("sessionId").toString();
     const auto sequence = packet.value("frameSequence").toVariant().toLongLong();
     const auto count = packet.value("participantCount").toInt(-1);
@@ -884,6 +885,7 @@ void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
         frame.session_id = session.toStdString();
         frame.sequence = static_cast<quint64>(sequence);
         frame.state = state.toStdString();
+        frame.all_contacts=packet.value("contactSelection").toString()==u"all";
         frame.reason = packet.value("reason").toString().toStdString();
         frame.edition = packet.value("edition").toString().toStdString();
         frame.runtime_variant = packet.value("runtimeVariant").toString().toStdString();
@@ -902,6 +904,7 @@ void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
     MotionFrame timing;
     read_capture_timing(timing, packet);
     if (!same_capture_timing(pending_frame_, timing)) { reset_pending_frame(); return; }
+    if(packet.contains("contactSelection")&&!pending_frame_.all_contacts) {reset_pending_frame();return;}
     if (count < 0 || count != pending_participant_count_ || count != static_cast<int>(pending_frame_.participants.size())) {
         reset_pending_frame();
         return;

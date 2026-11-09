@@ -631,6 +631,14 @@ void all_contact_tests(const QString& root) {
             require(selected&&selected->target_frame->contact_semantic=="right_foot","Hand-labelled experiment must route actual foot contact");
         }
         require(reader.frames.front().action_phase=="preparation"&&reader.frames.back().action_phase=="special","Experiment sections were lost");
+        const auto end_record=QJsonDocument::fromJson(lines(root+"/tests/fixtures/all-contacts/"+edition+".ndjson").back()).object();
+        auto waiting=end_record;waiting["frameSequence"]=4;waiting["participantCount"]=0;waiting["state"]="waiting";
+        waiting["reason"]="scene_actor_scope_mismatch";waiting["contactSelection"]="all";
+        reader.packet(waiting);
+        require(reader.frames.size()==4&&reader.frames.back().all_contacts&&!reader.frames.back().action_active,"Empty waiting frame must preserve the all-contact mode");
+        require(!router.route(reader.frames.back(),config)&&router.status().reason=="scene_actor_scope_mismatch","Missing scene scope must reset Auto and preserve its diagnostic reason");
+        waiting["contactSelection"]="unknown";waiting["frameSequence"]=5;reader.packet(waiting);
+        require(reader.frames.size()==4,"Malformed empty-frame selection marker must be rejected");
     }
     Reader reader;
     auto packet=QJsonDocument::fromJson(lines(root+"/adapters/motion-frame-v1.all-contacts.example.ndjson").front()).object();

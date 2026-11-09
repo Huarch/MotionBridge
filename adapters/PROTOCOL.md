@@ -24,7 +24,11 @@ The consumer selects geometric contact across the supplied surfaces/references,
 applies part exclusions and maximum distance, and routes Standard, Driven or
 Auto. An all-contact packet cannot contain action-specific `contactPairs`.
 Missing positions/reference geometry are invalid input, not proof of no contact.
-The no-contact delay uses valid sample time and resets after a source gap.
+The no-contact delay uses valid sample time and resets after a source gap or a
+change in the admitted participant/rig/contact inventory. A failed participant
+must not be silently omitted to produce a smaller, apparently complete group.
+All-contact native `skeleton_frame_end` records retain `contactSelection: "all"`
+when waiting or stopped, including zero-participant records.
 Legacy packets without this capability retain their existing action mappings.
 
 See `motion-frame-v1.all-contacts.example.ndjson`. Driven is a live relative-pose

@@ -52,7 +52,7 @@ private:
     ContactRoutingConfig config_;
     DrivenConfig driven_config_;
     ContactRoutingStatus status_;
-    std::string session_, selected_, challenger_, solver_key_;
+    std::string session_, participant_scope_, selected_, challenger_, solver_key_;
     std::optional<std::chrono::microseconds> previous_, no_contact_, confirmed_, switched_, challenge_since_;
     std::unordered_map<std::string,History> history_;
     Axes position_, velocity_, anchor_, previous_target_;

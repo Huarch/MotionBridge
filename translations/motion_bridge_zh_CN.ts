@@ -808,6 +808,10 @@
 <context>
     <name>ContactControl</name>
     <message>
+        <source>Waiting for local participants</source>
+        <translation>等待本次实验的角色实例</translation>
+    </message>
+    <message>
         <source>Contact selection and driving</source>
         <translation>接触选择与驱动</translation>
     </message>
