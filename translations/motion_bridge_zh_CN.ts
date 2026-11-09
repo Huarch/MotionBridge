@@ -888,8 +888,8 @@
         <translation>自动</translation>
     </message>
     <message>
-        <source>Preparation, main and special actions share the same contact points. Requires an all-contact Mod stream.</source>
-        <translation>准备、过程和特殊动作共用全部接触点。需要支持全部位采集的 Mod 数据流。</translation>
+        <source>All experiment stages share the same contact points. Requires an all-contact Mod stream.</source>
+        <translation>实验内各阶段共用相同接触点。需要支持全部位采集的 Mod 数据流。</translation>
     </message>
     <message>
         <source>Contact distance (cm)</source>
