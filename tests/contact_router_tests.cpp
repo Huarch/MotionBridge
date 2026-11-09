@@ -54,8 +54,8 @@ void calibrated_geometry_tests() {
     router.reset();assert(router.route(oriented,{}));
 
     // Demo's pelvis landmarks can be oblique to the insertion direction even
-    // while the entrance is physically on the reference segment. A plane
-    // singularity disables unsupported rotation, not positional contact.
+    // while the entrance is physically on the reference segment. Perpendicular
+    // normals remain valid directions even when plane intersection is unusable.
     auto oblique=frame();auto& entrance=oblique.participants[1];
     entrance.bones.clear();entrance.target_frames.clear();
     surface(entrance,"entrance","vaginal_origin",{.005,.1,0});
@@ -63,9 +63,34 @@ void calibrated_geometry_tests() {
     entrance.bones["entranceF"].position={.005,.13,0};
     router.reset();const auto positional=router.route(oblique,{});
     assert(positional&&router.status().contact);
-    for(std::size_t axis=3;axis<6;++axis) assert(!positional->active_axes[axis]);
     MotionEngine positional_engine;const auto positional_result=positional_engine.process(*positional);
-    assert(positional_result.contact.valid&&positional_result.contact.contact_valid&&!positional_result.contact.rotation_valid);
+    assert(positional_result.contact.valid&&positional_result.contact.contact_valid&&positional_result.contact.rotation_valid);
+    assert(std::abs(std::abs(positional_result.contact.pitch_degrees)-90)<1e-7);
+
+    auto rotating=oblique;auto& direction_spec=rotating.participants[1].target_frames[0];
+    direction_spec.orientation_bone="direction";direction_spec.orientation_up_axis="+local_y";direction_spec.orientation_right_axis="+local_x";
+    const auto set_tilt=[&](double time,double degrees) {
+        rotating.monotonic_time=std::chrono::microseconds{static_cast<long long>(time*1e6)};
+        rotating.capture_monotonic_us=rotating.monotonic_time.count();
+        auto pose=bone("direction",{});const double half=degrees*3.141592653589793/360;
+        pose.rotation={std::cos(half),std::sin(half),0,0};rotating.participants[1].bones["direction"]=pose;
+    };
+    router.reset();MotionEngine retained_engine;
+    set_tilt(.02,60);const auto oriented_frame=router.route(rotating,{});assert(oriented_frame);
+    const auto before_loss=retained_engine.process(*oriented_frame);assert(before_loss.contact.rotation_valid);
+    set_tilt(.04,80);const auto oblique_rotation=router.route(rotating,{});assert(oblique_rotation);
+    const auto tilted=retained_engine.process(*oblique_rotation);
+    assert(tilted.contact.rotation_valid&&std::abs(std::abs(tilted.contact.pitch_degrees)-80)<1e-7);
+    rotating.participants[1].bones.erase("direction");
+    rotating.monotonic_time=std::chrono::milliseconds{60};rotating.capture_monotonic_us=60000;
+    const auto temporary_loss=router.route(rotating,{});assert(temporary_loss);
+    for(std::size_t axis=3;axis<6;++axis) assert(temporary_loss->active_axes[axis]);
+    const auto held=retained_engine.process(*temporary_loss);assert(!held.contact.rotation_valid);
+    for(std::size_t axis=3;axis<6;++axis) assert(std::abs(held.raw_axes[axis]-tilted.raw_axes[axis])<1e-9);
+    rotating.monotonic_time=std::chrono::milliseconds{700};rotating.capture_monotonic_us=700000;
+    const auto decay_frame=router.route(rotating,{});assert(decay_frame);
+    const auto decayed=retained_engine.process(*decay_frame);
+    assert(std::abs(decayed.raw_axes[5]-.5)<std::abs(before_loss.raw_axes[5]-.5));
 
     // Driven and Standard must use the same declared pelvis frame.
     auto config=router.config();config.mode=ContactDriveMode::Driven;router.configure(config);

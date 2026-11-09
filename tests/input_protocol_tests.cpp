@@ -145,7 +145,7 @@ void vaginal_contact_tests(const QString& root) {
     require(generic.process(future.frames.front()).contact.target_mode != "vaginal_contact_frame",
             "Unknown optional contact semantic must not activate vaginal geometry");
 
-    for (const auto* fixture : {"demo.ndjson", "playtest-ada.ndjson"}) {
+    for (const auto* fixture : {"demo.ndjson", "playtest-ada.ndjson", "playtest-alet.ndjson"}) {
         const auto wire = lines(root + "/tests/fixtures/vaginal-contact/" + fixture);
         Reader native;
         for (const auto& record : wire) native.append(record + '\n');
@@ -160,8 +160,13 @@ void vaginal_contact_tests(const QString& root) {
         require(std::abs(geometry.raw_axes[0] - .5) < 1e-6,
                 "Native Mod fixture must use live length without a software normalization toggle");
         require(native.frames[0].target_frame->source_bone ==
-                (QString::fromLatin1(fixture).startsWith("playtest") ? "gen" : "M_Gen"),
+                (QString::fromLatin1(fixture)=="playtest-ada.ndjson" ? "gen" : "M_Gen"),
                 "Demo and ADA native target names must remain separate");
+        if(QString::fromLatin1(fixture)!="playtest-ada.ndjson")
+            require(native.frames[0].target_frame->orientation_bone=="M_Gen"
+                &&native.frames[0].target_frame->orientation_up_axis=="+local_y"
+                &&native.frames[0].target_frame->orientation_right_axis=="-local_x",
+                "Both edition serializers must preserve the verified Alet rigid axes");
     }
 }
 
@@ -655,20 +660,49 @@ void recorded_demo_contact_tests(const QString& root) {
     for(const auto& line:lines(root+"/tests/fixtures/all-contacts/demo-desktop-oblique.ndjson")) reader.append(line+'\n');
     require(reader.frames.size()==3,"Recorded Demo frames must survive native parsing");
     ContactRouter router;MotionEngine engine;
-    bool oblique_seen=false;
+    Reader producer;
+    for(const auto& line:lines(root+"/tests/fixtures/vaginal-contact/demo.ndjson")) producer.append(line+'\n');
+    require(producer.frames.size()==1&&producer.frames.front().target_frame,"Real Demo serializer fixture must declare the entrance basis");
+    const auto& calibration=*producer.frames.front().target_frame;
+    require(calibration.orientation_bone=="M_Gen"&&calibration.orientation_up_axis=="+local_y"
+        &&calibration.orientation_right_axis=="-local_x","Verified Demo rigid entrance axes must survive native parsing");
+    ContactRouter calibrated_router;MotionEngine calibrated_engine;
+    double previous_pitch=0;
+    double minimum_r2=1,maximum_r2=0;
+    bool first=true;
     for(const auto& frame:reader.frames) {
         const auto routed=router.route(frame,{});
         require(routed&&router.status().part=="vaginal_origin","Oblique Demo entrance must retain physical vaginal contact");
         require(router.status().distance_meters<.02,"Recorded entrance must remain within two centimetres of the reference segment");
         const auto value=engine.process(*routed);
         require(value.state==MotionState::Active&&value.contact.contact_valid,"Recorded formal experiment must not release on its landmark plane angle");
-        if(!value.contact.rotation_valid) {
-            oblique_seen=true;
-            for(std::size_t axis=3;axis<6;++axis)
-                require(!routed->active_axes[axis],"Unsupported rotation must remain neutral while translation stays active");
+        require(value.contact.rotation_valid,"Recorded oblique normals must remain valid rotations");
+        require(std::abs(value.contact.pitch_degrees)>60,"Recorded fixture must retain its measured oblique direction");
+        if(!first) require(std::abs(value.contact.pitch_degrees-previous_pitch)<30,"Oblique direction must not reverse its branch");
+        previous_pitch=value.contact.pitch_degrees;first=false;
+        for(std::size_t axis=3;axis<6;++axis)
+            require(routed->active_axes[axis]&&value.raw_axes[axis]>=0&&value.raw_axes[axis]<=1,"Declared rotations must stay capable and bounded");
+
+        // Reprocess the same measured bones with the actual producer's new
+        // declaration. Keep the original recording intact as a legacy-stream
+        // regression; this is a calibration replay, not a new game capture.
+        auto corrected=frame;
+        for(auto& participant:corrected.participants)for(auto& spec:participant.target_frames) {
+            if(participant.catalog_id!="alet-humanoid"||spec.contact_semantic!="vaginal_origin") continue;
+            spec.orientation_bone=calibration.orientation_bone;
+            spec.orientation_up_axis=calibration.orientation_up_axis;
+            spec.orientation_right_axis=calibration.orientation_right_axis;
         }
+        const auto calibrated=calibrated_router.route(corrected,{});
+        require(calibrated&&calibrated_router.status().part=="vaginal_origin","Rigid direction calibration must retain the physical contact");
+        const auto measured=calibrated_engine.process(*calibrated);
+        require(measured.contact.rotation_valid,"Recorded rigid entrance direction must remain usable");
+        require(std::hypot(measured.contact.roll_degrees,measured.contact.pitch_degrees)<30,
+            "The rigid entrance direction must not inherit the torso plane's large tilt");
+        require(measured.raw_axes[5]>0&&measured.raw_axes[5]<1,"Recorded R2 must not saturate on the torso-plane error");
+        minimum_r2=std::min(minimum_r2,measured.raw_axes[5]);maximum_r2=std::max(maximum_r2,measured.raw_axes[5]);
     }
-    require(oblique_seen,"Recorded fixture must exercise the oblique orientation case");
+    require(maximum_r2-minimum_r2>.1,"Rigid entrance calibration must retain measured R2 motion");
 }
 } // namespace
 

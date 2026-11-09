@@ -152,19 +152,42 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
     const TargetBasis& target,
     const Vec3 axis,
     const Vec3 reference_right,
-    const Vec3 reference_forward) {
+    const Vec3 reference_forward,
+    const std::optional<std::array<double, 3>>& previous_angles) {
     auto normal = normalize(target.up);
     if (!normal) return std::nullopt;
-    auto alignment = dot(axis, *normal);
-    // A surface plane has equivalent opposite normals. Resolve that symmetry
-    // from this frame's geometry, rather than from the first sampled pose.
-    if (alignment < 0.0) {
-        *normal = scale(*normal, -1.0);
-        alignment = -alignment;
+    auto preferred_normal = axis;
+    if (previous_angles) {
+        // Reconstruct the previous normal in this frame's reference basis.
+        // Keeping a world-space normal would mistake a rigid scene rotation
+        // for relative motion. Only the sign of this equivalent plane normal
+        // uses history; the measured angles remain absolute geometric angles.
+        const auto tilt = add(scale(reference_forward, -(*previous_angles)[1]),
+            scale(reference_right, (*previous_angles)[2]));
+        const auto degrees = magnitude(tilt);
+        if (degrees > kEpsilon) {
+            const auto half = degrees * std::numbers::pi / 360.0;
+            const auto vector = scale(tilt, std::sin(half) / degrees);
+            preferred_normal = rotate({std::cos(half), vector.x, vector.y, vector.z}, axis);
+        }
     }
-    // Near-parallel shaft/surface geometry cannot reliably describe an
-    // insertion orientation. Position axes remain usable in the caller.
-    if (alignment < kPlaneIntersectionBlendStartAlignment) return std::nullopt;
+    // Opposite normals describe the same surface. Choose the nearest branch
+    // initially, then preserve it through a perpendicular pose. Re-selecting
+    // the nearest shaft hemisphere every sample reverses tilt at 90 degrees.
+    auto preference = dot(preferred_normal, *normal);
+    if (std::abs(preference) <= kEpsilon) {
+        // Deterministic initial tie, including after a rigid world transform.
+        preference = dot(reference_forward, *normal);
+        if (std::abs(preference) <= kEpsilon) preference = dot(reference_right, *normal);
+    }
+    if (preference < 0.0) {
+        *normal = scale(*normal, -1.0);
+    }
+    const auto alignment = std::clamp(dot(axis, *normal), -1.0, 1.0);
+    // Plane intersection divides by alignment; rotation does not. Even an
+    // exactly perpendicular normal has a well-defined 90-degree swing. Only
+    // the antipodal swing has no unique shortest rotation axis.
+    if (1.0 + alignment <= kEpsilon) return std::nullopt;
 
     const auto swing_axis = cross(axis, *normal);
     const auto swing = normalized(Quaternion{1.0 + alignment, swing_axis.x, swing_axis.y, swing_axis.z});
@@ -776,7 +799,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             rotation_basis = surface_rotation_basis(*rotation_basis, *axis, model);
         }
         auto angles = rotation_basis
-            ? contact_frame_angles(*rotation_basis, *axis, reference_right, reference_forward)
+            ? contact_frame_angles(*rotation_basis, *axis, reference_right, reference_forward, contact_angles_)
             : std::nullopt;
         if (angles) {
             if (contact_angles_) {

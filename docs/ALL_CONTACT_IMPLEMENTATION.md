@@ -75,7 +75,26 @@ treated the engine's low-alignment intersection/rotation threshold as a contact
 veto. The same 3,390 captured frames produced 1,422 contact / 1,968 no-contact
 decisions before the fix and 3,390 contact / zero no-contact decisions after it.
 Distance, radial/axial contact validity and lifecycle gates remain unchanged.
-Alignment still contributes to ranking; unavailable rotations stay neutral.
+Alignment still contributes to ranking. Position-only declarations keep
+rotations neutral; temporary loss of a declared orientation uses the engine's
+bounded hold/return, rather than disabling the axes in the stateless selector.
 Three translated/anonymised native frames preserve the oblique regression in
 `tests/fixtures/all-contacts/demo-desktop-oblique.ndjson`. This replay establishes
 the correction for that captured scene, not all animations or device motion.
+
+Rotation corrections (2026-11-10): the plane-intersection alignment threshold
+does not apply to rotation. A perpendicular normal still defines a valid swing.
+Equivalent plane-normal signs now retain their reference-local branch across
+90 degrees; missing or genuinely degenerate direction data still uses bounded
+rotation hold/return. Demo Alet/Erika and Playtest Alet declare the rigid
+`M_Gen +local_y / -local_x` vaginal basis from their own exported skeletons,
+instead of treating the torso/thigh plane normal as the entrance direction.
+Other rigs and entrance types retain their existing estimates pending separate
+calibration. Replaying the same 3,390 Demo Alet frames with the revised
+declaration gives valid rotations throughout, no R2 saturation and no R2 steps
+over 0.1 normalized travel. This is replay verification, not a new game or
+physical-device run. See `ROTATION_GEOMETRY_AUDIT.md` for evidence and limits.
+
+The contact controls use explicit card, checkbox, field, stepper and popup
+styling for both themes. Offscreen interaction checks cover mode selection,
+part exclusion and advanced controls; these do not establish on-device output.

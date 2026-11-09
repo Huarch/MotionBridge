@@ -184,11 +184,16 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     c.hit=evaluated.contact.contact_valid&&c.distance<=config_.maximum_distance_meters;
                     double alignment=1.0;
                     if(geometry->normal) alignment=std::abs(dot(*geometry->normal,*axis));
-                    // Oblique landmark planes can make intersection/rotation
-                    // ill-conditioned while positional contact remains valid.
-                    // MotionEngine already blends the intersection and reports
-                    // unsupported rotations; alignment is a ranking input only.
-                    if(!evaluated.contact.rotation_valid) for(std::size_t i=3;i<6;++i) c.frame.active_axes[i]=false;
+                    // Plane intersection can be ill-conditioned at oblique
+                    // angles. It neither invalidates contact nor rotation;
+                    // alignment is a ranking input only.
+                    // Axis capability is distinct from this sample's angle
+                    // validity. The stateful engine owns bounded hold/return
+                    // for temporary orientation loss; masking it here would
+                    // force a one-frame jump to neutral.
+                    const bool orientation_declared=!surface.orientation_bone.empty()||!surface.orientation_origin_bone.empty()
+                        ||(!surface.forward_bone.empty()&&!surface.left_bone.empty()&&!surface.right_bone.empty());
+                    if(!orientation_declared) for(std::size_t i=3;i<6;++i) c.frame.active_axes[i]=false;
                     const double lateral_range=geometry->semantic_contact?span*.5:contact.lateral_range_meters;
                     double depth=evaluated.contact.axial_meters/span;
                     if(contact.invert_l0!=c.frame.direct_l0_inverted) depth=1-depth;

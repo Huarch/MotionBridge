@@ -146,14 +146,14 @@ void test_twist_seam_does_not_reverse_the_actuator() {
 void test_pure_axial_motion_does_not_leak_into_lateral_axes() {
     MotionEngine e; auto f=frame();
     // Deliberately incline the source pelvis relative to the shaft and make
-    // the target orientation temporarily unavailable. The legacy fallback
-    // projected an axial stroke onto this pelvis plane.
+    // the target normal perpendicular. The legacy fallback projected an axial
+    // stroke onto this pelvis plane.
     f.participants[0].bones.at("M_Spine1").position={0,.10,.10};
     for(int i=0;i<10;++i) {
         target_pose(f,angle({1,0,0},90),{0,.04+i*.01,0});
         f.monotonic_time=std::chrono::milliseconds{i*20};
         auto s=e.process(f);
-        require(s.state==MotionState::Active,"Usable position must survive unavailable orientation");
+        require(s.state==MotionState::Active&&s.contact.rotation_valid,"Perpendicular normals must preserve position and orientation");
         close(s.raw_axes[0],(.04+i*.01)/.2,"Axial fallback must follow current position");
         close(s.raw_axes[1],.5,"Pure stroke must not create surge");
         close(s.raw_axes[2],.5,"Pure stroke must not create sway");
@@ -161,7 +161,8 @@ void test_pure_axial_motion_does_not_leak_into_lateral_axes() {
 }
 void test_orientation_loss_holds_then_returns_only_rotations() {
     MotionEngine e; auto initial=e.process(frame(20,18,12));
-    auto f=frame(); target_pose(f,angle({1,0,0},90),{.01,.14,0});
+    auto f=frame(); target_pose(f,{}, {.01,.14,0});
+    f.participants[1].bones.erase("L_Thigh");
     f.monotonic_time=std::chrono::milliseconds{100};
     auto held=e.process(f);
     require(held.state==MotionState::Active && !held.contact.rotation_valid,"Orientation loss must keep fresh positions active and report degraded rotation");
@@ -177,6 +178,40 @@ void test_orientation_loss_holds_then_returns_only_rotations() {
     f.action_id="different-action"; f.monotonic_time=std::chrono::milliseconds{1000};
     neutral=e.process(f);
     for(std::size_t i=3;i<6;++i)close(neutral.raw_axes[i],.5,"A new action must not inherit held rotations");
+}
+void test_oblique_tilt_tracks_through_perpendicular_without_branch_reversal() {
+    for(const auto tilt_axis:{Vec3{1,0,0},Vec3{0,0,-1}}) {
+        for(const auto sign:{-1.,1.}) {
+            MotionEngine engine,moved;
+            for(int i=0;i<=240;++i) {
+                const double degrees=sign*(i<=120?i:240-i);
+                auto f=frame();target_pose(f,angle(tilt_axis,degrees));
+                f.monotonic_time=std::chrono::milliseconds{i*20};
+                // Equivalent source-plane descriptions must not undo the
+                // branch chosen across 90 degrees.
+                if(i%2) std::swap(f.participants[1].bones.at("L_Thigh").position,
+                    f.participants[1].bones.at("R_Thigh").position);
+                const auto value=engine.process(f);
+                require(value.contact.rotation_valid,"A valid oblique basis must not fail an intersection threshold");
+                close(tilt_axis.x==1?value.contact.pitch_degrees:value.contact.roll_degrees,
+                    degrees,"Tilt must track through 90 degrees without reversing");
+                close(value.contact.twist_degrees,0,"Oblique tilt must not manufacture twist");
+                // Change world coordinates at every sample; retained branch
+                // information must be relative to the current reference.
+                const auto q=angle({0,0,1},i*.7);
+                for(auto& p:f.participants)for(auto& [name,b]:p.bones) {
+                    b.position=add(rotate(q,b.position),{3,2,-1});b.rotation=multiply(q,b.rotation);
+                }
+                axes_equal(value,moved.process(f),"Orientation history must survive a changing world basis");
+            }
+        }
+    }
+    // Starting at a perpendicular pose is valid too; no earlier sample is
+    // required to make the first directional measurement.
+    auto f=frame();target_pose(f,angle({1,0,0},90));MotionEngine initial;
+    const auto value=initial.process(f);
+    require(value.contact.rotation_valid,"First perpendicular orientation must be measurable");
+    close(value.contact.pitch_degrees,90,"First perpendicular orientation must retain its geometric angle");
 }
 void test_degenerate_landmarks_keep_positions_and_respect_axis_mask() {
     MotionEngine e; auto f=frame(5,8,11);
@@ -245,6 +280,7 @@ int main() {
         test_twist_seam_does_not_reverse_the_actuator();
         test_pure_axial_motion_does_not_leak_into_lateral_axes();
         test_orientation_loss_holds_then_returns_only_rotations();
+        test_oblique_tilt_tracks_through_perpendicular_without_branch_reversal();
         test_degenerate_landmarks_keep_positions_and_respect_axis_mask();
         test_small_angle_sweep_and_no_temporal_phase_replacement();
         test_opt_in_does_not_depend_on_category_or_alias();
