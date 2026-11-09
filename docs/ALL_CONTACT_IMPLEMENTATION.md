@@ -1,7 +1,9 @@
 # All-contact experimental branch
 
-Scope: experiment preparation, main, Special 1–4 and ending while the local
-experiment is active. Menus, room movement and experiment exit remain gated.
+Scope: Demo preparation, standard experiment and ending; Playtest preparation,
+main, available Special phases and ending while the local experiment is active.
+Demo has no user-facing Special actions. Menus, room movement and experiment
+exit remain gated.
 
 The collaboration ledger (2026-10-02) contains 669 Playtest card rows, including
 489 with named Special phases (696 names), and 195 Demo rows. Its per-phase
@@ -31,15 +33,17 @@ controls and Standard/Driven/Auto are implemented as an experimental branch.
 Playtest all-contact acquisition now uses a strict local controller/performer/
 participant-instance graph, independent of action names, with no legacy action
 fallback on failed ownership. Its outer local-action gate is retained. The
-complete graph has 57 object-mock checks, but still needs real-game reflection,
+complete graph has 64 object-mock checks, but still needs real-game reflection,
 multiplayer and Desktop/VR verification. Demo now has a separate instance path
 using the reciprocal local-player/controller relationship, owned animation/group
 components and four current interface slots. Requested state 0 closes the gate;
 preparation starts at 1, while absent actual playback produces waiting. The
-Demo path has 54 object-mock checks and nine matching Desktop/VR bytecode
-structure comparisons. Both editions retain the old name-based path only when
-all-contact sampling is disabled. Live reflection and lifecycle acceptance
-remain incomplete across editions; see `EXPERIMENT_GATE_AUDIT.md`.
+Demo path has 71 object-mock checks and nine matching Desktop/VR bytecode
+structure comparisons. A Demo Desktop Alet/male scene now confirms live local
+instance binding and all-contact frames, including preparation and the formal
+experiment identified by the tester. Both editions retain the old name-based
+path only when all-contact sampling is disabled. Other scenes, lifecycle cases
+and editions remain incomplete; see `EXPERIMENT_GATE_AUDIT.md`.
 All-contact samples retain the complete admitted participant group. A failed
 participant discards the whole sample; a new participant/rig/contact inventory
 resets Auto's no-contact timer. Empty waiting/exit records retain their mode.
@@ -56,3 +60,22 @@ Offset-calibrated feet remain individual candidates instead of forming an
 inaccurate midpoint. Interrupted challenger advantage restarts confirmation.
 The build and all 10 CTest executables pass; these checks do not establish
 live bone calibration or physical-device behavior.
+
+Demo Desktop runtime corrections (2026-11-10): the installed Lua interface does
+not expose `IsRegistered`. If that call is unavailable, readiness requires a
+valid current animation instance owned by the bound component. Explicit false
+or malformed registration results still reject the component. The current
+four-slot list also includes a handcuff attachment: only its exact Blueprint
+path, one-component body and one-bone `Mesh_DoubleDildo` are admitted as a scoped
+auxiliary. It stays in pre/post scope validation while the two contact actors
+are sampled. Unknown actors and changed prop rigs still reject the whole frame.
+
+The formal vaginal capture exposed an unrelated contact-router defect: it
+treated the engine's low-alignment intersection/rotation threshold as a contact
+veto. The same 3,390 captured frames produced 1,422 contact / 1,968 no-contact
+decisions before the fix and 3,390 contact / zero no-contact decisions after it.
+Distance, radial/axial contact validity and lifecycle gates remain unchanged.
+Alignment still contributes to ranking; unavailable rotations stay neutral.
+Three translated/anonymised native frames preserve the oblique regression in
+`tests/fixtures/all-contacts/demo-desktop-oblique.ndjson`. This replay establishes
+the correction for that captured scene, not all animations or device motion.

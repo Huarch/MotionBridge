@@ -184,8 +184,10 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     c.hit=evaluated.contact.contact_valid&&c.distance<=config_.maximum_distance_meters;
                     double alignment=1.0;
                     if(geometry->normal) alignment=std::abs(dot(*geometry->normal,*axis));
-                    const bool entrance=surface.contact_semantic=="vaginal_origin"||surface.contact_semantic=="anal_origin"||surface.contact_semantic=="mouth_origin";
-                    if(entrance&&alignment<0.25) c.hit=false;
+                    // Oblique landmark planes can make intersection/rotation
+                    // ill-conditioned while positional contact remains valid.
+                    // MotionEngine already blends the intersection and reports
+                    // unsupported rotations; alignment is a ranking input only.
                     if(!evaluated.contact.rotation_valid) for(std::size_t i=3;i<6;++i) c.frame.active_axes[i]=false;
                     const double lateral_range=geometry->semantic_contact?span*.5:contact.lateral_range_meters;
                     double depth=evaluated.contact.axial_meters/span;

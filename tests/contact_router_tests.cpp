@@ -53,6 +53,20 @@ void calibrated_geometry_tests() {
     target.bones["mouthF"].position={0,.13,0};
     router.reset();assert(router.route(oriented,{}));
 
+    // Demo's pelvis landmarks can be oblique to the insertion direction even
+    // while the entrance is physically on the reference segment. A plane
+    // singularity disables unsupported rotation, not positional contact.
+    auto oblique=frame();auto& entrance=oblique.participants[1];
+    entrance.bones.clear();entrance.target_frames.clear();
+    surface(entrance,"entrance","vaginal_origin",{.005,.1,0});
+    entrance.target_frames[0].mode="plane_intersection";
+    entrance.bones["entranceF"].position={.005,.13,0};
+    router.reset();const auto positional=router.route(oblique,{});
+    assert(positional&&router.status().contact);
+    for(std::size_t axis=3;axis<6;++axis) assert(!positional->active_axes[axis]);
+    MotionEngine positional_engine;const auto positional_result=positional_engine.process(*positional);
+    assert(positional_result.contact.valid&&positional_result.contact.contact_valid&&!positional_result.contact.rotation_valid);
+
     // Driven and Standard must use the same declared pelvis frame.
     auto config=router.config();config.mode=ContactDriveMode::Driven;router.configure(config);
     std::optional<MotionFrame> driven;

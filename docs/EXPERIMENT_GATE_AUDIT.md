@@ -2,13 +2,14 @@
 
 All-contact sampling removes action-to-contact annotations. It does not prove
 which spawned actors belong to the local experiment. This distinction applies
-to preparation, main, Special and ending sections inside that experiment.
+to preparation, main and ending inside that experiment. Playtest additionally
+has Special actions; Demo verification does not include user-facing Special.
 
 | Gate | Current source | Decision |
 | --- | --- | --- |
 | Local experiment entered/exited | Playtest `local_player_action_gate.lua`, validated callback argument 3: actions 2/4 enter, 0 exit. Demo all-contact uses its local owned HAnimManager requested state plus actual playback state. | Keep the edition-specific lifecycle. Do not infer local participation from nearby actors or a manager's existence. Demo's new reflected path still needs runtime acceptance. |
 | World change | Playtest `hanime_runtime.world_changed`; Demo World notification clears detector/instance registry caches | Keep. Discard borrowed actors and bindings; propagate waiting/exit or freshness loss to the desktop. |
-| Current experiment actor membership | Edition-specific all-contact `experiment_binding.lua`: Playtest current performer and reciprocal room/manager graph; Demo local controller's four current interface slots and owned components | Require the complete edition-specific graph. No action-name or nearest/global-manager fallback in these paths. Both are mock-tested but not yet verified in a running game. |
+| Current experiment actor membership | Edition-specific all-contact `experiment_binding.lua`: Playtest current performer and reciprocal room/manager graph; Demo local controller's four current interface slots and owned components | Require the complete edition-specific graph. No action-name or nearest/global-manager fallback. One Demo Desktop Alet/male scene is verified live; other scenes and the Playtest graph remain open. |
 | Actor/component alive | `Safe.is_object`, `Registry.is_live`, complete bound components | Keep. A newly spawned actor is only a discovery candidate. |
 | Main body mesh and rig | `SkeletonCatalog.match_component`, `is_primary_component`, `resolve_primary_sibling` | Keep. Exclude POV/helper meshes; accept catalogued hidden-body alternatives only with an unambiguous primary binding. Select edition-specific native bones. |
 | Visible/recently rendered | Discovery heuristics only | Must not become an ongoing eligibility gate: first-person and hidden-body VR may keep valid animating meshes invisible. |
@@ -72,6 +73,12 @@ checks do not establish that the full relationship is populated and reflected
 in a running scene. Preparation/Special transitions, simultaneous remote scenes,
 body replacement and Desktop/VR must each be checked with actual runtime data.
 
+The Playtest binder also now supports an unavailable reflected registration API
+by requiring a current animation instance owned by the same component. Its
+controller/performer/actor/primary-body graph is unchanged. This path has seven
+new negative/positive object-mock checks (64 total); Demo's observed API failure
+does not establish Playtest live acceptance.
+
 ## Demo source-backed instance path
 
 Demo's legacy HManager/Montage acquisition remains available only when all-contact
@@ -95,9 +102,10 @@ request state 1 for preparation; state 0 is used for group idle/reset. The
 all-contact path closes on requested 0 and additionally requires an actual
 `PrevAnimState` in 1..15. The latter is refreshed from the primary actor's
 Montage section by `CheckAnimStateChange`; absent playback is waiting, not
-no-contact evidence. Generic sections include preparation/main/ending and
-SP1..3 without a per-action allowlist. The branch does not assert that every
-numeric section is used by every Demo animation.
+no-contact evidence. The shared section parser also contains SP1..3 handling,
+but that code is not evidence of user-facing Special actions in Demo. Demo
+verification covers preparation, standard experiment and ending without a
+per-action allowlist.
 
 Two shortcuts were rejected from the actual source: `AllTragets` is a spawn
 cache of 19 actors, including props and other groups; `AnimManager.Gruop` is
@@ -106,12 +114,36 @@ Spawned actor Owner is also not Playtest's performer relationship. None of
 these may be used as shared current-participant proof.
 
 The nine relevant decoded function structures agree between installed Demo
-Desktop and VR packages. A 54-assertion object mock executes the actual Demo
+Desktop and VR packages. A 71-assertion object mock executes the actual Demo
 binder, detector dispatch and sampler, including exit during a bone read.
-This is static/offline evidence. Live interface-property conversion and local
-player ownership, real transitions and hidden-body VR remain unverified.
+The source comparison is static/offline evidence. Demo Desktop has since
+confirmed interface-property conversion, the local instance graph and real
+all-contact frames for one Alet/male experiment. Full exit/re-entry, other rigs,
+other scenes and hidden-body VR remain unverified.
 The source ledger is `fallen-doll-demo/data/demo-experiment-binding-source-v1.json`
 in the GameMod workspace. No offsets or game-package modifications are used.
+
+Live Demo Desktop (2026-11-10) found two acquisition mistakes that the original
+mocks did not represent. `IsRegistered` resolves to a non-callable TrivialObject;
+an unavailable call now requires a valid `GetAnimInstance()` whose outer is the
+same component. A returned false/nil result still fails. Also, the current
+slots include `CharacterHandcuff_C`, not just contact actors. Its exact class
+path, one current `Mesh_DoubleDildo` component and one-bone rig identify a scoped
+attachment. The complete slot graph is validated before and after sampling,
+including that attachment; only the two contact actors emit bone packets.
+Unknown actors cannot use the attachment exemption. The binder/detector/sampler
+mock suite now has 71 assertions, including changed attachment and borrowed or
+missing animation instances.
+
+The tester distinguished preparation from the subsequent formal vaginal phase.
+Preparation captures must not be used as evidence of incorrect formal contact.
+In the formal capture, the router repeatedly rejected a physically valid vaginal
+point solely because its landmark plane normal had absolute axis alignment below
+0.25. Removing that extra contact veto preserves the engine's blend/fallback and
+neutral rotation behavior. Replay of the same 3,390 formal frames changes 1,968
+no-contact decisions to contact, with zero remaining route transitions. This is
+captured-input replay evidence; updated live GUI and hardware acceptance remain
+separate.
 
 Legacy049 and 1.3.1 retain
 their existing producers; this branch does not claim a new all-contact gate for
@@ -120,17 +152,18 @@ those builds.
 ## Verified here
 
 - The installed Playtest Mod is 0.18.0 and still samples targets by action.
-- AletHound Vaginal01 Montage contains S2, S4 and SP1; SP1 references the
+- The inspected Playtest AletHound Vaginal01 Montage contains S2, S4 and SP1; SP1 references the
   `_04_special` sequence. These are sections, not separate contact contracts.
 - Both edition samplers/serializers deliver all nine declared target surfaces
-  across synthetic preparation/main/Special frames, with stable concrete actor
+  across synthetic Demo preparation/main/ending and Playtest
+  preparation/main/Special frames, with stable concrete actor
   keys. The desktop parser preserves these candidates and routes actual foot
   contact even when the diagnostic category says hand.
 - All 17 Demo and 29 Playtest rig entries resolve without an action ID. Each
   of the 6 Demo and 10 Playtest female rig entries declares all nine target
   surfaces. This checks catalogue coverage, not live bone availability.
 - Playtest's real binding module, detector dispatch and sampler were exercised
-  with 57 object-mock assertions, including missing graph fields, multiple
+  with 64 object-mock assertions, including missing graph fields, multiple
   same-rig actors, simultaneous local scopes, room/performer replacement,
   remote actors, mesh replacement and membership changes during bone reads.
 - Playtest all-contact wire identities include the concrete performer,

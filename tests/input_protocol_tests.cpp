@@ -630,7 +630,8 @@ void all_contact_tests(const QString& root) {
             const auto selected=router.route(frame,config);
             require(selected&&selected->target_frame->contact_semantic=="right_foot","Hand-labelled experiment must route actual foot contact");
         }
-        require(reader.frames.front().action_phase=="preparation"&&reader.frames.back().action_phase=="special","Experiment sections were lost");
+        const auto final_phase=std::string(edition)=="fallen-doll-demo"?"ending":"special";
+        require(reader.frames.front().action_phase=="preparation"&&reader.frames.back().action_phase==final_phase,"Edition-specific experiment sections were lost");
         const auto end_record=QJsonDocument::fromJson(lines(root+"/tests/fixtures/all-contacts/"+edition+".ndjson").back()).object();
         auto waiting=end_record;waiting["frameSequence"]=4;waiting["participantCount"]=0;waiting["state"]="waiting";
         waiting["reason"]="scene_actor_scope_mismatch";waiting["contactSelection"]="all";
@@ -649,6 +650,26 @@ void all_contact_tests(const QString& root) {
     packet["participants"]=actors;packet["sequence"]=2;reader.packet(packet);
     require(reader.frames.size()==1,"Incomplete reference declarations must be rejected");
 }
+void recorded_demo_contact_tests(const QString& root) {
+    Reader reader;
+    for(const auto& line:lines(root+"/tests/fixtures/all-contacts/demo-desktop-oblique.ndjson")) reader.append(line+'\n');
+    require(reader.frames.size()==3,"Recorded Demo frames must survive native parsing");
+    ContactRouter router;MotionEngine engine;
+    bool oblique_seen=false;
+    for(const auto& frame:reader.frames) {
+        const auto routed=router.route(frame,{});
+        require(routed&&router.status().part=="vaginal_origin","Oblique Demo entrance must retain physical vaginal contact");
+        require(router.status().distance_meters<.02,"Recorded entrance must remain within two centimetres of the reference segment");
+        const auto value=engine.process(*routed);
+        require(value.state==MotionState::Active&&value.contact.contact_valid,"Recorded formal experiment must not release on its landmark plane angle");
+        if(!value.contact.rotation_valid) {
+            oblique_seen=true;
+            for(std::size_t axis=3;axis<6;++axis)
+                require(!routed->active_axes[axis],"Unsupported rotation must remain neutral while translation stays active");
+        }
+    }
+    require(oblique_seen,"Recorded fixture must exercise the oblique orientation case");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -663,6 +684,7 @@ int main(int argc, char** argv) {
         discovery_tests(root);
         action_phase_tests(root);
         all_contact_tests(root);
+        recorded_demo_contact_tests(root);
         std::cout << "Input protocol integration checks passed: " << checks << '\n';
         return 0;
     } catch (const std::exception& error) {
