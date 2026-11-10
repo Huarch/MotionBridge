@@ -34,6 +34,44 @@ void move_surface(Participant& target,const std::string& name,Vec3 position) {
         value={value.x+position.x-old.x,value.y+position.y-old.y,value.z+position.z-old.z};
     }
 }
+void anatomical_entrance_origin_tests() {
+    auto shallow=frame();
+    auto& target=shallow.participants[1];target.bones.clear();target.target_frames.clear();
+    surface(target,"M_Gen","vaginal_origin",{0,.255,0});
+    surface(target,"anus","anal_origin",{.035,.18,0});
+    auto& spec=target.target_frames[0];spec.mode="plane_intersection";
+    spec.orientation_bone="M_Gen";spec.orientation_up_axis="+local_y";spec.orientation_right_axis="+local_x";
+    ContactRouter legacy;
+    assert(legacy.route(shallow,{})&&legacy.status().part=="anal_origin");
+
+    // Both openings are close. The internal pivot is past the finite shaft,
+    // while the live entrance midpoint is near its tip. Use the anatomical
+    // position in both selection and the engine, without an action-name gate.
+    spec.origin_mode="lateral_midpoint";
+    target.bones.at(spec.left_bone).position={-.003,.19,0};
+    target.bones.at(spec.right_bone).position={.003,.19,0};
+    ContactRouter corrected;MotionEngine engine;
+    for(int i=0;i<180;++i) {
+        const double depth=.18+.015*std::sin(i*.1);
+        target.bones.at("M_Gen").position.y=.255+.06*std::sin(i*.07);
+        target.bones.at(spec.left_bone).position.y=depth;
+        target.bones.at(spec.right_bone).position.y=depth;
+        shallow.monotonic_time=std::chrono::milliseconds{20+i*32};
+        shallow.capture_monotonic_us=shallow.monotonic_time.count();
+        const auto routed=corrected.route(shallow,{});
+        assert(routed&&corrected.status().part=="vaginal_origin"&&corrected.status().contact);
+        const auto measured=engine.process(*routed);
+        assert(measured.state==MotionState::Active&&std::abs(measured.contact.axial_meters-depth)<1e-9);
+    }
+    // A missing physical rim must never silently revert to the internal
+    // pivot. Put the other opening outside contact so its existence cannot
+    // hide that missing-data behavior.
+    target.bones.erase(spec.left_bone);
+    move_surface(target,"anus",{.2,.18,0});
+    shallow.monotonic_time+=std::chrono::milliseconds{32};
+    shallow.capture_monotonic_us=shallow.monotonic_time.count();
+    assert(!corrected.route(shallow,{})&&corrected.status().reason=="incomplete_contacts");
+}
 void calibrated_geometry_tests() {
     ContactRouter router;
     auto offset=frame();
@@ -127,10 +165,51 @@ void continuous_switch_tests() {
     assert(sample(.14,0)->target_frame->source_bone=="foot");
     assert(sample(.20,0)->target_frame->source_bone=="hand");
 }
+void lost_incumbent_confirmation_tests() {
+    ContactRouter router;auto config=router.config();config.confirm_seconds=.1;router.configure(config);
+    const auto sample=[&](double time,bool incumbent_hit,bool challenger_hit) {
+        auto pose=frame(time);
+        move_surface(pose.participants[1],"foot",{incumbent_hit?.015:.06,.1,0});
+        move_surface(pose.participants[1],"hand",{challenger_hit?0.0:.3,.1,0});
+        return router.route(pose,{});
+    };
+    assert(sample(.02,true,false));
+    // Crossing the incumbent's cylinder boundary must not bypass confirmation
+    // or label its non-contact geometry as a current valid contact.
+    assert(!sample(.04,false,true)&&!router.status().contact);
+    assert(sample(.06,true,false)->target_frame->source_bone=="foot");
+    assert(!sample(.08,false,true));
+    assert(!sample(.14,false,true));
+    assert(sample(.20,false,true)->target_frame->source_bone=="hand");
+    // A new lifecycle must not inherit the pending selection.
+    router.reset();
+    assert(sample(.22,false,true)->target_frame->source_bone=="hand");
+}
+void entrance_surface_ranking_tests() {
+    auto pose=frame();auto& target=pose.participants[1];target.bones.clear();target.target_frames.clear();
+    surface(target,"entrance","vaginal_origin",{.02,.12,0});
+    surface(target,"neighbour","anal_origin",{.01,.12,0});
+    for(auto& spec:target.target_frames) {
+        spec.mode="plane_intersection";spec.orientation_bone=spec.source_bone;
+        spec.orientation_up_axis="+local_y";spec.orientation_right_axis="+local_x";
+    }
+    // The closer centre line belongs to a nearly parallel neighbour. Its
+    // opening is farther from the actual shaft/surface intersection.
+    const double half=80*3.141592653589793/360;
+    target.bones.at("neighbour").rotation={std::cos(half),0,0,std::sin(half)};
+    ContactRouter router;assert(router.route(pose,{})&&router.status().part=="vaginal_origin");
+    // A perpendicular orientation remains a usable sole contact. Ranking is
+    // not a new positional or rotation validity gate.
+    target.target_frames.erase(target.target_frames.begin());router.reset();
+    assert(router.route(pose,{})&&router.status().part=="anal_origin");
+}
 }
 int main() {
+    anatomical_entrance_origin_tests();
     calibrated_geometry_tests();
     continuous_switch_tests();
+    lost_incumbent_confirmation_tests();
+    entrance_surface_ranking_tests();
     ContactRouter router;ContactConfig contact;
     auto selected=router.route(frame(),contact);
     assert(selected&&selected->target_frame->source_bone=="foot");
@@ -180,7 +259,12 @@ int main() {
     selected=router.route(feet,contact);assert(selected&&router.status().part=="both_feet");
     feet.participants[1].bones["left-foot"].position.x=-.4;
     feet.capture_monotonic_us=3020000;feet.monotonic_time=std::chrono::microseconds{3020000};
-    selected=router.route(feet,contact);assert(selected&&router.status().part=="right_foot");
+    selected=router.route(feet,contact);assert(!selected&&!router.status().contact);
+    for(int i=1;i<=13;++i) {
+        feet.monotonic_time+=std::chrono::milliseconds{20};feet.capture_monotonic_us=feet.monotonic_time.count();
+        selected=router.route(feet,contact);
+    }
+    assert(selected&&router.status().part=="right_foot");
     const auto simulate=[](double interval) {
         ContactRouter r;auto c=r.config();c.mode=ContactDriveMode::Driven;r.configure(c);
         std::optional<MotionFrame> result;

@@ -31,18 +31,25 @@ along local X. In centimetres:
 
 | Rig | Central inner labia in M_Gen coordinates | M_Gen parent-relative quaternion xyzw |
 | --- | --- | --- |
-| Demo Alet | approximately (0, -5.5820, -1.2314) | (0.0472, 0, 0, 0.9989) |
-| Demo Erika | approximately (0, -5.5973, -2.2543) | (0.0472, 0, 0, 0.9989) |
+| Demo Alet | approximately (0, -5.7758, 1.0950) | (0.0472, 0, 0, 0.9989) |
+| Demo Erika | approximately (0, -6.0833, 0.6061) | (0.0472, 0, 0, 0.9989) |
 
 The independently exported Playtest Alet at
 `data/mmd/exports/playtest-alet-repair/Paralogue/Content/Characters/Alet/Body/Meshes/Mesh_Alet.pskx`
 has the same local positions and equivalent quaternion rotation (opposite
 quaternion sign). These three exact catalog entries now declare
 `orientationBone=M_Gen`, `orientationUpAxis=+local_y`,
-`orientationRightAxis=-local_x`. The existing M_Gen position anchor is retained;
-its rigid orientation also supplies the entrance plane. No additional bones or
-action-name conditions are introduced. This establishes a rigid axis estimate,
-not a measured anatomical offset or universal character calibration.
+`orientationRightAxis=-local_x`. This establishes a rigid direction estimate,
+not the physical entrance position: `M_Gen` is an internal pivot. The later
+34-bone Demo recording exposes that distinction. The verified Demo Alet/Erika
+and Playtest Alet entries now anchor position at the live midpoint of
+`L_Labia_Minora3` and `R_Labia_Minora3`, while retaining the rigid `M_Gen`
+orientation. Missing rim bones do not fall back to the internal pivot.
+
+PSK rest coordinates and sampled UE local coordinates differ in Y sign. The
+live inverse-rotation displacement of `M_AnusInside` relative to `M_Gen`
+confirms that conversion; fixed PSK offsets must not be copied into live
+coordinates unchanged. The implementation uses live rim positions instead.
 
 Other Playtest women, nonhuman targets, anal and mouth direction estimates are
 not assigned this mapping by analogy. Their existing estimates remain, and
@@ -95,3 +102,45 @@ both themes, popup keyboard selection, exclusions and advanced controls.
 The game was closed for these changes. This is offline replay and source/static
 rig verification. Demo Erika and Playtest Alet have static axis evidence, not
 new live runs; VR, other scenes and physical-device motion remain unverified.
+
+## Preparation/main transition follow-up
+
+The later Demo Desktop capture contains 535 complete frames with the live
+labial pair. The largest L0/L1/R2 steps coincide with switching between
+`vaginal_origin` and `anal_origin`. The reported formal target was vaginal.
+At the large pose transition, the physical vaginal midpoint is about 7.9 cm
+from the short Penis01-to-Penis02 axis but only 0.6 cm from the finite
+Penis01-to-Penis09 segment. The proximal segment is not a reliable whole-shaft
+direction when the animation bends it. Humanoid all-contact declarations now
+use the same base/tip segment for direction and length. Nonhuman and female
+reference chains retain their own declarations.
+
+The router ranks entrance candidates by distance to the shaft/surface
+intersection, including finite-end displacement, instead of infinite-line
+radial proximity alone. This changes ranking, not rotation validity or the
+existing physical contact/distance gates. A new target must complete its
+confirmation even if the incumbent briefly loses contact. An unconfirmed
+neighbour cannot be reported as a valid incumbent contact.
+
+The retained 201-frame later main-motion clip has zero losses/adjacent-target
+selections with the actual updated reference declaration and unchanged
+measured poses. Its maximum raw L0/L1/R2 steps are below 0.07/0.04/0.05.
+The full older capture still contains boundary non-contact samples and a real
+pose discontinuity; this is not evidence of seamless game animations.
+The new fixture preserves a separate 21-frame transition clip as well.
+Numeric requested/playing states were not recorded in that older capture, so
+its exact stage boundary cannot be assigned retrospectively.
+
+Demo now exports both numeric states and `hanimePhase=experiment:<playing>`.
+The phase is output-transition metadata: all active numeric states retain the
+same scoped participants and geometry binding. A stage change resets the
+input interpolation timeline and restarts the existing enabled soft start
+from the last command. Confirmed contact changes and reacquisition after
+safety return do the same. Normal updates and short Holding intervals do not
+restart it. Safety return still follows every engine return sample, and raw
+geometry is unchanged by output protection. No user setting was increased.
+
+The anal pivot/direction, other unverified rigs, Playtest numeric stage
+notifications, VR and hardware behavior are not newly calibrated or accepted
+by this Demo replay. Physical anal-ring coordinates were explored separately
+as a static hypothesis and were not shipped as a guessed rigid axis.

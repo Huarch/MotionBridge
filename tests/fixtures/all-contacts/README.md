@@ -18,3 +18,18 @@ serializer fixture, verifying that the old torso-plane tilt no longer saturates
 R2. This amended declaration is a calibration replay, not a new game capture.
 Position-only declarations still keep unsupported rotations neutral. This is
 not a timing, other-scene, VR or physical-device acceptance test.
+
+`demo-desktop-transition.ndjson` retains two contiguous clips (original
+sequences 185-205 and 335-535; 222 complete frames) from the subsequent
+34-bone Demo Alet/male capture. It contains the two competing entrance
+contracts and only their actual required bones; no missing anal-ring bones
+are synthesized. Actor identities, absolute origin and wall-clock timestamps
+are normalized. The measured inter-frame capture intervals, intervening gap,
+relative positions, rotations and original reference declaration are retained.
+The first clip contains a large pose change near the reported preparation/main
+transition; that capture had no numeric stage diagnostics, so the exact state
+boundary is unknown. The later main clip reproduces false losses and L0/L1/R2
+jumps when selecting the neighbour with the short proximal axis. The test
+applies the real producer's revised base-to-tip direction to unchanged poses:
+all 201 later frames remain vaginal contacts, with bounded raw steps. This is
+recorded-data replay, not a new game/VR/device acceptance test.

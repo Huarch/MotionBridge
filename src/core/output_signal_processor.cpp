@@ -74,6 +74,8 @@ void OutputSignalProcessor::arm(const std::chrono::microseconds now) {
     }
     armed_ = true;
     live_started_ = false;
+    had_live_motion_ = false;
+    live_binding_.clear();
     live_started_at_ = {};
     last_process_at_ = now;
 }
@@ -85,6 +87,8 @@ void OutputSignalProcessor::disarm() {
     }
     armed_ = false;
     live_started_ = false;
+    had_live_motion_ = false;
+    live_binding_.clear();
     live_started_at_ = {};
     last_process_at_ = {};
 }
@@ -92,42 +96,37 @@ void OutputSignalProcessor::disarm() {
 Axes OutputSignalProcessor::process(
     const Axes& target,
     const std::chrono::microseconds now,
-    const bool live_motion) {
+    const bool live_motion,
+    const std::string& binding) {
     if (!armed_) return target;
 
-    // Before the first usable frame the hardware remains centred. Once live
-    // motion has started, Holding is also treated as live by the caller.
-    if (!live_started_) {
-        if (!live_motion) {
-            last_process_at_ = now;
-            return current_;
-        }
-        live_started_ = true;
-        live_started_at_ = now;
-        last_process_at_ = now;
-    }
-
-    // Engine safety owns stream-loss returning. Do not let a user speed limit
-    // stretch its established 600 ms return or interfere with emergency stop.
     if (!live_motion) {
-        current_ = target;
+        // Follow every safety-return sample, including after the first one.
+        // Reacquisition starts at that actual last command, not at neutral.
+        if (had_live_motion_) current_ = target;
         for (std::size_t index = 0; index < current_.values.size(); ++index) {
             if (!config_.axis_output_enabled[index]) current_[index] = config_.axis_return_position[index];
         }
         smart_limit_inputs_ = current_;
+        live_started_ = false;
         last_process_at_ = now;
         return current_;
     }
+    if (binding != live_binding_) {
+        live_binding_ = binding;
+        live_started_ = false;
+    }
+    // Before the first usable frame the hardware remains centred. Once live
+    // motion has started, Holding is also treated as live by the caller.
+    if (!live_started_) {
+        live_started_ = true;
+        had_live_motion_ = true;
+        start_axes_ = current_;
+        live_started_at_ = now;
+        last_process_at_ = now;
+    }
 
     auto candidate = target;
-    if (config_.soft_start_enabled && config_.soft_start_for.count() > 0) {
-        const auto elapsed_ms = static_cast<double>((now - live_started_at_).count()) / 1000.0;
-        const auto progress = smoothstep(elapsed_ms / static_cast<double>(config_.soft_start_for.count()));
-        for (std::size_t index = 0; index < candidate.values.size(); ++index) {
-            const auto return_position = config_.axis_return_position[index];
-            candidate[index] = return_position + (target[index] - return_position) * progress;
-        }
-    }
 
     // Disabled driver axes expose their return position to dependent smart limits.
     for (std::size_t index = 0; index < candidate.values.size(); ++index) {
@@ -151,6 +150,18 @@ Axes OutputSignalProcessor::process(
                                (candidate[index] - smart_limit.target_value) * factor;
         } else {
             candidate[index] = current_[index] + (candidate[index] - current_[index]) * std::pow(factor, 4.0);
+        }
+    }
+
+    // Blend the fully shaped target from the last command. Applying limits
+    // again to that command would otherwise move it on the first sample.
+    if (config_.soft_start_enabled && config_.soft_start_for.count() > 0) {
+        const auto elapsed_ms = static_cast<double>((now - live_started_at_).count()) / 1000.0;
+        const auto progress = smoothstep(elapsed_ms / static_cast<double>(config_.soft_start_for.count()));
+        for (std::size_t index = 0; index < candidate.values.size(); ++index) {
+            candidate[index] = config_.axis_output_enabled[index]
+                ? start_axes_[index] + (candidate[index] - start_axes_[index]) * progress
+                : config_.axis_return_position[index];
         }
     }
 

@@ -98,3 +98,22 @@ physical-device run. See `ROTATION_GEOMETRY_AUDIT.md` for evidence and limits.
 The contact controls use explicit card, checkbox, field, stepper and popup
 styling for both themes. Offscreen interaction checks cover mode selection,
 part exclusion and advanced controls; these do not establish on-device output.
+
+Preparation/main correction (2026-11-10): verified Demo Alet/Erika and Playtest
+Alet vaginal positions use the live central labial midpoint; rigid M_Gen
+supplies direction only. Humanoid all-contact references use base-to-tip for
+both axis and length, leaving nonhuman/female reference contracts unchanged.
+Entrance ranking measures the shaft/surface intersection, and an incumbent
+contact loss no longer bypasses challenger confirmation. A pending neighbour
+is never marked as current contact. Lifecycle gates and action-name
+independence are retained. Demo's 73 binding checks include fresh numeric
+requested/playing state diagnostics on cached identities.
+
+Demo playing-state changes are carried as `experiment:<number>` phases,
+without changing actor or geometry identity. The shared output pipeline starts
+a new timeline segment at a phase boundary and applies the existing optional
+soft start from its last command. Contact handoff and return/reacquisition
+also restart that transition. Normal samples and Holding do not; consecutive
+safety-return samples remain immediate. `demo-desktop-transition.ndjson`
+retains measured transition/main regression clips. Other edition stage enums
+and physical output require separate runtime acceptance.

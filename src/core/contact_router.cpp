@@ -211,7 +211,24 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                         h.activity+=(std::min(1.0,std::abs(axial-h.axial)/age/span)-h.activity)*weight;
                     }
                     h.axial=axial;h.time=time;
-                    c.score=1-std::min(1.0,radial/std::max(0.001,span*contact.radius_scale)) + 0.15*h.activity + 0.1*alignment;
+                    double ranking_distance=c.distance;
+                    if(geometry->normal&&(surface.contact_semantic=="vaginal_origin"
+                        ||surface.contact_semantic=="anal_origin"||surface.contact_semantic=="mouth_origin")) {
+                        // Rank openings by where the shaft meets their surface,
+                        // rather than proximity to its infinite centre line.
+                        // An oblique neighbouring opening can be close to that
+                        // line while its actual intersection is far outside it.
+                        const double denominator=dot(*geometry->normal,*axis);
+                        ranking_distance=std::numeric_limits<double>::infinity();
+                        if(std::abs(denominator)>1e-8) {
+                            const double along=dot(delta,*geometry->normal)/denominator;
+                            ranking_distance=std::hypot(length(sub(delta,mul(*axis,along))),
+                                std::max({0.0,-along,along-span}));
+                        }
+                    }
+                    // Intersection conditioning affects ranking only. It must
+                    // not discard positional contact or a valid rotation.
+                    c.score=1-std::min(1.0,ranking_distance/std::max(0.001,span*contact.radius_scale)) + 0.15*h.activity + 0.1*alignment;
                     if(!surface.secondary_origin_bone.empty()) c.score+=0.03;
                     if(config_.prefer_entrances&&(surface.contact_semantic=="vaginal_origin"||surface.contact_semantic=="anal_origin")) c.score+=0.05;
                     candidates.push_back(std::move(c));
@@ -227,16 +244,21 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
         if(c.hit&&(!best||c.score>best->score+1e-9||(std::abs(c.score-best->score)<1e-9&&c.key==selected_))) best=&c;
         if(!nearest||c.distance<nearest->distance) nearest=&c;
     }
-    if(best&&current&&current->hit&&best!=current) {
-        if(best->score<current->score+0.1) {best=current;challenger_.clear();challenge_since_.reset();}
+    bool pending_switch=false;
+    if(best&&!selected_.empty()&&best->key!=selected_) {
+        if(current&&current->hit&&best->score<current->score+0.1) {best=current;challenger_.clear();challenge_since_.reset();}
         else {
             if(challenger_!=best->key) {challenger_=best->key;challenge_since_=time;}
-            if(!challenge_since_||seconds(time-*challenge_since_)<config_.confirm_seconds) best=current;
+            if(!challenge_since_||seconds(time-*challenge_since_)<config_.confirm_seconds) {
+                best=current;pending_switch=true;
+            }
         }
     } else {challenger_.clear();challenge_since_.reset();}
     Candidate* chosen=best?best:current&&current->distance<=config_.driven_distance_meters?current:nearest;
-    if(chosen->key!=selected_) {selected_=chosen->key;confirmed_.reset();}
-    const bool hit=best!=nullptr;
+    if(!pending_switch&&chosen->key!=selected_) {selected_=chosen->key;confirmed_.reset();}
+    // A lost incumbent must not become a contact merely because another
+    // opening is waiting for confirmation. Preserve normal hold/return.
+    const bool hit=best&&best->hit;
     if(hit) {no_contact_.reset();if(!confirmed_) confirmed_=time;}
     else {confirmed_.reset();if(!no_contact_) no_contact_=time;}
     const double lost=no_contact_?seconds(time-*no_contact_):0;

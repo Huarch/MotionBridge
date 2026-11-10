@@ -190,6 +190,45 @@ void test_output_soft_start_tracks_actual_command() {
     require_close(processor.process(target, std::chrono::milliseconds{300}, true)[0], 0.75);
     require_close(processor.process(target, std::chrono::milliseconds{600}, true)[0], 1.0);
 }
+void test_output_reacquisition_and_target_handoff() {
+    OutputSignalConfig config;config.soft_start_for=std::chrono::milliseconds{600};
+    OutputSignalProcessor processor(config);Axes target;target.values.fill(.9);
+    processor.arm(std::chrono::milliseconds{0});
+    (void)processor.process(target,std::chrono::milliseconds{0},true,"opening-a");
+    const auto settled=processor.process(target,std::chrono::milliseconds{600},true,"opening-a");
+    target.values.fill(.1);
+    const auto handoff=processor.process(target,std::chrono::milliseconds{620},true,"opening-b");
+    const auto midpoint=processor.process(target,std::chrono::milliseconds{920},true,"opening-b");
+    for(std::size_t axis=0;axis<6;++axis) {
+        require_close(settled[axis],.9);require_close(handoff[axis],.9);require_close(midpoint[axis],.5);
+    }
+    Axes returning;returning.values.fill(.4);
+    require_close(processor.process(returning,std::chrono::milliseconds{940},false,"opening-b")[0],.4);
+    returning.values.fill(.45);
+    require_close(processor.process(returning,std::chrono::milliseconds{960},false,"opening-b")[0],.45);
+    require_close(processor.process(target,std::chrono::milliseconds{980},true,"opening-b")[0],.45);
+    require_close(processor.process(target,std::chrono::milliseconds{1280},true,"opening-b")[0],.275);
+    require_close(processor.process(target,std::chrono::milliseconds{1580},true,"opening-b")[0],.1);
+    // Ordinary updates, including Holding supplied as live by the pipeline,
+    // must not restart the transition on every sample.
+    target.values.fill(.2);
+    require_close(processor.process(target,std::chrono::milliseconds{1600},true,"opening-b")[0],.2);
+    config.soft_start_enabled=false;processor.set_config(config);target.values.fill(.8);
+    require_close(processor.process(target,std::chrono::milliseconds{1620},true,"opening-c")[0],.8);
+}
+void test_output_handoff_does_not_apply_smart_limit_twice() {
+    OutputSignalConfig config;config.soft_start_for=std::chrono::milliseconds{600};
+    config.smart_limit[0].enabled=true;
+    config.smart_limit[0].lower_factor=.5;config.smart_limit[0].upper_factor=.5;
+    OutputSignalProcessor processor(config);Axes target;target[0]=1;
+    processor.arm(std::chrono::milliseconds{0});
+    (void)processor.process(target,std::chrono::milliseconds{0},true,"a");
+    require_close(processor.process(target,std::chrono::milliseconds{600},true,"a")[0],.75);
+    target[0]=0;
+    require_close(processor.process(target,std::chrono::milliseconds{620},true,"b")[0],.75);
+    require_close(processor.process(target,std::chrono::milliseconds{920},true,"b")[0],.5);
+    require_close(processor.process(target,std::chrono::milliseconds{1220},true,"b")[0],.25);
+}
 
 void test_output_speed_limit_is_per_axis_and_time_based() {
     OutputSignalConfig config;
@@ -1216,6 +1255,8 @@ int main() {
     test_tcode_can_send_only_changed_axes_with_real_interval();
     test_slow_quantized_commands_preserve_the_observed_speed();
     test_output_soft_start_tracks_actual_command();
+    test_output_reacquisition_and_target_handoff();
+    test_output_handoff_does_not_apply_smart_limit_twice();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();
     test_output_speed_limit_only_affects_enabled_axes();

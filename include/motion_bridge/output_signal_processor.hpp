@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <string>
 
 namespace motion_bridge {
 
@@ -42,12 +43,14 @@ public:
     void set_config(OutputSignalConfig config);
     [[nodiscard]] const OutputSignalConfig& config() const noexcept;
 
-    // Every arm begins at each axis' return position. Soft start begins only
-    // after the first live target arrives.
+    // Every arm begins at each axis' return position. Enabled soft start waits
+    // for a live target; reacquisition and binding/stage changes restart it
+    // from the actual last command. Holding retains the current binding.
     void arm(std::chrono::microseconds now);
     void disarm();
 
-    [[nodiscard]] Axes process(const Axes& target, std::chrono::microseconds now, bool live_motion);
+    [[nodiscard]] Axes process(const Axes& target, std::chrono::microseconds now, bool live_motion,
+        const std::string& binding = {});
     [[nodiscard]] const Axes& current() const noexcept;
     [[nodiscard]] const Axes& smart_limit_inputs() const noexcept;
 
@@ -55,8 +58,11 @@ private:
     OutputSignalConfig config_;
     Axes current_;
     Axes smart_limit_inputs_;
+    Axes start_axes_;
     bool armed_{};
     bool live_started_{};
+    bool had_live_motion_{};
+    std::string live_binding_;
     std::chrono::microseconds live_started_at_{};
     std::chrono::microseconds last_process_at_{};
 };

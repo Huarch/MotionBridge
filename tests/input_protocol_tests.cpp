@@ -165,8 +165,11 @@ void vaginal_contact_tests(const QString& root) {
         if(QString::fromLatin1(fixture)!="playtest-ada.ndjson")
             require(native.frames[0].target_frame->orientation_bone=="M_Gen"
                 &&native.frames[0].target_frame->orientation_up_axis=="+local_y"
-                &&native.frames[0].target_frame->orientation_right_axis=="-local_x",
-                "Both edition serializers must preserve the verified Alet rigid axes");
+                &&native.frames[0].target_frame->orientation_right_axis=="-local_x"
+                &&native.frames[0].target_frame->origin_mode=="lateral_midpoint"
+                &&native.frames[0].target_frame->left_bone=="L_Labia_Minora3"
+                &&native.frames[0].target_frame->right_bone=="R_Labia_Minora3",
+                "Both edition serializers must preserve the physical entrance midpoint and rigid axes");
     }
 }
 
@@ -683,9 +686,9 @@ void recorded_demo_contact_tests(const QString& root) {
         for(std::size_t axis=3;axis<6;++axis)
             require(routed->active_axes[axis]&&value.raw_axes[axis]>=0&&value.raw_axes[axis]<=1,"Declared rotations must stay capable and bounded");
 
-        // Reprocess the same measured bones with the actual producer's new
-        // declaration. Keep the original recording intact as a legacy-stream
-        // regression; this is a calibration replay, not a new game capture.
+        // Reprocess the same measured bones with the orientation portion of
+        // the producer's declaration. This older capture has no labial rim
+        // bones, so it cannot verify the revised physical entrance position.
         auto corrected=frame;
         for(auto& participant:corrected.participants)for(auto& spec:participant.target_frames) {
             if(participant.catalog_id!="alet-humanoid"||spec.contact_semantic!="vaginal_origin") continue;
@@ -704,6 +707,49 @@ void recorded_demo_contact_tests(const QString& root) {
     }
     require(maximum_r2-minimum_r2>.1,"Rigid entrance calibration must retain measured R2 motion");
 }
+void recorded_demo_transition_tests(const QString& root) {
+    Reader reader;
+    for(const auto& line:lines(root+"/tests/fixtures/all-contacts/demo-desktop-transition.ndjson")) reader.append(line+'\n');
+    require(reader.frames.size()==222,"Both measured transition/main clips must survive parsing");
+    Reader producer;
+    for(const auto& line:lines(root+"/tests/fixtures/all-contacts/fallen-doll-demo.ndjson")) producer.append(line+'\n');
+    const ReferenceContactFrame* reference=nullptr;
+    for(const auto& actor:producer.frames.front().participants)
+        if(actor.catalog_id=="male-b-humanoid"&&!actor.reference_frames.empty()) reference=&actor.reference_frames.front();
+    require(reference&&reference->direction_bone=="Penis09","Actual producer must declare the whole humanoid reference segment");
+    ContactRouter old_router,router;MotionEngine old_engine,engine;
+    std::optional<Axes> previous,old_previous;
+    std::array<double,6> largest{},old_largest{};
+    int main_frames=0,old_losses=0,old_wrong_parts=0;
+    for(auto frame:reader.frames) {
+        require(frame.capture_monotonic_us.has_value(),"Measured source intervals must survive the fixture");
+        frame.monotonic_time=std::chrono::microseconds{*frame.capture_monotonic_us};
+        const auto old_route=old_router.route(frame,{});
+        const auto old_result=old_route?old_engine.process(*old_route):old_engine.process_missing(frame.monotonic_time);
+        // Use the production reference declaration on unchanged measured bones.
+        // The recording contains the physical labial pair, not synthetic rims.
+        for(auto& actor:frame.participants)for(auto& spec:actor.reference_frames)
+            if(actor.catalog_id=="male-b-humanoid") spec.direction_bone=reference->direction_bone;
+        const auto routed=router.route(frame,{});
+        const auto result=routed?engine.process(*routed):engine.process_missing(frame.monotonic_time);
+        if(frame.sequence<335) continue;
+        ++main_frames;
+        if(!old_route) ++old_losses;
+        if(old_router.status().part!="vaginal_origin") ++old_wrong_parts;
+        require(routed&&router.status().part=="vaginal_origin"&&result.state==MotionState::Active,
+            "Measured main motion must not release or switch to the adjacent entrance");
+        require(result.contact.rotation_valid,"Measured main motion must retain valid direction");
+        if(previous) for(std::size_t axis=0;axis<6;++axis) {
+            largest[axis]=std::max(largest[axis],std::abs(result.raw_axes[axis]-(*previous)[axis]));
+            old_largest[axis]=std::max(old_largest[axis],std::abs(old_result.raw_axes[axis]-(*old_previous)[axis]));
+        }
+        previous=result.raw_axes;old_previous=old_result.raw_axes;
+    }
+    require(main_frames==201&&old_losses>0&&old_wrong_parts>0,"Recording must reproduce the old loss/adjacent-target defect");
+    require(old_largest[1]>.2&&old_largest[5]>.5,"Recording must retain the reported large L1/R2 discontinuities");
+    require(largest[0]<.07&&largest[1]<.04&&largest[5]<.05,
+        "Unshaped L0/L1/R2 must follow measured motion without the old target-switch jumps");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -719,6 +765,7 @@ int main(int argc, char** argv) {
         action_phase_tests(root);
         all_contact_tests(root);
         recorded_demo_contact_tests(root);
+        recorded_demo_transition_tests(root);
         std::cout << "Input protocol integration checks passed: " << checks << '\n';
         return 0;
     } catch (const std::exception& error) {
