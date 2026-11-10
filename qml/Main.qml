@@ -913,6 +913,7 @@ ApplicationWindow {
                                                 Layout.preferredWidth: 16
                                                 Layout.preferredHeight: 16
                                                 Canvas {
+                                                    id: autoReconnectIconCanvas
                                                     anchors.fill: parent
                                                     onPaint: {
                                                         const ctx = getContext("2d")
@@ -930,7 +931,7 @@ ApplicationWindow {
                                                     }
                                                     Connections {
                                                         target: companion
-                                                        function onSettingsChanged() { parent.requestPaint() }
+                                                        function onSettingsChanged() { autoReconnectIconCanvas.requestPaint() }
                                                     }
                                                 }
                                             }

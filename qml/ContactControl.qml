@@ -23,12 +23,38 @@ Pane {
     readonly property color textSecondary: darkTheme ? "#98A6B9" : "#536276"
     readonly property color textMuted: darkTheme ? "#637189" : "#7A889A"
     readonly property color accent: "#667DFF"
+    readonly property int controlHeight: 32
+    readonly property int fieldWidth: 112
+    readonly property int formColumns: availableWidth >= 680 ? 2 : 1
     background: Rectangle { color: root.surface; radius: 12; border.color: root.outline }
 
     component Caption: Label {
         color: root.textSecondary
         font.pixelSize: 11
         verticalAlignment: Text.AlignVCenter
+    }
+    component ParameterRow: RowLayout {
+        property string label
+        default property alias editor: fieldHost.data
+        Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        Layout.minimumWidth: 0
+        spacing: 12
+        Caption {
+            text: parent.label
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.alignment: Qt.AlignVCenter
+            wrapMode: Text.Wrap
+        }
+        Item {
+            id: fieldHost
+            Layout.preferredWidth: root.fieldWidth
+            Layout.minimumWidth: root.fieldWidth
+            Layout.maximumWidth: root.fieldWidth
+            Layout.preferredHeight: root.controlHeight
+            Layout.alignment: Qt.AlignVCenter
+        }
     }
     component NumberField: TextField {
         implicitWidth: 110; implicitHeight: 32
@@ -46,8 +72,8 @@ Pane {
     }
     component ContactCheck: CheckBox {
         id: check
-        implicitHeight: 30
-        implicitWidth: checkLabel.implicitWidth + leftPadding + rightPadding + 22
+        implicitHeight: root.controlHeight
+        implicitWidth: checkLabel.implicitWidth + leftPadding + rightPadding
         leftPadding: 9; rightPadding: 10
         hoverEnabled: true
         indicator: Rectangle {
@@ -71,6 +97,7 @@ Pane {
             text: check.text; leftPadding: 22
             color: check.checked ? root.textPrimary : root.textSecondary
             font.pixelSize: 11; verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
         }
         background: Rectangle {
             radius: 8
@@ -176,9 +203,18 @@ Pane {
         id: content
         anchors.fill: parent
         spacing: 10
-        Caption { text: root.title; color: root.textPrimary; font.pixelSize: 12; font.weight: Font.DemiBold }
+        Caption {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: root.title
+            color: root.textPrimary
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
+        }
         RowLayout {
             Layout.fillWidth: true
+            spacing: 12
             ModeSelector {
                 objectName: "driveMode"
                 model: [qsTr("Standard"), qsTr("Driven"), qsTr("Auto")]
@@ -187,80 +223,121 @@ Pane {
             }
             Caption {
                 Layout.fillWidth: true
-                wrapMode: Text.Wrap
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
                 text: root.modeLabel(root.status.mode) + (root.partLabel(root.status.part) ? " · " + root.partLabel(root.status.part) : "")
             }
-            Caption { text: root.status.distanceCm !== undefined ? root.status.distanceCm.toFixed(1) + " cm" : "" }
+            Caption {
+                Layout.minimumWidth: 56
+                horizontalAlignment: Text.AlignRight
+                text: root.status.distanceCm !== undefined ? root.status.distanceCm.toFixed(1) + " cm" : ""
+            }
         }
         Caption {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("All experiment stages share the same contact points. Requires an all-contact Mod stream.")
         }
-        Flow {
+        GridLayout {
+            id: contactParts
+            objectName: "contactPartsGrid"
             Layout.fillWidth: true
-            spacing: 5
+            columns: root.availableWidth >= 390 ? 3 : 2
+            uniformCellWidths: true
+            columnSpacing: 8
+            rowSpacing: 8
             Repeater {
-                model: [qsTr("Vaginal"),qsTr("Anal"),qsTr("Mouth"),qsTr("Right hand"),qsTr("Left hand"),qsTr("Right foot"),qsTr("Left foot"),qsTr("Right breast"),qsTr("Left breast")]
+                model: [
+                    {part:0, label:qsTr("Vaginal")}, {part:1, label:qsTr("Anal")}, {part:2, label:qsTr("Mouth")},
+                    {part:3, label:qsTr("Right hand")}, {part:5, label:qsTr("Right foot")}, {part:7, label:qsTr("Right breast")},
+                    {part:4, label:qsTr("Left hand")}, {part:6, label:qsTr("Left foot")}, {part:8, label:qsTr("Left breast")}
+                ]
                 ContactCheck {
-                    required property int index
-                    required property string modelData
-                    objectName: "contactPart" + index
-                    text: modelData
-                    checked: root.config.enabledParts ? root.config.enabledParts[index] : true
+                    required property var modelData
+                    readonly property int partIndex: modelData.part
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: root.controlHeight
+                    objectName: "contactPart" + partIndex
+                    text: modelData.label
+                    checked: root.config.enabledParts ? root.config.enabledParts[partIndex] : true
                     onToggled: {
                         let parts = (root.config.enabledParts || [true,true,true,true,true,true,true,true,true]).slice()
-                        parts[index] = checked; root.update("enabledParts",parts)
+                        parts[partIndex] = checked; root.update("enabledParts",parts)
                     }
                 }
             }
         }
         GridLayout {
-            columns: root.width > 750 ? 4 : 2
+            objectName: "contactParametersGrid"
+            columns: root.formColumns
             Layout.fillWidth: true
-            Caption { Layout.fillWidth: true; text: qsTr("Contact distance (cm)") }
-            NumericSpin { Layout.preferredWidth: 110; from: 1; to: 50; value: Math.round(root.config.maximumDistanceCm || 10); onValueModified: root.update("maximumDistanceCm",value) }
-            Caption { Layout.fillWidth: true; text: qsTr("Driven range (cm)") }
-            NumericSpin { Layout.preferredWidth: 110; from: 1; to: 500; value: Math.round(root.config.drivenDistanceCm || 150); onValueModified: root.update("drivenDistanceCm",value) }
-            Caption { Layout.fillWidth: true; text: qsTr("No contact before Driven (s)") }
-            NumberField { Layout.preferredWidth: 100; text: String(root.config.lostSeconds ?? 1); validator: DoubleValidator { bottom: 0; top: 30 } onEditingFinished: root.update("lostSeconds",Number(text)) }
-            Caption { Layout.fillWidth: true; text: qsTr("Contact confirmation (s)") }
-            NumberField { Layout.preferredWidth: 100; text: String(root.config.confirmSeconds ?? 0.25); validator: DoubleValidator { bottom: 0; top: 5 } onEditingFinished: root.update("confirmSeconds",Number(text)) }
-            Caption { Layout.fillWidth: true; text: qsTr("Minimum mode duration (s)") }
-            NumberField { Layout.preferredWidth: 100; text: String(root.config.minimumHoldSeconds ?? 1); validator: DoubleValidator { bottom: 0; top: 10 } onEditingFinished: root.update("minimumHoldSeconds",Number(text)) }
-            ContactCheck { Layout.columnSpan: 2; text: qsTr("Prefer entrance contacts"); checked: root.config.preferEntrances ?? true; onToggled: root.update("preferEntrances",checked) }
+            uniformCellWidths: true
+            columnSpacing: 24
+            rowSpacing: 8
+            ParameterRow {
+                label: qsTr("Contact distance (cm)")
+                NumericSpin { objectName: "contactDistanceField"; anchors.fill: parent; from: 1; to: 50; value: Math.round(root.config.maximumDistanceCm || 10); onValueModified: root.update("maximumDistanceCm",value) }
+            }
+            ParameterRow {
+                label: qsTr("Driven range (cm)")
+                NumericSpin { objectName: "drivenDistanceField"; anchors.fill: parent; from: 1; to: 500; value: Math.round(root.config.drivenDistanceCm || 150); onValueModified: root.update("drivenDistanceCm",value) }
+            }
+            ParameterRow {
+                label: qsTr("No contact before Driven (s)")
+                NumberField { objectName: "lostSecondsField"; anchors.fill: parent; text: String(root.config.lostSeconds ?? 1); validator: DoubleValidator { bottom: 0; top: 30 } onEditingFinished: if (acceptableInput) root.update("lostSeconds",Number(text)) }
+            }
+            ParameterRow {
+                label: qsTr("Contact confirmation (s)")
+                NumberField { objectName: "confirmSecondsField"; anchors.fill: parent; text: String(root.config.confirmSeconds ?? 0.25); validator: DoubleValidator { bottom: 0; top: 5 } onEditingFinished: if (acceptableInput) root.update("confirmSeconds",Number(text)) }
+            }
+            ParameterRow {
+                label: qsTr("Minimum mode duration (s)")
+                NumberField { objectName: "minimumHoldField"; anchors.fill: parent; text: String(root.config.minimumHoldSeconds ?? 1); validator: DoubleValidator { bottom: 0; top: 10 } onEditingFinished: if (acceptableInput) root.update("minimumHoldSeconds",Number(text)) }
+            }
+            ContactCheck { Layout.fillWidth: true; Layout.preferredWidth: 0; Layout.minimumWidth: 0; text: qsTr("Prefer entrance contacts"); checked: root.config.preferEntrances ?? true; onToggled: root.update("preferEntrances",checked) }
         }
-        ContactCheck { id: advanced; objectName: "drivenAdvanced"; text: qsTr("Driven response settings") }
+        ContactCheck { id: advanced; objectName: "drivenAdvanced"; Layout.fillWidth: true; text: qsTr("Driven response settings") }
         ColumnLayout {
             visible: advanced.checked
             Layout.fillWidth: true
-            ColumnLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 8
-                RowLayout {
-                    Layout.fillWidth: true; spacing: 8
-                    Caption { Layout.preferredWidth: 38; text: qsTr("Axis") }
-                    Repeater {
-                        model: [qsTr("Rest (0–1)"),qsTr("Displacement (0–1)"),qsTr("Velocity follow (0–1)"),qsTr("Spring (0–200)")]
-                        Caption { required property string modelData; Layout.fillWidth: true; Layout.preferredWidth: 0; text: modelData; horizontalAlignment: Text.AlignRight }
-                    }
-                }
+                columns: 5
+                columnSpacing: 8
+                rowSpacing: 8
                 Repeater {
-                    model: 6
-                    RowLayout {
-                        id: axisRow
+                    model: 35
+                    Item {
+                        id: axisCell
                         required property int index
-                        Layout.fillWidth: true; spacing: 8
-                        Caption { Layout.preferredWidth: 38; text: ["L0","L1","L2","R0","R1","R2"][axisRow.index] }
-                        Repeater {
-                            model: ["rest","displacement","follow","spring"]
-                            NumberField {
-                                id: axisField
-                                required property string modelData
-                                Layout.fillWidth: true; Layout.preferredWidth: 0
-                                text: root.config[modelData] ? String(root.config[modelData][axisRow.index]) : ""
-                                validator: DoubleValidator { bottom: 0; top: axisField.modelData === "spring" ? 200 : 1 }
-                                onEditingFinished: if (acceptableInput) root.axisUpdate(modelData,axisRow.index,Number(text))
+                        readonly property int row: Math.floor(index / 5)
+                        readonly property int column: index % 5
+                        readonly property string field: ["", "rest", "displacement", "follow", "spring"][column]
+                        Layout.fillWidth: column > 0
+                        Layout.preferredWidth: column === 0 ? 36 : 0
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: row === 0 ? Math.max(root.controlHeight, axisCaption.implicitHeight) : root.controlHeight
+                        Caption {
+                            id: axisCaption
+                            anchors.fill: parent
+                            visible: axisCell.row === 0 || axisCell.column === 0
+                            text: axisCell.row === 0
+                                ? [qsTr("Axis"),qsTr("Rest (0–1)"),qsTr("Displacement (0–1)"),qsTr("Velocity follow (0–1)"),qsTr("Spring (0–200)")][axisCell.column]
+                                : ["L0","L1","L2","R0","R1","R2"][axisCell.row - 1]
+                            wrapMode: Text.Wrap
+                            horizontalAlignment: axisCell.column === 0 ? Text.AlignLeft : Text.AlignRight
+                            rightPadding: axisCell.column === 0 ? 0 : 10
+                        }
+                        Loader {
+                            anchors.fill: parent
+                            active: axisCell.row > 0 && axisCell.column > 0
+                            sourceComponent: NumberField {
+                                objectName: "driven_" + axisCell.field + "_" + (axisCell.row - 1)
+                                text: root.config[axisCell.field] ? String(root.config[axisCell.field][axisCell.row - 1]) : ""
+                                validator: DoubleValidator { bottom: 0; top: axisCell.field === "spring" ? 200 : 1 }
+                                onEditingFinished: if (acceptableInput) root.axisUpdate(axisCell.field,axisCell.row - 1,Number(text))
                             }
                         }
                     }
@@ -268,7 +345,10 @@ Pane {
             }
             GridLayout {
                 Layout.fillWidth: true
-                columns: 4
+                columns: root.formColumns
+                uniformCellWidths: true
+                columnSpacing: 24
+                rowSpacing: 8
                 Repeater {
                     model: [
                         {key:"dampingPosition", label:qsTr("Position damping")},
@@ -278,17 +358,17 @@ Pane {
                         {key:"boundaryStart", label:qsTr("Boundary start (0–1)")},
                         {key:"boundaryStrength", label:qsTr("Boundary strength")}
                     ]
-                    RowLayout {
+                    ParameterRow {
+                        id: responseParameter
                         required property var modelData
-                        Layout.columnSpan: 2
-                        Layout.fillWidth: true
-                        Caption { Layout.fillWidth: true; text: parent.modelData.label }
+                        label: modelData.label
                         NumberField {
-                            property string key: parent.modelData.key
-                            Layout.preferredWidth: 80
+                            property string key: responseParameter.modelData.key
+                            objectName: key + "Field"
+                            anchors.fill: parent
                             text: root.config[key] !== undefined ? String(root.config[key]) : ""
                             validator: DoubleValidator { bottom: 0; top: 50 }
-                            onEditingFinished: root.update(key,Number(text))
+                            onEditingFinished: if (acceptableInput) root.update(key,Number(text))
                         }
                     }
                 }
