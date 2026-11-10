@@ -91,11 +91,17 @@ QString validate_target_frames(const QJsonValue& value) {
             return QStringLiteral("Unknown target frame mode");
         for (const auto* field : {"translationMode", "contactSemantic", "orientationOriginBone", "orientationBone",
                 "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone", "originMode",
-                "orientationLeftBone", "orientationRightBone"}) {
+                "orientationLeftBone", "orientationRightBone", "contactInteriorBone"}) {
             if (surface.contains(field) && !surface.value(field).isString())
                 return QStringLiteral("Invalid contact declaration type");
         }
         const auto translation = surface.value("translationMode").toString();
+        if (!surface.value("contactInteriorBone").toString().trimmed().isEmpty()) {
+            const auto semantic = surface.value("contactSemantic").toString();
+            if ((semantic != u"vaginal_origin" && semantic != u"anal_origin" && semantic != u"mouth_origin")
+                || (mode != u"plane_intersection" && mode != u"point" && translation != u"plane_intersection"))
+                return QStringLiteral("Contact channel requires a declared entrance");
+        }
         const auto origin_mode = surface.value("originMode").toString();
         if (!origin_mode.isEmpty() && origin_mode != u"bone" && origin_mode != u"lateral_midpoint")
             return QStringLiteral("Invalid contact origin mode");
@@ -155,6 +161,7 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
             raw.value("orientationLeftBone").toString().trimmed().toStdString(),
             raw.value("orientationRightBone").toString().trimmed().toStdString(),
             vec3(raw.value("originOffsetMeters")).value_or(Vec3{}),
+            raw.value("contactInteriorBone").toString().trimmed().toStdString(),
         };
         if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection")
             && !frame.source_bone.empty() && !frame.origin_bone.empty()

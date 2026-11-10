@@ -20,6 +20,7 @@ struct ContactTargetGeometry {
     Vec3 origin;
     std::optional<Vec3> normal;
     bool semantic_contact{};
+    std::optional<Vec3> interior;
 };
 
 struct ContactReferenceBasis {
@@ -50,6 +51,8 @@ public:
     // do not tune, learn, retain a target or update the device safety state.
     [[nodiscard]] static std::optional<ContactTargetGeometry> target_geometry(
         const Participant& participant, const TargetContactFrame& frame);
+    [[nodiscard]] static double contact_distance(const ContactTargetGeometry& target,
+        Vec3 reference_origin, Vec3 reference_axis, double reference_length);
     [[nodiscard]] static std::optional<ContactReferenceBasis> reference_basis(
         const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config);
 

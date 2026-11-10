@@ -43,7 +43,7 @@ std::string participant_scope(const MotionFrame& frame) {
         for (const auto& reference : participant.reference_frames)
             geometry.push_back("r:" + reference.origin_bone + "|" + reference.direction_bone + "|" + reference.tip_bone + "|" + reference.support_bone);
         for (const auto& target : participant.target_frames)
-            geometry.push_back("t:" + target.mode + "|" + target.contact_semantic + "|" + target.source_bone + "|" + target.origin_bone + "|" + target.secondary_origin_bone);
+            geometry.push_back("t:" + target.mode + "|" + target.contact_semantic + "|" + target.source_bone + "|" + target.origin_bone + "|" + target.secondary_origin_bone + "|" + target.contact_interior_bone);
         std::sort(geometry.begin(), geometry.end());
         for (const auto& value : geometry) append(value);
         participants.push_back(std::move(key));
@@ -180,6 +180,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     const double radial=length(sub(delta,mul(*axis,axial)));
                     const double end_distance=std::max({0.0,-axial,axial-span});
                     c.distance=std::hypot(radial,end_distance);
+                    if(geometry->interior) c.distance=MotionEngine::contact_distance(*geometry,origin,*axis,span);
                     c.hit=evaluated.contact.contact_valid&&c.distance<=config_.maximum_distance_meters;
                     double alignment=1.0;
                     if(geometry->normal) alignment=std::abs(dot(*geometry->normal,*axis));
@@ -211,7 +212,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     }
                     h.axial=axial;h.time=time;
                     double ranking_distance=c.distance;
-                    if(geometry->normal&&(surface.contact_semantic=="vaginal_origin"
+                    if(!geometry->interior&&geometry->normal&&(surface.contact_semantic=="vaginal_origin"
                         ||surface.contact_semantic=="anal_origin"||surface.contact_semantic=="mouth_origin")) {
                         // Use the same conditioned, bounded surface correction
                         // as signal generation. A raw line/plane division can

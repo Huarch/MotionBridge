@@ -113,9 +113,11 @@ class AdapterSchemaTests(unittest.TestCase):
                        orientationUpAxis="+local_z", orientationRightAxis="-local_y",
                        secondaryOriginBone="OtherHand", l0MinMeters=.08, l0MaxMeters=.27)
         self.validator.validate(frame)
+        surface['contactInteriorBone']='Inner'
+        self.validator.validate(frame)
         for field, value in (("orientationOriginBone", False), ("orientationBone", []),
                              ("orientationUpAxis", "+local_w"), ("orientationRightAxis", "+X"),
-                             ("secondaryOriginBone", {}), ("l0MinMeters", ".08")):
+                             ("secondaryOriginBone", {}), ("l0MinMeters", ".08"), ("contactInteriorBone", False)):
             malformed = copy.deepcopy(frame)
             malformed["participants"][2]["targetFrames"][0][field] = value
             with self.subTest(field=field):

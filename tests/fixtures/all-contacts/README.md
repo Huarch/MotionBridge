@@ -44,3 +44,13 @@ its estimated normal grazes the reference. Raw plane-intersection ranking
 promoted the farther anal candidate and caused false contact losses. The test
 requires stable nearest-entrance selection and continuing measured L0 motion;
 it does not assert a new rotational calibration or physical-device outcome.
+
+`demo-erika-orbit.ndjson` contains 111 complete, unmodified Demo Desktop
+Erika/MaleB frames (sequences 150-260) captured on 2026-11-10. The user
+identified this rotating motion as vaginal contact. The physical rim moves
+outside the point-contact radius while the inner M_Gen landmark remains
+inside; the old rule switches to the neighbouring opening and enters return.
+The test replays the same bones with the producer's explicit finite-channel
+declaration. It requires continuing vaginal contact and measured L0 motion,
+not per-action positions or an extended return timeout. This is recorded-data
+validation, not physical-device or other-edition verification.

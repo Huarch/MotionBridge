@@ -413,6 +413,10 @@
         "orientationRightBone": {
           "type": "string"
         },
+        "contactInteriorBone": {
+          "type": "string",
+          "description": "Optional inner landmark of a finite entrance contact channel. Does not replace the signal origin."
+        },
         "originOffsetMeters": {
           "type": "array",
           "minItems": 3,

@@ -133,3 +133,17 @@ engine. In the retained 473 active Demo Erika frames, this removes the 28
 route-mode transitions and all false releases without increasing distance or
 changing the Mod. A 70-frame native excerpt covers the regression, together
 with a focused grazing-angle router sweep.
+
+Erika orbit follow-up (2026-11-10): a different live Demo vaginal motion moves
+the external rim up to 6.26 cm from the shaft while the inner M_Gen landmark
+stays within 2.82 cm. The opening-only contact rule produces 287 route-mode
+transitions and 38 Returning frames in the 2,822-frame capture. An explicit
+`contactInteriorBone` now declares the finite opening-to-inner-landmark
+channel, shared by selection and engine acceptance. The same capture then
+stays vaginal and Active throughout. Signal origin, axis calculation, radius,
+distance settings, timeouts and experiment lifecycle gates are preserved.
+The channel is declared only for Demo Alet/Erika and the already mapped
+Playtest Alet rim/pivot pair; other Playtest rigs retain their own geometry.
+The 111-frame orbit regression uses the unchanged recorded bones with the new
+producer declaration. This remains replay evidence, not other-edition, VR or
+physical-device acceptance.

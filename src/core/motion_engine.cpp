@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -365,8 +366,38 @@ std::optional<ContactTargetGeometry> MotionEngine::target_geometry(
         *origin = scale(add(*origin, secondary->position), 0.5);
     }
     const auto basis = target_contact_basis(frame, &participant);
+    std::optional<Vec3> interior;
+    if (!spec.contact_interior_bone.empty()) {
+        if (model != ContactModel::Entrance) return {};
+        const auto* inner = bone(&participant, spec.contact_interior_bone);
+        if (!inner || !std::isfinite(inner->position.x) || !std::isfinite(inner->position.y)
+            || !std::isfinite(inner->position.z)) return {};
+        interior = inner->position;
+    }
     return ContactTargetGeometry{*origin, basis ? std::optional<Vec3>{basis->up} : std::nullopt,
-        model != ContactModel::Generic};
+        model != ContactModel::Generic, interior};
+}
+
+double MotionEngine::contact_distance(const ContactTargetGeometry& target,
+    Vec3 reference_origin, Vec3 reference_axis, double reference_length) {
+    // Closest points between two finite segments, including parallel and
+    // zero-length target channels. No plane division or distance widening.
+    const auto u = scale(reference_axis, reference_length);
+    const auto v = target.interior ? subtract(*target.interior, target.origin) : Vec3{};
+    const auto r = subtract(reference_origin, target.origin);
+    const auto a = dot(u, u), e = dot(v, v), c = dot(u, r), f = dot(v, r);
+    if (!std::isfinite(a) || !std::isfinite(e) || !std::isfinite(c) || !std::isfinite(f)
+        || a <= kEpsilon * kEpsilon) return std::numeric_limits<double>::infinity();
+    double s = 0, t = 0;
+    if (e <= kEpsilon * kEpsilon) s = std::clamp(-c / a, 0.0, 1.0);
+    else {
+        const auto b = dot(u, v), denominator = a * e - b * b;
+        if (denominator > a * e * 1e-12) s = std::clamp((b * f - c * e) / denominator, 0.0, 1.0);
+        t = (b * s + f) / e;
+        if (t < 0) { t = 0; s = std::clamp(-c / a, 0.0, 1.0); }
+        else if (t > 1) { t = 1; s = std::clamp((b - c) / a, 0.0, 1.0); }
+    }
+    return magnitude(subtract(add(r, scale(u, s)), scale(v, t)));
 }
 
 std::optional<ContactReferenceBasis> MotionEngine::reference_basis(
@@ -694,8 +725,14 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     if (!std::isfinite(axial)) return std::nullopt;
     const auto closest = add(origin->position, scale(*axis, std::clamp(axial, 0.0, length)));
     const auto radial = subtract(anchor_position, closest);
+    std::optional<double> channel_distance;
+    if (entrance_contact && !frame.target_frame->contact_interior_bone.empty()) {
+        const auto geometry = target_geometry(*target_owner, *frame.target_frame);
+        if (!geometry) return std::nullopt;
+        channel_distance = contact_distance(*geometry, origin->position, *axis, length);
+    }
     if (contact_.safety_distance_enabled &&
-        magnitude(radial) > std::clamp(contact_.safety_distance_meters, 0.02, 0.50)) return std::nullopt;
+        channel_distance.value_or(magnitude(radial)) > std::clamp(contact_.safety_distance_meters, 0.02, 0.50)) return std::nullopt;
 
     const auto body_plane = reference_plane(frame, reference);
     const auto reference_axes = reference_basis(frame, *reference, *axis, contact_);
@@ -741,7 +778,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         radial_distance = magnitude(translation_delta);
     }
     const auto radius = length * contact_.radius_scale;
-    const auto contact_valid = radial_distance <= radius && axial >= -radius && axial <= length + radius;
+    const auto contact_valid = channel_distance ? *channel_distance <= radius
+        : radial_distance <= radius && axial >= -radius && axial <= length + radius;
     if (contact_.require_contact && !contact_valid) return std::nullopt;
 
     const auto target_right = bilateral

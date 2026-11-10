@@ -72,6 +72,45 @@ void anatomical_entrance_origin_tests() {
     shallow.capture_monotonic_us=shallow.monotonic_time.count();
     assert(!corrected.route(shallow,{})&&corrected.status().reason=="incomplete_contacts");
 }
+void finite_channel_contact_tests() {
+    auto sample=frame();auto& target=sample.participants[1];
+    target.bones.clear();target.target_frames.clear();
+    surface(target,"pivot","vaginal_origin",{.005,.1,0});
+    auto& spec=target.target_frames.front();spec.mode="plane_intersection";
+    spec.origin_mode="lateral_midpoint";
+    spec.orientation_bone="pivot";spec.orientation_up_axis="+local_y";spec.orientation_right_axis="+local_x";
+    target.bones.at(spec.left_bone).position={.057,.1,0};
+    target.bones.at(spec.right_bone).position={.063,.1,0};
+    target.bones["inner"]=bone("inner",{.005,.1,0});
+    spec.contact_interior_bone="inner";
+    ContactRouter router;MotionEngine engine;
+    const auto routed=router.route(sample,{});assert(routed&&router.status().contact);
+    assert(std::abs(router.status().distance_meters-.005)<1e-9);
+    const auto value=engine.process(*routed);
+    assert(value.state==MotionState::Active&&value.contact.contact_valid);
+    assert(std::abs(value.contact.radial_meters-.06)<1e-9);
+    // The channel admits contact without replacing the opening's measured
+    // signal position with the internal pivot or an artificial fixed pose.
+    auto surface_only=*routed;surface_only.target_frame->contact_interior_bone.clear();
+    auto unrestricted=ContactConfig{};unrestricted.require_contact=false;
+    MotionEngine unchanged_signal(unrestricted);
+    const auto original=unchanged_signal.process(surface_only);
+    for(std::size_t i=0;i<6;++i) assert(std::abs(value.raw_axes[i]-original.raw_axes[i])<1e-9);
+
+    target.bones.erase("inner");router.reset();
+    assert(!router.route(sample,{})&&router.status().reason=="geometry_unavailable");
+    target.bones["inner"]=bone("inner",{.07,.1,0});router.reset();
+    assert(!router.route(sample,{})); // Both ends actually outside contact.
+
+    ContactTargetGeometry channel;channel.origin={.1,.3,0};channel.interior=Vec3{-.1,.3,0};
+    assert(std::abs(MotionEngine::contact_distance(channel,{0,0,0},{0,1,0},.2)-.1)<1e-9);
+    channel.origin={.01,.3,0};channel.interior=Vec3{.01,-.1,0};
+    assert(std::abs(MotionEngine::contact_distance(channel,{0,0,0},{0,1,0},.2)-.01)<1e-9);
+    channel.origin={0,.1,0};channel.interior=channel.origin;
+    assert(MotionEngine::contact_distance(channel,{0,0,0},{0,1,0},.2)<1e-9);
+    channel.origin={-.1,.1,0};channel.interior=Vec3{.1,.1,0};
+    assert(MotionEngine::contact_distance(channel,{0,0,0},{0,1,0},.2)<1e-9);
+}
 void calibrated_geometry_tests() {
     ContactRouter router;
     auto offset=frame();
@@ -225,6 +264,7 @@ void entrance_surface_ranking_tests() {
 }
 int main() {
     anatomical_entrance_origin_tests();
+    finite_channel_contact_tests();
     calibrated_geometry_tests();
     continuous_switch_tests();
     lost_incumbent_confirmation_tests();

@@ -60,6 +60,10 @@ struct TargetContactFrame {
     std::string orientation_left_bone;
     std::string orientation_right_bone;
     Vec3 origin_offset_meters;
+    // Optional adapter-declared inner landmark. Contact occupies the finite
+    // channel from the physical opening to this point; signal origin stays
+    // at the opening. Never infer an inner landmark from its bone name.
+    std::string contact_interior_bone;
 };
 
 struct BodyReferencePlane {

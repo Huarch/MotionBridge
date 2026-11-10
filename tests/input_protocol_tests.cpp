@@ -276,6 +276,8 @@ void contact_model_tests(const QString& root) {
     };
     reject_surface([](auto& s) { s["orientationOriginBone"] = false; });
     reject_surface([](auto& s) { s["translationMode"] = false; });
+    reject_surface([](auto& s) { s["contactInteriorBone"] = false; });
+    reject_surface([](auto& s) { s["contactSemantic"]="right_hand"; s["contactInteriorBone"]="Inner"; });
     reject_surface([](auto& s) { s["secondaryOriginBone"] = QJsonArray{}; });
     reject_surface([](auto& s) { s["orientationBone"] = "Hand"; });
     reject_surface([](auto& s) { s["orientationUpAxis"] = "+local_z"; s["orientationRightAxis"] = "-local_y"; });
@@ -768,6 +770,39 @@ void recorded_erika_grazing_tests(const QString& root) {
     }
     require(maximum_l0-minimum_l0>.1,"Stable selection must preserve measured motion rather than freeze output");
 }
+void recorded_erika_orbit_tests(const QString& root) {
+    Reader reader;
+    for(const auto& line:lines(root+"/tests/fixtures/all-contacts/demo-erika-orbit.ndjson")) reader.append(line+'\n');
+    require(reader.frames.size()==111,"Measured Erika orbit clip must survive native parsing");
+    Reader producer;
+    for(const auto& line:lines(root+"/tests/fixtures/all-contacts/fallen-doll-demo.ndjson")) producer.append(line+'\n');
+    std::string inner;
+    for(const auto& actor:producer.frames.front().participants)for(const auto& surface:actor.target_frames)
+        if(surface.contact_semantic=="vaginal_origin") inner=surface.contact_interior_bone;
+    require(inner=="M_Gen","Actual producer must explicitly declare the inner contact landmark");
+    ContactRouter old_router,router;MotionEngine old_engine,engine;
+    int old_losses=0,old_returns=0,old_wrong_parts=0;double minimum_l0=1,maximum_l0=0;
+    for(auto frame:reader.frames) {
+        frame.monotonic_time=std::chrono::microseconds{*frame.capture_monotonic_us};
+        const auto old_route=old_router.route(frame,{});
+        const auto old_result=old_route?old_engine.process(*old_route):old_engine.process_missing(frame.monotonic_time);
+        if(!old_route) ++old_losses;
+        if(old_result.state==MotionState::Returning) ++old_returns;
+        if(old_router.status().part!="vaginal_origin") ++old_wrong_parts;
+        // Unchanged captured bones with the producer's channel declaration.
+        // No action-name, phase, coordinate or smoothing override is applied.
+        for(auto& actor:frame.participants)for(auto& surface:actor.target_frames)
+            if(surface.contact_semantic=="vaginal_origin") surface.contact_interior_bone=inner;
+        const auto selected=router.route(frame,{});
+        require(selected&&router.status().part=="vaginal_origin"&&router.status().contact,
+            "An admitted rotating channel must not switch to the neighbouring opening or release");
+        const auto result=engine.process(*selected);
+        require(result.state==MotionState::Active&&result.contact.contact_valid,"Router and engine must agree on finite channel contact");
+        minimum_l0=std::min(minimum_l0,result.raw_axes[0]);maximum_l0=std::max(maximum_l0,result.raw_axes[0]);
+    }
+    require(old_losses>0&&old_returns>0&&old_wrong_parts>0,"Recording must reproduce loss, false adjacent selection and return");
+    require(maximum_l0-minimum_l0>.05,"The channel must preserve measured orbital motion rather than hold a fixed output");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -785,6 +820,7 @@ int main(int argc, char** argv) {
         recorded_demo_contact_tests(root);
         recorded_demo_transition_tests(root);
         recorded_erika_grazing_tests(root);
+        recorded_erika_orbit_tests(root);
         std::cout << "Input protocol integration checks passed: " << checks << '\n';
         return 0;
     } catch (const std::exception& error) {
