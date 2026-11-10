@@ -33,18 +33,22 @@ controls and Standard/Driven/Auto are implemented as an experimental branch.
 Playtest all-contact acquisition now uses a strict local controller/performer/
 participant-instance graph, independent of action names, with no legacy action
 fallback on failed ownership. Its outer local-action gate is retained. The
-complete graph has 64 object-mock checks, but still needs real-game reflection,
-multiplayer and Desktop/VR verification. Demo now has a separate instance path
+corrected graph has 71 object-mock checks and one live Desktop Alet/MaleB
+experiment. Eighteen nonhuman native body declarations are now covered by
+actual-catalog/binder fixtures; their updated live verification, multiplayer
+and VR verification remain open. Demo has a separate instance path
 using the reciprocal local-player/controller relationship, owned animation/group
 components and four current interface slots. Requested state 0 closes the gate;
 preparation starts at 1, while absent actual playback produces waiting. The
-Demo path has 71 object-mock checks and nine matching Desktop/VR bytecode
+Demo path has 78 object-mock checks and nine matching Desktop/VR bytecode
 structure comparisons. A Demo Desktop Alet/male scene now confirms live local
 instance binding and all-contact frames, including preparation and the formal
 experiment identified by the tester. Both editions retain the old name-based
 path only when all-contact sampling is disabled. Other scenes, lifecycle cases
 and editions remain incomplete; see `EXPERIMENT_GATE_AUDIT.md`.
-All-contact samples retain the complete admitted participant group. A failed
+All-contact samples retain the complete admitted contact group and validate
+scene items separately through the game's explicit item flag. Items do not
+require a character bone mapping. A failed contact
 participant discards the whole sample; a new participant/rig/contact inventory
 resets Auto's no-contact timer. Empty waiting/exit records retain their mode.
 Missing full surface calibration may use an explicitly declared position-only

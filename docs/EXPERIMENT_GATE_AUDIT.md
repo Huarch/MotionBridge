@@ -49,10 +49,15 @@ or borrow actor lists from a nearest/global manager as a substitute.
 
 The new Playtest all-contact path now implements a conservative reflected graph:
 main component -> outer actor -> owning `A_HPerformer` -> local room controller.
-It requires `IsMyHPerformer == true`, `room.HPerformer`,
-`room.ClientHManager.Room`, `client.hManager.RoomxManager`,
-`controller.MyHPerformer` and `performer.AnimInstanceList` to agree. All objects
-must share one world; every actor must belong to that performer. Each actor must
+It requires `IsMyHPerformer == true`, the local room's
+`ClientHManager.hManager`, `controller.RoomxManager`,
+`controller.MyHPerformer` and `performer.AnimInstanceList` to agree. A live
+Playtest Desktop single room on 2026-11-11 showed that `room.HPerformer` and
+`client.Room` are empty: requiring them blocked every participant before bone
+sampling. The current controller's performer is also the source used by the
+game's `GetMyHPerformerCharacters`; the old local-action event gate is retained.
+All objects must share one world; every actor must belong to that performer.
+Each contact actor must
 resolve to one verified main body component (or an unambiguous preferred
 AnimBP among accepted bodies). Cached mesh identity and readable primary-body
 properties must remain unchanged. The sampler validates scope before and after
@@ -67,17 +72,30 @@ The validated outer local-action enum hook remains unchanged. Exit/world change
 also clears the cached room and participant generation.
 
 The old exact-family acquisition is retained only for legacy mode. Removing
-name-dependent acquisition is implemented for Playtest all-contact source, but
-its real-game acceptance is still open: static declarations and 57 object-mock
-checks do not establish that the full relationship is populated and reflected
-in a running scene. Preparation/Special transitions, simultaneous remote scenes,
+name-dependent acquisition is implemented for Playtest all-contact source.
+The corrected instance graph and item classification have 71 object-mock
+checks plus one live Desktop Alet/MaleB experiment: the stream became active
+and the installed desktop UI showed online/running. Preparation/Special
+transitions, simultaneous remote scenes,
 body replacement and Desktop/VR must each be checked with actual runtime data.
 
 The Playtest binder also now supports an unavailable reflected registration API
 by requiring a current animation instance owned by the same component. Its
-controller/performer/actor/primary-body graph is unchanged. This path has seven
-new negative/positive object-mock checks (64 total); Demo's observed API failure
-does not establish Playtest live acceptance.
+owned current AnimInstance requirement remains separate from the local event
+gate. The 18 native nonhuman actor classes now declare exact normal/opacity
+body fields from the current Playtest mapping, plus their own AnimBP classes.
+This fixes a second acquisition omission: most species had an empty primary
+field list despite being recognisable by asset. A real-catalog/binder fixture
+covers both body modes, helper exclusion and ambiguity for all 18 species.
+Updated nonhuman live binding is still pending.
+
+Both editions now distinguish scene items from contact actors using their own
+source-backed `ItemCharacter == true` field. Items retain world/membership and
+classification checks but contribute no bones and require no character rig.
+Unmarked unknown actors still fail acquisition. Demo source confirms five item
+Blueprint defaults; its four current interface slots and requested/playback
+state gates are unchanged. The updated Demo binding fixture has 78 checks.
+These changes do not use nearby actors, visibility or action names.
 
 ## Demo source-backed instance path
 
