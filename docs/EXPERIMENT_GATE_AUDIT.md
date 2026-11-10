@@ -58,8 +58,8 @@ sampling. The current controller's performer is also the source used by the
 game's `GetMyHPerformerCharacters`; the old local-action event gate is retained.
 All objects must share one world; every actor must belong to that performer.
 Each contact actor must
-resolve to one verified main body component (or an unambiguous preferred
-AnimBP among accepted bodies). Cached mesh identity and readable primary-body
+resolve to one verified main body component, a unique preferred AnimBP, or a
+verified native synchronized body animation group. Cached mesh identity and readable primary-body
 properties must remain unchanged. The sampler validates scope before and after
 bone reads and discards a sample if membership changes during the read.
 
@@ -87,7 +87,15 @@ body fields from the current Playtest mapping, plus their own AnimBP classes.
 This fixes a second acquisition omission: most species had an empty primary
 field list despite being recognisable by asset. A real-catalog/binder fixture
 covers both body modes, helper exclusion and ambiguity for all 18 species.
-Updated nonhuman live binding is still pending.
+Live Hound exposed an additional legitimate layout: normal and opacity bodies
+both own the same AnimBP and appear in native `AnimInsts`, while the display
+child's `MainMesh` is empty. The binder now accepts that native animation group
+only for identical nonhuman rig, mesh asset and owned known animation class,
+with complete registration and per-sample group validation. Registration order
+selects the sampling body; helper meshes and unrelated instances remain blocked.
+On 2026-11-11 Playtest Desktop, the same Alet/Hound experiment recovered active:
+2,636 frames/5,272 participant packets before an explicit F10 reload, then active
+again. Alet supplies 35 bones and Hound 12. Other species and VR remain unverified.
 
 Both editions now distinguish scene items from contact actors using their own
 source-backed `ItemCharacter == true` field. Items retain world/membership and

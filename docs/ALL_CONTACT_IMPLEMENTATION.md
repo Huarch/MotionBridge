@@ -35,7 +35,9 @@ participant-instance graph, independent of action names, with no legacy action
 fallback on failed ownership. Its outer local-action gate is retained. The
 corrected graph has 71 object-mock checks and one live Desktop Alet/MaleB
 experiment. Eighteen nonhuman native body declarations are now covered by
-actual-catalog/binder fixtures; their updated live verification, multiplayer
+actual-catalog/binder fixtures. Playtest Desktop Alet/Hound additionally confirms
+native dual-body animation-group binding and continuous active frames; the
+display child's MainMesh is empty in this layout. Other species, multiplayer
 and VR verification remain open. Demo has a separate instance path
 using the reciprocal local-player/controller relationship, owned animation/group
 components and four current interface slots. Requested state 0 closes the gate;
