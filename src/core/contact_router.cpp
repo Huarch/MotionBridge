@@ -2,7 +2,6 @@
 #include "motion_bridge/motion_engine.hpp"
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace motion_bridge {
 namespace {
@@ -214,17 +213,13 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     double ranking_distance=c.distance;
                     if(geometry->normal&&(surface.contact_semantic=="vaginal_origin"
                         ||surface.contact_semantic=="anal_origin"||surface.contact_semantic=="mouth_origin")) {
-                        // Rank openings by where the shaft meets their surface,
-                        // rather than proximity to its infinite centre line.
-                        // An oblique neighbouring opening can be close to that
-                        // line while its actual intersection is far outside it.
-                        const double denominator=dot(*geometry->normal,*axis);
-                        ranking_distance=std::numeric_limits<double>::infinity();
-                        if(std::abs(denominator)>1e-8) {
-                            const double along=dot(delta,*geometry->normal)/denominator;
-                            ranking_distance=std::hypot(length(sub(delta,mul(*axis,along))),
-                                std::max({0.0,-along,along-span}));
-                        }
+                        // Use the same conditioned, bounded surface correction
+                        // as signal generation. A raw line/plane division can
+                        // send ranking distance to metres at grazing angles,
+                        // promoting a neighbour despite a valid nearby opening.
+                        const double along=evaluated.contact.axial_meters;
+                        ranking_distance=std::hypot(length(sub(delta,mul(*axis,along))),
+                            std::max({0.0,-along,along-span}));
                     }
                     // Intersection conditioning affects ranking only. It must
                     // not discard positional contact or a valid rotation.

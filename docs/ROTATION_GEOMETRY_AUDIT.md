@@ -177,3 +177,37 @@ verifies the original transition still completes during that Holding interval.
 
 These are deterministic software reproductions. The game stream still ends at
 the previous 2026-11-10 21:30 capture; no new game/device outcome is claimed.
+
+## Erika: ill-conditioned entrance ranking
+
+A new Demo Desktop Erika/MaleB capture on 2026-11-10 confirms that the updated
+Mod is loaded: Erika exports 34 bones with the live labial midpoint and rigid
+M_Gen direction; the male reference already uses Penis01-to-Penis09. All 473
+retained frames are active, with playing-state phase `experiment:4`. This is
+not missing character recognition or an experiment gate dropping out.
+
+The vaginal midpoint is 0.22-1.96 cm from the finite reference, inside the
+approximately 4.26 cm contact radius throughout. It is physically closer than
+the anal pivot in every retained frame. However the absolute dot product of
+its estimated normal and reference direction ranges from 0.00048 to 0.287.
+The raw line/plane intersection used by ranking reaches roughly 4.91 metres.
+That unstable score promotes the adjacent anal candidate. Its radial distance
+crosses the contact radius; challenger confirmation then exposes false losses.
+The previous router selects anal in 330 frames, has 28 Standard/Idle route
+transitions and yields 369 Active / 93 Holding / 11 Returning snapshots.
+
+Ranking now reuses the signal engine's existing conditioned, bounded axial
+surface correction. It falls back continuously to finite-segment proximity at
+grazing angles rather than dividing by a near-zero plane alignment. There is
+no new angle veto, distance expansion or change to producer geometry. The
+same capture and current Auto configuration (15 cm maximum distance, 250 ms
+confirmation) yield 473 vaginal contacts, no route transitions and no release.
+Measured L0 motion remains, rather than being held or filtered away.
+
+A focused router sweep and native-parser regression retain the conditioning
+case; the existing Alet regressions are included in the native-parser check.
+No broad test sweep or checksum validation is needed for this change. This
+establishes the selection/false-release correction for recorded inputs; it
+does not independently establish physical rotation calibration or device
+motion for Erika. The observed grazing normal is kept as measured rather
+than changed merely to align with this single animation.

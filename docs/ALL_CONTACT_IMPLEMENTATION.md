@@ -125,3 +125,11 @@ of jumping to an unprotected engine target after interrupted soft start or
 output limiting. Experiment exit keeps the held snapshot identity even when
 the live binding is cleared. Composed engine/output tests cover these cases;
 geometry, raw axes, Mod gates and user settings are unchanged in this follow-up.
+
+Erika live-capture follow-up (2026-11-10): raw shaft/plane intersection distance
+made a grazing entrance rank worse than a farther neighbour. Ranking now uses
+the same bounded, alignment-conditioned correction already used by the signal
+engine. In the retained 473 active Demo Erika frames, this removes the 28
+route-mode transitions and all false releases without increasing distance or
+changing the Mod. A 70-frame native excerpt covers the regression, together
+with a focused grazing-angle router sweep.

@@ -750,6 +750,24 @@ void recorded_demo_transition_tests(const QString& root) {
     require(largest[0]<.07&&largest[1]<.04&&largest[5]<.05,
         "Unshaped L0/L1/R2 must follow measured motion without the old target-switch jumps");
 }
+void recorded_erika_grazing_tests(const QString& root) {
+    Reader reader;
+    for(const auto& line:lines(root+"/tests/fixtures/all-contacts/demo-erika-grazing.ndjson")) reader.append(line+'\n');
+    require(reader.frames.size()==70,"Measured Erika clip must survive native parsing");
+    ContactRouter router;MotionEngine engine;double minimum_l0=1,maximum_l0=0;
+    for(auto frame:reader.frames) {
+        frame.monotonic_time=std::chrono::microseconds{*frame.capture_monotonic_us};
+        const auto selected=router.route(frame,{});
+        require(selected&&router.status().part=="vaginal_origin"&&router.status().contact,
+            "A grazing entrance plane must not cause selection of the farther neighbour and release");
+        require(router.status().distance_meters<.02,"Recorded Erika entrance must remain physically close to the finite reference");
+        const auto value=engine.process(*selected);
+        require(value.state==MotionState::Active&&value.contact.contact_valid,"Recorded Erika contact must not release on plane conditioning");
+        require(selected->action_phase=="experiment:4","Measured playing-state metadata must remain unchanged");
+        minimum_l0=std::min(minimum_l0,value.raw_axes[0]);maximum_l0=std::max(maximum_l0,value.raw_axes[0]);
+    }
+    require(maximum_l0-minimum_l0>.1,"Stable selection must preserve measured motion rather than freeze output");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -766,6 +784,7 @@ int main(int argc, char** argv) {
         all_contact_tests(root);
         recorded_demo_contact_tests(root);
         recorded_demo_transition_tests(root);
+        recorded_erika_grazing_tests(root);
         std::cout << "Input protocol integration checks passed: " << checks << '\n';
         return 0;
     } catch (const std::exception& error) {

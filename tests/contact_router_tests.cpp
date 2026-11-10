@@ -187,21 +187,40 @@ void lost_incumbent_confirmation_tests() {
 }
 void entrance_surface_ranking_tests() {
     auto pose=frame();auto& target=pose.participants[1];target.bones.clear();target.target_frames.clear();
-    surface(target,"entrance","vaginal_origin",{.02,.12,0});
+    surface(target,"entrance","vaginal_origin",{.0125,.12,0});
     surface(target,"neighbour","anal_origin",{.01,.12,0});
     for(auto& spec:target.target_frames) {
         spec.mode="plane_intersection";spec.orientation_bone=spec.source_bone;
         spec.orientation_up_axis="+local_y";spec.orientation_right_axis="+local_x";
     }
-    // The closer centre line belongs to a nearly parallel neighbour. Its
-    // opening is farther from the actual shaft/surface intersection.
-    const double half=80*3.141592653589793/360;
+    // A conditioned surface correction can distinguish two nearby openings.
+    // It must agree with the bounded correction used by the signal engine.
+    const double half=50*3.141592653589793/360;
     target.bones.at("neighbour").rotation={std::cos(half),0,0,std::sin(half)};
     ContactRouter router;assert(router.route(pose,{})&&router.status().part=="vaginal_origin");
     // A perpendicular orientation remains a usable sole contact. Ranking is
     // not a new positional or rotation validity gate.
     target.target_frames.erase(target.target_frames.begin());router.reset();
+    const double perpendicular=90*3.141592653589793/360;
+    target.bones.at("neighbour").rotation={std::cos(perpendicular),0,0,std::sin(perpendicular)};
     assert(router.route(pose,{})&&router.status().part=="anal_origin");
+
+    // Erika's recorded entrance remains near the shaft while its estimated
+    // normal grazes it. That normal must not promote a farther neighbour.
+    auto grazing=frame();auto& pair=grazing.participants[1];pair.bones.clear();pair.target_frames.clear();
+    surface(pair,"entrance","vaginal_origin",{.005,.12,0});
+    surface(pair,"neighbour","anal_origin",{.03,.12,0});
+    for(auto& spec:pair.target_frames) {
+        spec.mode="plane_intersection";spec.orientation_bone=spec.source_bone;
+        spec.orientation_up_axis="+local_y";spec.orientation_right_axis="+local_x";
+    }
+    router.reset();
+    for(int i=0;i<60;++i) {
+        const auto angle=(80+i*.3)*3.141592653589793/360;
+        pair.bones.at("entrance").rotation={std::cos(angle),0,0,std::sin(angle)};
+        grazing.monotonic_time=std::chrono::milliseconds{20+i*32};grazing.capture_monotonic_us=grazing.monotonic_time.count();
+        assert(router.route(grazing,{})&&router.status().part=="vaginal_origin"&&router.status().contact);
+    }
 }
 }
 int main() {

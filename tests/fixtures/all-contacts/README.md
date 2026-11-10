@@ -33,3 +33,14 @@ jumps when selecting the neighbour with the short proximal axis. The test
 applies the real producer's revised base-to-tip direction to unchanged poses:
 all 201 later frames remain vaginal contacts, with bounded raw steps. This is
 recorded-data replay, not a new game/VR/device acceptance test.
+
+`demo-erika-grazing.ndjson` retains the first 70 complete frames of the Demo
+Desktop Erika/MaleB capture saved on 2026-11-10 after the earlier Mod updates.
+It keeps the two competing entrance contracts and their actual required
+bones, with identifiers, absolute origin and wall clock normalized. Relative
+poses, rotations, source intervals and `experiment:4` phase remain unchanged.
+The vaginal midpoint is the closer finite-segment candidate throughout, while
+its estimated normal grazes the reference. Raw plane-intersection ranking
+promoted the farther anal candidate and caused false contact losses. The test
+requires stable nearest-entrance selection and continuing measured L0 motion;
+it does not assert a new rotational calibration or physical-device outcome.
