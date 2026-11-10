@@ -53,6 +53,16 @@ scene items separately through the game's explicit item flag. Items do not
 require a character bone mapping. A failed contact
 participant discards the whole sample; a new participant/rig/contact inventory
 resets Auto's no-contact timer. Empty waiting/exit records retain their mode.
+
+Native appendage audit (2026-11-11): both editions' Tentacle rigs now declare
+four separately skinned appendages. Playtest's former waist reference, Nightgaunt
+wing reference and ElderThing lower-petal reference were replaced using native
+skin-region witnesses. Nonhuman totals are Demo 10 rigs/16 references and
+Playtest 18 rigs/24 references. All 58 source mesh witnesses resolve required
+bones. Demo B/D Tentacle terminal pivots remain inside the skinned tips; no guessed
+extension was added. These source corrections are installed for Demo Desktop,
+Demo VR and Playtest, with animation contact and hardware acceptance still scoped
+to the separately recorded runtime/replay evidence.
 Missing full surface calibration may use an explicitly declared position-only
 `point` from the edition's existing functional rig facts. It never borrows
 another character's plane and keeps unsupported rotations neutral.
