@@ -954,6 +954,7 @@ Axes MotionEngine::tune(const Axes& raw, const std::array<bool, 6>& active_axes,
 
 EngineSnapshot MotionEngine::apply_safety(EngineSnapshot next, const std::chrono::microseconds now) {
     if (next.contact.valid) {
+        next.motion_binding_key = angle_binding_key_;
         last_valid_ = next;
         last_valid_time_ = now;
         return next;
@@ -988,6 +989,7 @@ EngineSnapshot MotionEngine::process_missing(const std::chrono::microseconds now
     snapshot.contact.rotation_valid = false;
     snapshot.contact.reason = ratio >= 1.0 ? "idle" : "returning";
     snapshot.stroke_phase = {};
+    snapshot.safety_return_progress = ratio;
     for (std::size_t index = 0; index < 6; ++index) {
         snapshot.raw_axes[index] = snapshot.raw_axes[index] + (0.5 - snapshot.raw_axes[index]) * ratio;
         const auto return_position = safety_.return_positions[index];

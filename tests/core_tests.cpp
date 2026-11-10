@@ -229,6 +229,84 @@ void test_output_handoff_does_not_apply_smart_limit_twice() {
     require_close(processor.process(target,std::chrono::milliseconds{920},true,"b")[0],.5);
     require_close(processor.process(target,std::chrono::milliseconds{1220},true,"b")[0],.25);
 }
+void test_interrupted_soft_start_returns_from_actual_command() {
+    MotionEngine engine;
+    OutputSignalConfig config;config.soft_start_for=std::chrono::milliseconds{800};
+    config.speed_limit_enabled.fill(true);config.max_speed_per_second.fill(.25);
+    OutputSignalProcessor output(config);output.arm({});
+    const auto active=engine.process(orthogonal_frame());
+    require_close(output.process(active.device_axes,{},true,"stage:1")[0],.5);
+    double last=.5;double return_start=0;
+    for(int ms=20;ms<=860;ms+=20) {
+        const auto snapshot=engine.process_missing(std::chrono::milliseconds{ms});
+        const bool live=snapshot.state==MotionState::Active||snapshot.state==MotionState::Holding;
+        const auto value=output.process(snapshot.device_axes,std::chrono::milliseconds{ms},live,"stage:1",snapshot.safety_return_progress);
+        if(ms==240) return_start=value[0];
+        if(ms>=260) {
+            assert(snapshot.safety_return_progress.has_value());
+            assert(value[0]<=last+1e-9&&value[0]>=.5);
+        }
+        if(ms==260) require_close(value[0],return_start);
+        if(ms==860) {assert(snapshot.state==MotionState::Idle);require_close(value[0],.5);}
+        last=value[0];
+    }
+    // The engine's original return clock remains authoritative.
+    const auto middle=engine.process_missing(std::chrono::milliseconds{550});
+    require_close(*middle.safety_return_progress,.5);
+    require_close(middle.device_axes[0],.75);
+}
+void test_safety_return_handoff_all_axes_and_reacquisition() {
+    OutputSignalConfig config;config.soft_start_for=std::chrono::milliseconds{800};
+    config.axis_return_position={.2,.3,.4,.6,.7,.8};
+    config.speed_limit_enabled.fill(true);config.max_speed_per_second.fill(.25);
+    OutputSignalProcessor output(config);output.arm({});Axes target;target.values.fill(.9);
+    (void)output.process(target,{},true,"stage:1");
+    const auto actual=output.process(target,std::chrono::milliseconds{200},true,"stage:1");
+    // Start a new stage and lose contact before that transition completes.
+    target.values.fill(.1);(void)output.process(target,std::chrono::milliseconds{220},true,"stage:2");
+    const auto returned=output.process(target,std::chrono::milliseconds{240},false,"stage:2",.25);
+    const auto halfway=output.process(target,std::chrono::milliseconds{300},false,"stage:2",.625);
+    for(std::size_t axis=0;axis<6;++axis) {
+        require_close(returned[axis],actual[axis]);
+        require_close(halfway[axis],(actual[axis]+config.axis_return_position[axis])*.5);
+    }
+    // A delayed return sample may not move the command away from its rest.
+    const auto regressed=output.process(target,std::chrono::milliseconds{320},false,"stage:2",.5);
+    for(std::size_t axis=0;axis<6;++axis) require_close(regressed[axis],halfway[axis]);
+    const auto reacquired=output.process(target,std::chrono::milliseconds{340},true,"stage:2");
+    for(std::size_t axis=0;axis<6;++axis) require_close(reacquired[axis],halfway[axis]);
+    (void)output.process(target,std::chrono::milliseconds{540},true,"stage:2");
+    (void)output.process(target,std::chrono::milliseconds{560},false,"stage:2",.8);
+    const auto finished=output.process(target,std::chrono::milliseconds{580},false,"stage:2",1.0);
+    for(std::size_t axis=0;axis<6;++axis) require_close(finished[axis],config.axis_return_position[axis]);
+    // An event-loop stall can skip directly to the safety deadline. It must
+    // still return immediately rather than begin a new full return period.
+    (void)output.process(target,std::chrono::milliseconds{600},true,"stage:3");
+    const auto overdue=output.process(target,std::chrono::milliseconds{1500},false,"stage:3",1.0);
+    for(std::size_t axis=0;axis<6;++axis) require_close(overdue[axis],config.axis_return_position[axis]);
+}
+void test_experiment_exit_keeps_held_snapshot_identity() {
+    MotionEngine engine;OutputSignalConfig config;config.soft_start_for=std::chrono::milliseconds{800};
+    OutputSignalProcessor output(config);output.arm({});
+    const auto initial=engine.process(orthogonal_frame());
+    assert(!initial.motion_binding_key.empty()&&initial.motion_binding_key==engine.motion_binding_key());
+    (void)output.process(initial.device_axes,{},true,initial.motion_binding_key);
+    const auto refreshed=engine.process(orthogonal_frame(std::chrono::milliseconds{600}));
+    const auto moving=output.process(refreshed.device_axes,std::chrono::milliseconds{600},true,refreshed.motion_binding_key);
+    assert(moving[0]<1);
+    auto exited=orthogonal_frame(std::chrono::milliseconds{620});exited.action_active=false;exited.state="inactive";
+    const auto held=engine.process(exited);
+    assert(engine.motion_binding_key().empty()&&held.state==MotionState::Holding);
+    assert(held.motion_binding_key==initial.motion_binding_key);
+    (void)output.process(held.device_axes,std::chrono::milliseconds{620},true,held.motion_binding_key);
+    const auto still_held=engine.process_missing(std::chrono::milliseconds{800});
+    assert(still_held.state==MotionState::Holding);
+    require_close(output.process(still_held.device_axes,std::chrono::milliseconds{800},true,still_held.motion_binding_key)[0],1);
+    const auto returning=engine.process_missing(std::chrono::milliseconds{900});
+    assert(returning.state==MotionState::Returning&&returning.motion_binding_key==initial.motion_binding_key);
+    const auto new_contact=engine.process(orthogonal_frame(std::chrono::milliseconds{1000}));
+    assert(!new_contact.safety_return_progress&&new_contact.state==MotionState::Active);
+}
 
 void test_output_speed_limit_is_per_axis_and_time_based() {
     OutputSignalConfig config;
@@ -1257,6 +1335,9 @@ int main() {
     test_output_soft_start_tracks_actual_command();
     test_output_reacquisition_and_target_handoff();
     test_output_handoff_does_not_apply_smart_limit_twice();
+    test_interrupted_soft_start_returns_from_actual_command();
+    test_safety_return_handoff_all_axes_and_reacquisition();
+    test_experiment_exit_keeps_held_snapshot_identity();
     test_output_speed_limit_is_per_axis_and_time_based();
     test_output_waits_for_live_motion_and_does_not_delay_safety_return();
     test_output_speed_limit_only_affects_enabled_axes();

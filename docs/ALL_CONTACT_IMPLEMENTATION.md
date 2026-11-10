@@ -117,3 +117,11 @@ also restart that transition. Normal samples and Holding do not; consecutive
 safety-return samples remain immediate. `demo-desktop-transition.ndjson`
 retains measured transition/main regression clips. Other edition stage enums
 and physical output require separate runtime acceptance.
+
+Safety-return follow-up (2026-11-10): internal snapshots carry return progress
+and their measured binding identity. The output processor returns from its
+last actual command while preserving the engine's existing deadline, instead
+of jumping to an unprotected engine target after interrupted soft start or
+output limiting. Experiment exit keeps the held snapshot identity even when
+the live binding is cleared. Composed engine/output tests cover these cases;
+geometry, raw axes, Mod gates and user settings are unchanged in this follow-up.

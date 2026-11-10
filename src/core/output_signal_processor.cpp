@@ -75,6 +75,7 @@ void OutputSignalProcessor::arm(const std::chrono::microseconds now) {
     armed_ = true;
     live_started_ = false;
     had_live_motion_ = false;
+    returning_ = false;
     live_binding_.clear();
     live_started_at_ = {};
     last_process_at_ = now;
@@ -88,6 +89,7 @@ void OutputSignalProcessor::disarm() {
     armed_ = false;
     live_started_ = false;
     had_live_motion_ = false;
+    returning_ = false;
     live_binding_.clear();
     live_started_at_ = {};
     last_process_at_ = {};
@@ -97,13 +99,34 @@ Axes OutputSignalProcessor::process(
     const Axes& target,
     const std::chrono::microseconds now,
     const bool live_motion,
-    const std::string& binding) {
+    const std::string& binding,
+    const std::optional<double> safety_return_progress) {
     if (!armed_) return target;
 
     if (!live_motion) {
-        // Follow every safety-return sample, including after the first one.
-        // Reacquisition starts at that actual last command, not at neutral.
-        if (had_live_motion_) current_ = target;
+        // Engine targets can still be far ahead of actual commands during a
+        // soft start, smart limit or speed limit. Return from the last command
+        // using the engine's remaining clock, without first jumping to its
+        // unprotected target or extending the established safety deadline.
+        if (had_live_motion_) {
+            if (safety_return_progress && std::isfinite(*safety_return_progress)) {
+                const auto progress = std::clamp(*safety_return_progress, 0.0, 1.0);
+                if (!returning_) {
+                    returning_ = true;
+                    start_axes_ = current_;
+                    return_started_progress_ = return_progress_ = progress;
+                }
+                return_progress_ = std::max(return_progress_, progress);
+                const auto ratio = return_progress_ >= 1.0 ? 1.0
+                    : (return_progress_ - return_started_progress_) / (1.0 - return_started_progress_);
+                for (std::size_t index = 0; index < current_.values.size(); ++index)
+                    current_[index] = start_axes_[index]
+                        + (config_.axis_return_position[index] - start_axes_[index]) * ratio;
+            } else {
+                current_ = target;
+                returning_ = false;
+            }
+        }
         for (std::size_t index = 0; index < current_.values.size(); ++index) {
             if (!config_.axis_output_enabled[index]) current_[index] = config_.axis_return_position[index];
         }
@@ -112,6 +135,7 @@ Axes OutputSignalProcessor::process(
         last_process_at_ = now;
         return current_;
     }
+    returning_ = false;
     if (binding != live_binding_) {
         live_binding_ = binding;
         live_started_ = false;

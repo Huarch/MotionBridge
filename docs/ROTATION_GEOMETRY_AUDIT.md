@@ -144,3 +144,36 @@ The anal pivot/direction, other unverified rigs, Playtest numeric stage
 notifications, VR and hardware behavior are not newly calibrated or accepted
 by this Demo replay. Physical anal-ring coordinates were explored separately
 as a static hypothesis and were not shipped as a guessed rigid axis.
+
+## Safety return after an interrupted handoff
+
+A composed MotionEngine/OutputSignalProcessor reproduction found a separate
+output discontinuity after the geometry correction. With an 800 ms soft start,
+L0 reaches 0.608 at 240 ms while its engine target remains 1.0. At 260 ms the
+engine begins its 600 ms safety return, whose first unprotected target is
+0.991667. Previously the output processor copied that target directly: a
+0.383667 forward step at the moment input was being released. Speed/smart
+limits can create the same difference between target and actual command.
+
+Snapshots now carry the engine's normalized safety-return progress. The output
+processor anchors the return at its last actual command and uses the remaining
+engine progress to reach each configured return position at the original
+deadline. It does not delay emergency stop or extend return time. A delayed
+first sample that is already at progress 1 still returns immediately. These
+fields are internal snapshots, not new required game-protocol fields.
+
+The same reproduction now keeps 0.608 on the first return sample, has a maximum
+return step of about 0.003661, and is idle at the same 860 ms sample as before.
+The engine's unshaped targets and geometry are unchanged. Additional composed
+checks cover all six custom return positions, speed limits, interrupted stage
+handoff, reacquisition, regressed progress and a skipped return deadline.
+
+A second identity edge was checked: explicit experiment exit clears the live
+engine binding but retains its last pose during Holding/Returning. Output used
+the cleared live key and could restart soft start on that held pose. The
+measured binding now travels with each snapshot, so exit preserves the held
+pose's identity until a genuinely new active pose arrives. A regression
+verifies the original transition still completes during that Holding interval.
+
+These are deterministic software reproductions. The game stream still ends at
+the previous 2026-11-10 21:30 capture; no new game/device outcome is claimed.

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <optional>
 #include <string>
 
 namespace motion_bridge {
@@ -50,7 +51,7 @@ public:
     void disarm();
 
     [[nodiscard]] Axes process(const Axes& target, std::chrono::microseconds now, bool live_motion,
-        const std::string& binding = {});
+        const std::string& binding = {}, std::optional<double> safety_return_progress = {});
     [[nodiscard]] const Axes& current() const noexcept;
     [[nodiscard]] const Axes& smart_limit_inputs() const noexcept;
 
@@ -62,6 +63,9 @@ private:
     bool armed_{};
     bool live_started_{};
     bool had_live_motion_{};
+    bool returning_{};
+    double return_started_progress_{};
+    double return_progress_{};
     std::string live_binding_;
     std::chrono::microseconds live_started_at_{};
     std::chrono::microseconds last_process_at_{};

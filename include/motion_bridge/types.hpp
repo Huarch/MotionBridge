@@ -262,6 +262,12 @@ struct EngineSnapshot {
     std::string action_category;
     std::string action_phase;
     StrokePhase stroke_phase;
+    // Internal safety clock, independent of output shaping. A receiver can
+    // rebase return from its last command while preserving this deadline.
+    std::optional<double> safety_return_progress{};
+    // Identity of the measured pose. Holding/Returning keep this even when
+    // the live engine binding is cleared by an explicit experiment exit.
+    std::string motion_binding_key{};
 };
 
 } // namespace motion_bridge
