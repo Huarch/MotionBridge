@@ -249,13 +249,14 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
 
     const auto lateral = normalize(subtract(right->position, left->position));
     if (!lateral) return std::nullopt;
-    if (spec.mode == "plane_normal" || spec.mode == "plane_intersection") {
+    if (spec.mode == "plane_normal" || spec.mode == "plane_intersection" || spec.mode == "foot_surface") {
         // Direction landmarks describe the surface independently from the
         // physical entrance anchor. For a body plane this is the line from the
         // thigh midpoint to the spine; for a local contact ring it is the line
         // from the lateral midpoint to the forward landmark.
         const auto lateral_midpoint = scale(add(left->position, right->position), 0.5);
-        const auto longitudinal = normalize(subtract(forward->position, lateral_midpoint));
+        const auto longitudinal = normalize(subtract(forward->position,
+            spec.mode=="foot_surface" ? origin->position : lateral_midpoint));
         if (!longitudinal) return std::nullopt;
         const auto up = normalize(cross(*lateral, *longitudinal));
         if (!up) return std::nullopt;
@@ -346,6 +347,81 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
     return std::remainder(current - baseline, 360.0);
 }
 
+struct ContactProjection {
+    Vec3 point;
+    double distance;
+};
+
+[[nodiscard]] ContactProjection segment_projection(Vec3 origin, Vec3 u, Vec3 target, Vec3 v) {
+    const auto r = subtract(origin, target);
+    const auto a = dot(u, u), e = dot(v, v), c = dot(u, r), f = dot(v, r);
+    if (!std::isfinite(a) || !std::isfinite(e) || !std::isfinite(c) || !std::isfinite(f)
+        || a <= kEpsilon * kEpsilon) return {{}, std::numeric_limits<double>::infinity()};
+    double s = 0, t = 0;
+    if (e <= kEpsilon * kEpsilon) s = std::clamp(-c / a, 0.0, 1.0);
+    else {
+        const auto b = dot(u, v), denominator = a * e - b * b;
+        if (denominator > a * e * 1e-12) s = std::clamp((b * f - c * e) / denominator, 0.0, 1.0);
+        t = (b * s + f) / e;
+        if (t < 0) { t = 0; s = std::clamp(-c / a, 0.0, 1.0); }
+        else if (t > 1) { t = 1; s = std::clamp((b - c) / a, 0.0, 1.0); }
+    }
+    return {add(target, scale(v, t)), magnitude(subtract(add(r, scale(u, s)), scale(v, t)))};
+}
+
+[[nodiscard]] Vec3 triangle_point(Vec3 p, const std::array<Vec3, 3>& triangle) {
+    const auto a=triangle[0], b=triangle[1], c=triangle[2];
+    const auto ab=subtract(b,a), ac=subtract(c,a), ap=subtract(p,a);
+    const auto d1=dot(ab,ap), d2=dot(ac,ap);
+    if(d1<=0 && d2<=0) return a;
+    const auto bp=subtract(p,b);const auto d3=dot(ab,bp), d4=dot(ac,bp);
+    if(d3>=0 && d4<=d3) return b;
+    const auto vc=d1*d4-d3*d2;
+    if(vc<=0 && d1>=0 && d3<=0) return add(a,scale(ab,d1/(d1-d3)));
+    const auto cp=subtract(p,c);const auto d5=dot(ab,cp), d6=dot(ac,cp);
+    if(d6>=0 && d5<=d6) return c;
+    const auto vb=d5*d2-d1*d6;
+    if(vb<=0 && d2>=0 && d6<=0) return add(a,scale(ac,d2/(d2-d6)));
+    const auto va=d3*d6-d5*d4;
+    if(va<=0 && d4-d3>=0 && d5-d6>=0) return add(b,scale(subtract(c,b),(d4-d3)/((d4-d3)+(d5-d6))));
+    const auto inverse=1/(va+vb+vc);
+    return add(a,add(scale(ab,vb*inverse),scale(ac,vc*inverse)));
+}
+
+[[nodiscard]] ContactProjection contact_projection(const ContactTargetGeometry& target,
+    Vec3 origin, Vec3 axis, double span) {
+    const auto u=scale(axis,span);
+    if(!std::isfinite(dot(u,u)) || dot(u,u)<=kEpsilon*kEpsilon)
+        return {{},std::numeric_limits<double>::infinity()};
+    if(!target.surface_triangle)
+        return segment_projection(origin,u,target.origin,target.interior?subtract(*target.interior,target.origin):Vec3{});
+    const auto& triangle=*target.surface_triangle;
+    const auto centre=scale(add(add(triangle[0],triangle[1]),triangle[2]),1.0/3);
+    ContactProjection best{{},std::numeric_limits<double>::infinity()};
+    const auto consider=[&](ContactProjection candidate) {
+        if(candidate.distance<best.distance-1e-10 || (std::abs(candidate.distance-best.distance)<=1e-10
+            && magnitude(subtract(candidate.point,centre))<magnitude(subtract(best.point,centre)))) best=candidate;
+    };
+    for(std::size_t i=0;i<3;++i)
+        consider(segment_projection(origin,u,triangle[i],subtract(triangle[(i+1)%3],triangle[i])));
+    const auto endpoint=[&](Vec3 p) {const auto q=triangle_point(p,triangle);consider({q,magnitude(subtract(p,q))});};
+    endpoint(origin);endpoint(add(origin,u));
+    // Parallel overlapping surfaces have many equally close points. Include
+    // the finite shaft point nearest the foot centre for a stable geometric tie.
+    const auto shaft_centre=add(origin,scale(u,std::clamp(dot(subtract(centre,origin),u)/dot(u,u),0.0,1.0)));
+    endpoint(shaft_centre);
+    const auto normal=cross(subtract(triangle[1],triangle[0]),subtract(triangle[2],triangle[0]));
+    const auto denominator=dot(normal,u);
+    if(std::abs(denominator)>kEpsilon*kEpsilon) {
+        const auto t=dot(normal,subtract(triangle[0],origin))/denominator;
+        if(t>=0 && t<=1) {
+            const auto p=add(origin,scale(u,t)), q=triangle_point(p,triangle);
+            if(magnitude(subtract(p,q))<1e-9) consider({q,0});
+        }
+    }
+    return best;
+}
+
 } // namespace
 
 double clamp01(const double value) noexcept { return std::clamp(value, 0.0, 1.0); }
@@ -374,30 +450,27 @@ std::optional<ContactTargetGeometry> MotionEngine::target_geometry(
             || !std::isfinite(inner->position.z)) return {};
         interior = inner->position;
     }
+    std::optional<std::array<Vec3,3>> triangle;
+    if(spec.mode=="foot_surface") {
+        if(model!=ContactModel::Foot || !spec.secondary_origin_bone.empty() || !spec.origin_mode.empty()) return {};
+        const auto* left=bone(&participant,spec.left_bone);const auto* right=bone(&participant,spec.right_bone);
+        if(!left || !right || !basis) return {};
+        const auto area=magnitude(cross(subtract(left->position,*origin),subtract(right->position,*origin)));
+        if(!std::isfinite(area) || area<=kEpsilon) return {};
+        triangle=std::array<Vec3,3>{*origin,left->position,right->position};
+    }
     return ContactTargetGeometry{*origin, basis ? std::optional<Vec3>{basis->up} : std::nullopt,
-        model != ContactModel::Generic, interior};
+        model != ContactModel::Generic, interior, triangle};
 }
 
 double MotionEngine::contact_distance(const ContactTargetGeometry& target,
     Vec3 reference_origin, Vec3 reference_axis, double reference_length) {
-    // Closest points between two finite segments, including parallel and
-    // zero-length target channels. No plane division or distance widening.
-    const auto u = scale(reference_axis, reference_length);
-    const auto v = target.interior ? subtract(*target.interior, target.origin) : Vec3{};
-    const auto r = subtract(reference_origin, target.origin);
-    const auto a = dot(u, u), e = dot(v, v), c = dot(u, r), f = dot(v, r);
-    if (!std::isfinite(a) || !std::isfinite(e) || !std::isfinite(c) || !std::isfinite(f)
-        || a <= kEpsilon * kEpsilon) return std::numeric_limits<double>::infinity();
-    double s = 0, t = 0;
-    if (e <= kEpsilon * kEpsilon) s = std::clamp(-c / a, 0.0, 1.0);
-    else {
-        const auto b = dot(u, v), denominator = a * e - b * b;
-        if (denominator > a * e * 1e-12) s = std::clamp((b * f - c * e) / denominator, 0.0, 1.0);
-        t = (b * s + f) / e;
-        if (t < 0) { t = 0; s = std::clamp(-c / a, 0.0, 1.0); }
-        else if (t > 1) { t = 1; s = std::clamp((b - c) / a, 0.0, 1.0); }
-    }
-    return magnitude(subtract(add(r, scale(u, s)), scale(v, t)));
+    return contact_projection(target,reference_origin,reference_axis,reference_length).distance;
+}
+
+Vec3 MotionEngine::contact_point(const ContactTargetGeometry& target,
+    Vec3 reference_origin, Vec3 reference_axis, double reference_length) {
+    return contact_projection(target,reference_origin,reference_axis,reference_length).point;
 }
 
 std::optional<ContactReferenceBasis> MotionEngine::reference_basis(
@@ -707,26 +780,32 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         && (frame.target_frame->mode == "plane_intersection"
             || frame.target_frame->translation_mode == "plane_intersection");
     const auto vaginal_contact = entrance_contact && frame.target_frame->contact_semantic == "vaginal_origin";
+    const auto axis = normalize(subtract(direction->position, origin->position));
+    const auto length = magnitude(subtract(tip->position, origin->position));
+    if (!axis || !std::isfinite(length) || length <= kEpsilon) return std::nullopt;
     const auto contact_anchor = geometry_contact ? contact_origin(*frame.target_frame, target_owner)
         : std::optional<Vec3>{target->position};
     if (!contact_anchor) return std::nullopt;
     auto anchor_position = *contact_anchor;
+    const auto foot_surface = frame.target_frame && frame.target_frame->mode=="foot_surface";
+    if(foot_surface) {
+        const auto geometry=target_geometry(*target_owner,*frame.target_frame);
+        if(!geometry || !geometry->surface_triangle) return std::nullopt;
+        anchor_position=contact_point(*geometry,origin->position,*axis,length);
+    }
     if (geometry_contact && !entrance_contact && !frame.target_frame->secondary_origin_bone.empty()) {
         const auto* second = bone(target_owner, frame.target_frame->secondary_origin_bone);
         if (!second) return std::nullopt;
         anchor_position = scale(add(anchor_position, second->position), 0.5);
     }
 
-    const auto axis = normalize(subtract(direction->position, origin->position));
-    const auto length = magnitude(subtract(tip->position, origin->position));
-    if (!axis || !std::isfinite(length) || length <= kEpsilon) return std::nullopt;
     const auto delta = subtract(anchor_position, origin->position);
     auto axial = dot(delta, *axis);
     if (!std::isfinite(axial)) return std::nullopt;
     const auto closest = add(origin->position, scale(*axis, std::clamp(axial, 0.0, length)));
     const auto radial = subtract(anchor_position, closest);
     std::optional<double> channel_distance;
-    if (entrance_contact && !frame.target_frame->contact_interior_bone.empty()) {
+    if (foot_surface || (entrance_contact && !frame.target_frame->contact_interior_bone.empty())) {
         const auto geometry = target_geometry(*target_owner, *frame.target_frame);
         if (!geometry) return std::nullopt;
         channel_distance = contact_distance(*geometry, origin->position, *axis, length);

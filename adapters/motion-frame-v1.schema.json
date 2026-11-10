@@ -315,6 +315,16 @@
       "allOf": [{
         "if": {"properties": {"mode": {"not": {"const": "point"}}}},
         "then": {"required": ["forwardBone", "leftBone", "rightBone"]}
+      }, {
+        "if": {"properties": {"mode": {"const": "foot_surface"}}},
+        "then": {
+          "required": ["contactSemantic"],
+          "properties": {
+            "contactSemantic": {"enum": ["right_foot", "left_foot"]},
+            "originMode": {"const": ""},
+            "secondaryOriginBone": {"const": ""}
+          }
+        }
       }],
       "dependentRequired": {
         "l0MinMeters": [
@@ -335,6 +345,7 @@
             "plane_normal",
             "axis_tangent",
             "plane_intersection",
+            "foot_surface",
             "point"
           ]
         },

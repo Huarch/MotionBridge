@@ -87,7 +87,7 @@ QString validate_target_frames(const QJsonValue& value) {
         if (!raw_frame.isObject()) return QStringLiteral("Invalid target frame");
         const auto surface = raw_frame.toObject();
         const auto mode = surface.value("mode").toString();
-        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection" && mode != u"point")
+        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection" && mode != u"point" && mode != u"foot_surface")
             return QStringLiteral("Unknown target frame mode");
         for (const auto* field : {"translationMode", "contactSemantic", "orientationOriginBone", "orientationBone",
                 "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone", "originMode",
@@ -103,6 +103,10 @@ QString validate_target_frames(const QJsonValue& value) {
                 return QStringLiteral("Contact channel requires a declared entrance");
         }
         const auto origin_mode = surface.value("originMode").toString();
+        if(mode==u"foot_surface" && ((surface.value("contactSemantic").toString()!=u"right_foot"
+            &&surface.value("contactSemantic").toString()!=u"left_foot") || !origin_mode.isEmpty()
+            || !surface.value("secondaryOriginBone").toString().isEmpty()))
+            return QStringLiteral("Foot surface requires individual foot landmarks");
         if (!origin_mode.isEmpty() && origin_mode != u"bone" && origin_mode != u"lateral_midpoint")
             return QStringLiteral("Invalid contact origin mode");
         if (surface.contains("originOffsetMeters")) {
@@ -163,7 +167,7 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
             vec3(raw.value("originOffsetMeters")).value_or(Vec3{}),
             raw.value("contactInteriorBone").toString().trimmed().toStdString(),
         };
-        if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection")
+        if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection" || frame.mode == "foot_surface")
             && !frame.source_bone.empty() && !frame.origin_bone.empty()
             && !frame.forward_bone.empty() && !frame.left_bone.empty() && !frame.right_bone.empty()) {
             result.push_back(std::move(frame));

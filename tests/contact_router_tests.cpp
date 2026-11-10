@@ -34,6 +34,39 @@ void move_surface(Participant& target,const std::string& name,Vec3 position) {
         value={value.x+position.x-old.x,value.y+position.y-old.y,value.z+position.z-old.z};
     }
 }
+void finite_foot_surface_tests() {
+    auto sample=frame();auto& target=sample.participants[1];
+    target.bones.at("foot").position={.18,.1,0};
+    target.bones.at("footF").position={0,.1,0};
+    target.bones.at("footL").position={0,.08,-.025};
+    target.bones.at("footR").position={0,.12,.025};
+    ContactRouter old;assert(!old.route(sample,{}));
+    auto& spec=target.target_frames[1];spec.mode="foot_surface";
+    ContactRouter router;MotionEngine engine;
+    for(int i=0;i<60;++i) {
+        const double y=.1+.025*std::sin(i*.12);
+        target.bones.at("footF").position.y=y;
+        target.bones.at("footL").position.y=y-.02;
+        target.bones.at("footR").position.y=y+.02;
+        sample.monotonic_time=std::chrono::milliseconds{20+i*20};sample.capture_monotonic_us=sample.monotonic_time.count();
+        const auto routed=router.route(sample,{});
+        assert(routed&&router.status().part=="right_foot"&&router.status().contact);
+        assert(router.status().distance_meters<1e-8);
+        const auto result=engine.process(*routed);
+        assert(result.state==MotionState::Active&&result.contact.contact_valid);
+        assert(std::abs(result.contact.axial_meters-y)<1e-8);
+    }
+    // A finite footprint must not admit a distant point on its infinite plane.
+    for(const auto& name:{"foot","footF","footL","footR"})target.bones.at(name).position.y+=.4;
+    router.reset();assert(!router.route(sample,{}));
+    for(const auto& name:{"foot","footF","footL","footR"})target.bones.at(name).position.y-=.4;
+    const auto geometry=MotionEngine::target_geometry(target,spec);assert(geometry&&geometry->surface_triangle);
+    assert(std::isinf(MotionEngine::contact_distance(*geometry,{0,0,0},{0,0,0},.2)));
+    target.bones.erase("footL");router.reset();assert(!router.route(sample,{}));
+    assert(router.status().reason=="incomplete_contacts");
+    target.bones["footL"]=bone("footL",target.bones.at("footR").position);
+    assert(!MotionEngine::target_geometry(target,spec));
+}
 void anatomical_entrance_origin_tests() {
     auto shallow=frame();
     auto& target=shallow.participants[1];target.bones.clear();target.target_frames.clear();
@@ -263,6 +296,7 @@ void entrance_surface_ranking_tests() {
 }
 }
 int main() {
+    finite_foot_surface_tests();
     anatomical_entrance_origin_tests();
     finite_channel_contact_tests();
     {

@@ -202,6 +202,21 @@ void contact_model_tests(const QString& root) {
         if (QString::fromLatin1(test.kind) == "mouth")
             require(surface.orientation_origin_bone == "M_Head", "Mouth rigid direction origin was lost");
         const auto target_packet = QJsonDocument::fromJson(wire[1]).object();
+        if(QString::fromLatin1(test.kind)=="foot") {
+            for(const bool invalid:{false,true}) {
+                auto packet=target_packet;auto trailer=packet["trailer"].toObject();auto declarations=trailer["targetFrames"].toArray();
+                for(int i=0;i<declarations.size();++i) {
+                    auto declaration=declarations[i].toObject();declaration["mode"]="foot_surface";
+                    if(invalid&&i==0)declaration["contactSemantic"]="right_hand";
+                    declarations[i]=declaration;
+                }
+                trailer["targetFrames"]=declarations;packet["trailer"]=trailer;
+                Reader area;area.append(wire[0]+'\n');area.packet(packet);area.append(wire[2]+'\n');
+                require(invalid?area.frames.empty():area.frames.size()==1,"Foot surface parser must validate its foot semantic");
+                if(!invalid)require(area.frames.front().target_frame&&area.frames.front().target_frame->mode=="foot_surface",
+                    "Native foot area declaration was lost");
+            }
+        }
         if (QString::fromLatin1(edition) == "demo" && QString::fromLatin1(test.kind) == "hand") {
             for (const int bad_case : {0, 1, 2}) {
                 auto malformed = target_packet;

@@ -63,6 +63,17 @@ bones. Demo B/D Tentacle terminal pivots remain inside the skinned tips; no gues
 extension was added. These source corrections are installed for Demo Desktop,
 Demo VR and Playtest, with animation contact and hardware acceptance still scoped
 to the separately recorded runtime/replay evidence.
+
+Finite foot contact (2026-11-11): a Playtest Yanshi/Ghoul special raises the
+right forefoot into contact while its ankle remains farther away. The old
+point-based distance calculation missed it. `foot_surface` now measures the
+finite ankle/forefoot triangle against the finite reference segment, and uses
+the same closest target point for translation. Orientation uses the foot's
+longitudinal/lateral landmarks. Both Mod catalogs declare individual feet this
+way, with existing distances, limb enablement and lifecycle gates preserved.
+In the captured 638-frame replay under the then-current Auto settings, old foot
+declarations produced zero selected right-foot contact frames; finite surfaces
+produced 129. This is replay evidence, pending an updated live special action.
 Missing full surface calibration may use an explicitly declared position-only
 `point` from the edition's existing functional rig facts. It never borrows
 another character's plane and keeps unsupported rotations neutral.

@@ -135,7 +135,8 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     }
                     // A composite stores one secondary bone, without a second
                     // origin offset. Keep calibrated offset feet individual.
-                    if(left_foot&&right_foot&&left_foot->origin_mode.empty()&&right_foot->origin_mode.empty()
+                    if(left_foot&&right_foot&&left_foot->mode!="foot_surface"&&right_foot->mode!="foot_surface"
+                        &&left_foot->origin_mode.empty()&&right_foot->origin_mode.empty()
                         &&length(left_foot->origin_offset_meters)<1e-8&&length(right_foot->origin_offset_meters)<1e-8) {
                         const auto left=owner.bones.find(left_foot->origin_bone),right=owner.bones.find(right_foot->origin_bone);
                         const auto within=[&](Vec3 p) {
@@ -154,7 +155,8 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     const auto point=owner.bones.find(surface.source_bone);
                     const auto geometry=MotionEngine::target_geometry(owner,surface);
                     if(!geometry||point==owner.bones.end()) {incomplete=true;continue;}
-                    const auto anchor=geometry->origin;
+                    const auto anchor=geometry->surface_triangle
+                        ? MotionEngine::contact_point(*geometry,origin,*axis,span) : geometry->origin;
                     if(!finite(anchor)) {incomplete=true;continue;}
                     if(candidates.size()>=256) {reset();status_.reason="candidate_limit";return std::nullopt;}
                     Candidate c;
@@ -180,7 +182,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     const double radial=length(sub(delta,mul(*axis,axial)));
                     const double end_distance=std::max({0.0,-axial,axial-span});
                     c.distance=std::hypot(radial,end_distance);
-                    if(geometry->interior) c.distance=MotionEngine::contact_distance(*geometry,origin,*axis,span);
+                    if(geometry->interior||geometry->surface_triangle) c.distance=MotionEngine::contact_distance(*geometry,origin,*axis,span);
                     c.hit=evaluated.contact.contact_valid&&c.distance<=config_.maximum_distance_meters;
                     double alignment=1.0;
                     if(geometry->normal) alignment=std::abs(dot(*geometry->normal,*axis));

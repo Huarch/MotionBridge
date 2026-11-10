@@ -21,6 +21,7 @@ struct ContactTargetGeometry {
     std::optional<Vec3> normal;
     bool semantic_contact{};
     std::optional<Vec3> interior;
+    std::optional<std::array<Vec3, 3>> surface_triangle;
 };
 
 struct ContactReferenceBasis {
@@ -52,6 +53,8 @@ public:
     [[nodiscard]] static std::optional<ContactTargetGeometry> target_geometry(
         const Participant& participant, const TargetContactFrame& frame);
     [[nodiscard]] static double contact_distance(const ContactTargetGeometry& target,
+        Vec3 reference_origin, Vec3 reference_axis, double reference_length);
+    [[nodiscard]] static Vec3 contact_point(const ContactTargetGeometry& target,
         Vec3 reference_origin, Vec3 reference_axis, double reference_length);
     [[nodiscard]] static std::optional<ContactReferenceBasis> reference_basis(
         const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config);

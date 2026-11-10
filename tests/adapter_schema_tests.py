@@ -54,6 +54,16 @@ class AdapterSchemaTests(unittest.TestCase):
         frame['contactSelection']='first'
         self.assertInvalid(frame)
 
+    def test_finite_foot_surface(self):
+        frame=copy.deepcopy(self.frame)
+        surface=frame['participants'][2]['targetFrames'][0]
+        surface.update(mode='foot_surface',contactSemantic='right_foot')
+        self.validator.validate(frame)
+        surface['contactSemantic']='right_hand'
+        self.assertInvalid(frame)
+        surface['contactSemantic']='right_foot';surface['secondaryOriginBone']='other-foot'
+        self.assertInvalid(frame)
+
     def test_counter_boundaries(self):
         for field in ("sequence", "monotonicUs"):
             for value in (-1, 0.5, "1", True, 9007199254740992):
