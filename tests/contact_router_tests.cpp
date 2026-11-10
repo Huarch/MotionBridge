@@ -265,6 +265,18 @@ void entrance_surface_ranking_tests() {
 int main() {
     anatomical_entrance_origin_tests();
     finite_channel_contact_tests();
+    {
+        ContactRouter diagnostics;
+        const auto outside=frame(.02,false);
+        assert(!diagnostics.route(outside,{}));
+        assert(diagnostics.status().distance_meters>diagnostics.config().maximum_distance_meters);
+        assert(diagnostics.status().reason=="outside_distance");
+        // Within the user distance, the tighter physical contact region can
+        // still reject the pose. Preserve the distinction in diagnostics.
+        auto near=frame(.04,false);move_surface(near.participants[1],"foot",{.06,.1,0});
+        diagnostics.reset();assert(!diagnostics.route(near,{}));
+        assert(diagnostics.status().reason=="waiting_for_contact");
+    }
     calibrated_geometry_tests();
     continuous_switch_tests();
     lost_incumbent_confirmation_tests();

@@ -702,6 +702,55 @@ void test_activity_window_retains_compound_loops() {
     require_close(low, 0.15); require_close(high, 0.85);
 }
 
+void test_all_contact_activity_normalizes_measured_travel() {
+    for (const double length : {0.08, 0.40, 0.80}) {
+        for (const bool preferred : {false, true}) {
+            ActivityWindow window;
+            const PreferredTravelConfig config{preferred, .15, .85, 4.0};
+            double low=1,high=0;
+            for(int i=0;i<1200;++i) {
+                // Identical 2 cm travel on different rigs must use the same
+                // learned source scale, independently of device preference.
+                const double axial=.1+.01*std::sin(i*.02*2*std::numbers::pi);
+                const auto value=window.update(axial,length,"rig",std::chrono::milliseconds{i*20},config,1.0,true);
+                if(i>=1000) {low=std::min(low,value);high=std::max(high,value);}
+            }
+            assert(std::abs(high-low-(preferred?.7:.8))<.01);
+            // A new binding starts unlearned at its own live offset.
+            require_close(window.update(.4,length,"replacement",std::chrono::seconds{30},config,1.0,true),.5);
+        }
+    }
+    ActivityWindow physical;
+    double low=1,high=0;
+    for(int i=0;i<1200;++i) {
+        const double axial=.1+.01*std::sin(i*.02*2*std::numbers::pi);
+        const auto value=physical.update(axial,.8,"rotation-dominant",std::chrono::milliseconds{i*20},{},0.0,true);
+        if(i>=1000) {low=std::min(low,value);high=std::max(high,value);}
+    }
+    assert(high-low<.026); // Rotation protection still removes expansion.
+
+    ActivityWindow noise,drift;
+    for(int i=0;i<1200;++i) {
+        const auto now=std::chrono::milliseconds{i*20};
+        const double axial=.1+.0005*std::sin(i*.02*2*std::numbers::pi);
+        const auto value=noise.update(axial,.8,"tiny-jitter",now,{},1.0,true);
+        require_close(value,.5+(axial-.1)/.8);
+        const double moving=.1+i*.00001;
+        require_close(drift.update(moving,.8,"one-way",now,{},1.0,true),.5+(moving-.1)/.8);
+    }
+    MotionEngine engine;
+    auto frame=orthogonal_frame();frame.all_contacts=true;frame.l0_activity_window=true;
+    frame.participants[0].bones["Penis09"].position.y=.8;
+    low=1;high=0;
+    for(int i=0;i<1200;++i) {
+        const double axial=.1+.01*std::sin(i*.02*2*std::numbers::pi);
+        const auto result=process_l0(engine,frame,axial,i*20);
+        require_close(result.contact.axial_meters,axial);
+        if(i>=1000) {low=std::min(low,result.raw_axes[0]);high=std::max(high,result.raw_axes[0]);}
+    }
+    assert(high-low>.79); // The production all-contact path opts in.
+}
+
 void test_l0_preference_follows_dominant_motion_including_cached_profiles() {
     for (const bool activity : {false, true}) {
       for (const bool cached : {false, true}) {
@@ -1364,6 +1413,7 @@ int main() {
     test_activity_window_learns_physical_travel_without_double_expansion();
     test_activity_window_passes_continuous_slow_motion();
     test_activity_window_retains_compound_loops();
+    test_all_contact_activity_normalizes_measured_travel();
     test_l0_preference_follows_dominant_motion_including_cached_profiles();
     test_l0_preference_gate_observes_rotation_and_active_axis_mask();
     test_l0_dynamic_travel_is_regular_and_keeps_source_reversals();

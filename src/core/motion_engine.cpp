@@ -898,7 +898,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         : geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters
             ? range01(axial, *frame.target_frame->l0_min_meters, *frame.target_frame->l0_max_meters)
         : activity_window ? activity_window_.update(axial, length,
-            frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time, travel_configs_[0], l0_expansion_weight)
+            frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time,
+            travel_configs_[0], l0_expansion_weight, frame.all_contacts)
         : (bilateral || frame.l0_reference_length || entrance_contact)
             ? range01(axial, 0.0, length)
             : range01(axial, contact_.l0_min_meters, contact_.l0_max_meters);

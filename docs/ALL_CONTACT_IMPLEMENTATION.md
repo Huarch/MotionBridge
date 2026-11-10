@@ -147,3 +147,25 @@ Playtest Alet rim/pivot pair; other Playtest rigs retain their own geometry.
 The 111-frame orbit regression uses the unchanged recorded bones with the new
 producer declaration. This remains replay evidence, not other-edition, VR or
 physical-device acceptance.
+
+Nonhuman L0 follow-up: all-contact `activity_window` normalizes a confirmed
+physical activity interval independently of the full appendage length and
+optional preferred device travel. The full reference remains the initial
+scale and contact geometry. Six consistent half-strokes (or the existing
+complete-loop fallback), a 0.5 mm reversal threshold, a 2 mm minimum travel,
+the 500 ms mapping blend and rotation-dominance protection guard learning.
+Legacy action-mapped normalization is unchanged. Controlled 2 cm loops on
+8/40/80 cm references converge to the same source travel; sub-threshold jitter
+and one-way drift retain physical scale. No new nonhuman game capture is
+available for this change.
+
+Release is a separate state path: the engine holds the last accepted contact
+for 250 ms, then returns for 600 ms. Unaccepted geometry, missing required
+positions, bounded target confirmation, input loss and explicit experiment
+exit can all reach this path. Small or stationary valid L0 cannot trigger it
+by magnitude alone. A controlled bent-reference example reproduces valid
+active packets being rejected even with the target at the sampled tip when
+the local direction and full-reference endpoint disagree; it is a structural
+reproduction, not identification of an unrecorded game action. Out-of-range
+diagnostics now compare with the actual contact distance limit instead of
+the unrelated farther solver limit. Contact gates and safety timers remain.

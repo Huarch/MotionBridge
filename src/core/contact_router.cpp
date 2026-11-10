@@ -306,7 +306,9 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     }
     // Incomplete input is not evidence of no contact and must not arm Driven.
     if(incomplete) {no_contact_.reset();confirmed_.reset();switched_.reset();driven_active_=false;solver_initialized_=false;status_.reason="incomplete_contacts";}
-    else status_.reason=driven_ready?"waiting_for_contact":"outside_distance";
+    // Diagnose the actual contact limit, not the separate far-pose solver
+    // limit. Otherwise an out-of-range source is labelled merely waiting.
+    else status_.reason=chosen->distance>config_.maximum_distance_meters?"outside_distance":"waiting_for_contact";
     status_.mode="IDLE";
     return std::nullopt;
 }
