@@ -74,6 +74,17 @@ way, with existing distances, limb enablement and lifecycle gates preserved.
 In the captured 638-frame replay under the then-current Auto settings, old foot
 declarations produced zero selected right-foot contact frames; finite surfaces
 produced 129. This is replay evidence, pending an updated live special action.
+
+Stale manual references (2026-11-11): a saved Playtest VR instance filter blocked
+a valid Demo VR Alet/MaleB stream even though both participants were sampled.
+The pipeline now reviews a manual reference against a complete active reference
+group after startup, session/experiment entry, or a positively observed replacement.
+An absent saved instance returns to Automatic; a manual choice still present is
+retained. Waiting frames, no reference data, and removal without a replacement
+do not cause a fallback. The participant picker also refreshes with the current
+reference group. In the same 890-frame Demo VR recording, the stale filter gave
+890 geometry-unavailable frames; Automatic gave 884 active vaginal-contact frames
+and six initial no-contact frames. Updated live confirmation remains pending.
 Missing full surface calibration may use an explicitly declared position-only
 `point` from the edition's existing functional rig facts. It never borrows
 another character's plane and keeps unsupported rotations neutral.

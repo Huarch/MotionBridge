@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QMetaObject>
 #include <QTemporaryDir>
 
 #include <cstdlib>
@@ -82,6 +83,47 @@ int main(int argc, char** argv) {
     }
 
     RealtimePipeline pipeline;
+    QString selected_reference;
+    QVariantList reference_choices;
+    QObject::connect(&pipeline,&RealtimePipeline::reference_participant_changed,
+        [&](const QString& reference){selected_reference=reference;});
+    QObject::connect(&pipeline,&RealtimePipeline::reference_participants_changed,
+        [&](const QVariantList& references){reference_choices=references;});
+    const auto sample=[&](const std::string& session,const std::vector<std::string>& references,
+                           bool active=true,const std::string& state="active") {
+        motion_bridge::MotionFrame frame;frame.game_id="fallen-doll";frame.session_id=session;
+        frame.action_id="local-experiment";frame.action_active=active;frame.state=state;frame.all_contacts=true;
+        for(const auto& key:references) {
+            motion_bridge::Participant participant;participant.stable_key=key;participant.participant_tag=key;
+            participant.reference_frames.push_back({});frame.participants.push_back(participant);
+        }
+        return QMetaObject::invokeMethod(&pipeline,"on_frame",Qt::DirectConnection,Q_ARG(motion_bridge::MotionFrame,frame));
+    };
+    pipeline.set_reference_participant("old-playtest-vr-instance");
+    if(!sample("demo-vr",{"demo-reference"}) || !selected_reference.isEmpty()) {
+        std::cerr<<"Stale saved reference blocked a new complete source group\n";return EXIT_FAILURE;
+    }
+    pipeline.set_reference_participant("demo-reference");
+    sample("demo-vr",{},false,"waiting");sample("demo-vr",{});
+    if(selected_reference!=u"demo-reference") {
+        std::cerr<<"Incomplete input cleared a valid manual reference\n";return EXIT_FAILURE;
+    }
+    sample("demo-vr",{"demo-reference","second-reference"});sample("demo-vr",{"second-reference"});
+    if(selected_reference!=u"demo-reference") {
+        std::cerr<<"A missing participant triggered an unsafe automatic fallback\n";return EXIT_FAILURE;
+    }
+    sample("demo-vr",{"replacement-reference","second-reference"});
+    if(!selected_reference.isEmpty() || reference_choices.size()!=3) {
+        std::cerr<<"Replacement source group retained stale choices or manual reference\n";return EXIT_FAILURE;
+    }
+    pipeline.set_reference_participant("second-reference");sample("new-session",{"second-reference"});
+    if(selected_reference!=u"second-reference") {
+        std::cerr<<"Session refresh discarded a reference still in the current group\n";return EXIT_FAILURE;
+    }
+    sample("new-session",{},false,"inactive");sample("new-session",{"replacement-reference"});
+    if(!selected_reference.isEmpty()) {
+        std::cerr<<"A new experiment retained an absent reference\n";return EXIT_FAILURE;
+    }
     auto* router = pipeline.findChild<DeviceRouter*>();
     if (router == nullptr) {
         std::cerr << "Realtime pipeline did not create a device router\n";

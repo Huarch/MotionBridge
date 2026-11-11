@@ -36,6 +36,7 @@ QString mode_name(const DeviceRouter::Mode mode) {
 } // namespace
 
 RealtimePipeline::RealtimePipeline(QObject* parent) : QObject(parent) {
+    clock_.start();
     // These objects perform all of their work on the realtime thread.  Make
     // them children of the pipeline before it is moved so that Qt migrates
     // their timers, sockets and file watcher with the pipeline as one unit.
@@ -57,6 +58,8 @@ void RealtimePipeline::start() {
     connect(input_, &FallenDollInput::active_spool_path_changed, this, [this](const QString& path) {
         spool_path_ = path;
         active_session_id_.clear();
+        reference_scope_pending_ = true;
+        current_reference_keys_.clear();
         engine_.reset_binding_state();
         timeline_.reset();
         reset_participant_cache();
@@ -466,6 +469,7 @@ void RealtimePipeline::set_reference_participant(const QString& reference) {
 
 void RealtimePipeline::on_frame(MotionFrame frame) {
     if (!frame.session_id.empty() && frame.session_id != active_session_id_) {
+        reference_scope_pending_ = true;
         contact_router_.reset();
         engine_.reset_binding_state();
         active_session_id_ = frame.session_id;
@@ -480,6 +484,7 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
                 + QString::fromStdString(plane.left_bone) + " / " + QString::fromStdString(plane.right_bone);
         }
     }
+    review_reference_selection(frame);
     publish_participant_choices(frame);
     const auto clock_id = frame.game_id + "|" + frame.session_id + "|" + frame.capture_clock_kind;
     if (frame.capture_monotonic_us && timeline_.clock_regressed(clock_id, *frame.capture_monotonic_us)) {
@@ -902,6 +907,32 @@ void RealtimePipeline::publish_output_processing_settings() {
         config.soft_start_enabled,
         static_cast<int>(config.soft_start_for.count()),
         axis_settings);
+}
+
+void RealtimePipeline::review_reference_selection(const MotionFrame& frame) {
+    if (!frame.action_active && (frame.state=="inactive" || frame.state=="stopped"))
+        reference_scope_pending_=true;
+    if (!frame.all_contacts || !frame.action_active) return;
+    const auto selected=engine_.contact_config().reference_participant;
+    std::vector<std::string> keys;
+    for (const auto& participant:frame.participants) {
+        if (!participant.stable_key.empty() && (!participant.reference_frames.empty()
+            || participant.bones.contains(engine_.contact_config().origin_bone))) keys.push_back(participant.stable_key);
+    }
+    // Missing reference data is not evidence of a replacement experiment.
+    if (keys.empty()) return;
+    std::sort(keys.begin(),keys.end());
+    keys.erase(std::unique(keys.begin(),keys.end()),keys.end());
+    const bool replacement=std::any_of(keys.begin(),keys.end(),[this](const auto& key) {
+        return std::find(current_reference_keys_.begin(),current_reference_keys_.end(),key)==current_reference_keys_.end();
+    });
+    if ((reference_scope_pending_ || replacement) && !selected.empty()
+        && std::find(keys.begin(),keys.end(),selected)==keys.end()) set_reference_participant({});
+    reference_scope_pending_=false;
+    if (keys!=current_reference_keys_) {
+        current_reference_keys_=std::move(keys);
+        reset_participant_cache();
+    }
 }
 
 void RealtimePipeline::publish_participant_choices(const MotionFrame& frame) {
