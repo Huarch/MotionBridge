@@ -13,14 +13,17 @@ Rectangle {
     required property real r1
     required property real r2
     property bool darkTheme: true
+    property bool showGrid: true
+    property string currentView: "perspective"
+    readonly property bool softwareRenderer: GraphicsInfo.api===GraphicsInfo.Software
     // The device's visual front is the osr-emu front, not the cylinder axis.
     // This is a front view turned about 30 degrees into a readable oblique.
     // osr-emu uses a Z-up orbit camera. Keep the same convention here so the
     // device remains upright and the default composition matches its viewer.
-    property real orbitYaw: 54.707947
-    property real orbitPitch: 20.619009
-    property real cameraDistance: 600.1625
-    readonly property vector3d cameraTarget: Qt.vector3d(-62.330471, 28.868408, -17.219160)
+    property real orbitYaw: 54
+    property real orbitPitch: 24
+    property real cameraDistance: 560
+    readonly property vector3d cameraTarget: Qt.vector3d(0, 125, 35)
     property vector3d orbitTarget: cameraTarget
     readonly property real orbitYawRadians: orbitYaw * Math.PI / 180
     readonly property real orbitPitchRadians: orbitPitch * Math.PI / 180
@@ -34,12 +37,22 @@ Rectangle {
     readonly property real carriageX: l2Centered * 59.66
     readonly property real carriageY: 212.398 - l1Centered * 41.883
     readonly property real carriageZ: -14.996 + l0Centered * 78.045
-    readonly property color backgroundColor: darkTheme ? "#020407" : "#F4F8FB"
-    readonly property color frameColor: darkTheme ? "#2E4658" : "#CAD9E3"
-    readonly property color mutedColor: darkTheme ? "#91A8B8" : "#536D7D"
-    readonly property color metalColor: darkTheme ? "#8297A6" : "#667F90"
-    readonly property color baseColor: darkTheme ? "#243746" : "#AFC5D1"
-    readonly property color accentColor: "#45C7E8"
+    readonly property color backgroundColor: darkTheme ? "#0AFFFFFF" : "#80FFFFFF"
+    readonly property color frameColor: darkTheme ? "#14FFFFFF" : "#14000000"
+    readonly property color mutedColor: darkTheme ? "#A4A4A4" : "#747474"
+    // Neutral value hierarchy carries the form. Reserve chroma for the small
+    // joints, rather than coloring a large housing with the UI's bright accent.
+    // Physical materials stay identical in both themes; the stage adapts.
+    QtObject {
+        id: palette
+        readonly property color base: "#292E34"
+        readonly property color shell: "#575C63"
+        readonly property color receiver: "#454C53"
+        readonly property color caseBody: "#72777D"
+        readonly property color steel: "#8B9299"
+        readonly property color joint: "#3C717E"
+        readonly property color grid: root.darkTheme ? "#41464D" : "#D5DADF"
+    }
 
     // All link ends use the receiver's current transform, including roll and
     // pitch, rather than a second independently computed/animated position.
@@ -49,12 +62,16 @@ Rectangle {
 
     function resetCamera() {
         orbitTarget = cameraTarget
-        orbitYaw = 54.707947
-        orbitPitch = 20.619009
-        cameraDistance = 600.1625
+        orbitYaw = 54
+        orbitPitch = 24
+        cameraDistance = 560
+        currentView = "perspective"
     }
 
+    function zoom(factor) { cameraDistance = Math.max(240,Math.min(1000,cameraDistance*factor)) }
+
     function setAxisView(yaw, pitch) {
+        currentView = pitch>80 ? "top" : yaw===0 ? "side" : "front"
         orbitYaw = yaw
         orbitPitch = pitch
         orbitTarget = cameraTarget
@@ -120,53 +137,21 @@ Rectangle {
         return Qt.quaternion(qw / ql, qx / ql, qy / ql, qz / ql)
     }
 
-    component ViewNavButton: Button {
-        id: navButton
-        required property string glyph
-        required property string tipText
-        property color accent: root.mutedColor
-        width: 25
-        height: 25
-        text: glyph
-        hoverEnabled: true
-        background: Rectangle {
-            radius: 8
-            color: navButton.down ? root.accentColor
-                                  : navButton.hovered ? root.frameColor
-                                                      : "transparent"
-            border.width: navButton.hovered ? 1 : 0
-            border.color: root.darkTheme ? "#486477" : "#AFC2CE"
-        }
-        contentItem: Label {
-            text: navButton.text
-            color: navButton.down ? "#07141C" : navButton.accent
-            font.pixelSize: 11
-            font.bold: true
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        AppToolTip {
-            visible: navButton.hovered
-            text: navButton.tipText
-            darkTheme: root.darkTheme
-        }
-    }
-
     color: backgroundColor
-    radius: 12
+    radius: 8
     border.color: frameColor
     clip: true
 
     View3D {
         id: viewport
+        visible: !root.softwareRenderer
         anchors.fill: parent
         anchors.margins: 1
         renderMode: View3D.Offscreen
         camera: camera
 
         environment: SceneEnvironment {
-            backgroundMode: SceneEnvironment.Color
-            clearColor: root.backgroundColor
+            backgroundMode: SceneEnvironment.Transparent
             antialiasingMode: SceneEnvironment.MSAA
             antialiasingQuality: SceneEnvironment.Medium
             tonemapMode: SceneEnvironment.TonemapModeAces
@@ -175,9 +160,9 @@ Rectangle {
         Node {
             DirectionalLight {
                 eulerRotation: Qt.vector3d(-38, 45, 0)
-                brightness: 1.28
+                brightness: .95
                 color: "#FFFFFF"
-                ambientColor: root.darkTheme ? "#A3AFBB" : "#D3DAE1"
+                ambientColor: root.darkTheme ? "#404040" : "#494949"
                 castsShadow: true
                 shadowFactor: 12
                 shadowMapQuality: Light.ShadowMapQualityMedium
@@ -185,16 +170,16 @@ Rectangle {
 
             DirectionalLight {
                 eulerRotation: Qt.vector3d(24, -132, 0)
-                brightness: 0.82
-                color: root.darkTheme ? "#D5E2EA" : "#FFFFFF"
-                ambientColor: root.darkTheme ? "#697784" : "#C5CED5"
+                brightness: .45
+                color: "#F4F4F4"
+                ambientColor: "#000000"
                 castsShadow: false
             }
 
             DirectionalLight {
                 eulerRotation: Qt.vector3d(-52, 154, 0)
-                brightness: 0.48
-                color: root.darkTheme ? "#B8D6E5" : "#E3F3FA"
+                brightness: .3
+                color: "#E8E8E8"
                 ambientColor: "#000000"
                 castsShadow: false
             }
@@ -212,14 +197,38 @@ Rectangle {
                                   + root.cameraDistance * Math.sin(root.orbitPitchRadians))
                 rotation: root.lookAtQuaternion(position, root.orbitTarget)
                 clipNear: 5
-                clipFar: 1500
-                fieldOfView: 50
+                clipFar: 2500
+                fieldOfView: 44
 
                 DirectionalLight {
-                    brightness: 0.72
-                    color: root.darkTheme ? "#DCEAF3" : "#FFFFFF"
-                    ambientColor: root.darkTheme ? "#687886" : "#C5D0D8"
+                    brightness: .35
+                    color: "#F0F0F0"
+                    ambientColor: "#000000"
                     castsShadow: false
+                }
+            }
+
+            Node {
+                visible: root.showGrid
+                Repeater3D {
+                    model: 9
+                    Model {
+                        required property int index
+                        source: "#Cube"
+                        position: Qt.vector3d(index*40-160,120,-105)
+                        scale: Qt.vector3d(.004,3.2,.004)
+                        materials: PrincipledMaterial { baseColor: palette.grid; lighting: PrincipledMaterial.NoLighting }
+                    }
+                }
+                Repeater3D {
+                    model: 9
+                    Model {
+                        required property int index
+                        source: "#Cube"
+                        position: Qt.vector3d(0,index*40-40,-105)
+                        scale: Qt.vector3d(3.2,.004,.004)
+                        materials: PrincipledMaterial { baseColor: palette.grid; lighting: PrincipledMaterial.NoLighting }
+                    }
                 }
             }
 
@@ -237,15 +246,15 @@ Rectangle {
 
                 PrincipledMaterial {
                     id: shellMaterial
-                    baseColor: root.darkTheme ? "#4A6190" : "#6682A6"
-                    metalness: 0.18
-                    roughness: 0.48
+                    baseColor: palette.shell
+                    metalness: 0.12
+                    roughness: 0.7
                 }
                 PrincipledMaterial {
                     id: darkMetalMaterial
-                    baseColor: root.darkTheme ? "#292D33" : "#506370"
+                    baseColor: palette.base
                     metalness: 0.2
-                    roughness: 0.5
+                    roughness: 0.65
                 }
 
                 Model { geometry: baseGeometry; materials: darkMetalMaterial; castsShadows: true; receivesShadows: true }
@@ -299,35 +308,40 @@ Rectangle {
                 startPoint: Qt.vector3d(-73, 49.92, 50)
                 objectName: "previewLink0"
                 endPoint: root.attachmentPoint(-78.75, 0, 0)
-                rodColor: "#1E1E1E"
+                rodColor: palette.steel
+                bearingColor: palette.joint
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(-73, 49.92, -80)
                 objectName: "previewLink1"
                 endPoint: root.attachmentPoint(-72.75, 0, 0)
-                rodColor: "#1E1E1E"
+                rodColor: palette.steel
+                bearingColor: palette.joint
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(73, 49.92, 50)
                 objectName: "previewLink2"
                 endPoint: root.attachmentPoint(78.75, 0, 0)
-                rodColor: "#1E1E1E"
+                rodColor: palette.steel
+                bearingColor: palette.joint
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(73, 49.92, -80)
                 objectName: "previewLink3"
                 endPoint: root.attachmentPoint(72.75, 0, 0)
-                rodColor: "#1E1E1E"
+                rodColor: palette.steel
+                bearingColor: palette.joint
                 flat: true
             }
             LinkRod {
                 startPoint: Qt.vector3d(-14.318, 63.44, 103.38)
                 objectName: "previewLink4"
                 endPoint: root.attachmentPoint(-72.75, 14.016, 53.18)
-                rodColor: "#1E1E1E"
+                rodColor: palette.steel
+                bearingColor: palette.joint
                 flat: true
                 linkWidth: 7
                 linkThickness: 4
@@ -336,7 +350,8 @@ Rectangle {
                 startPoint: Qt.vector3d(14.318, 63.44, 103.38)
                 objectName: "previewLink5"
                 endPoint: root.attachmentPoint(72.75, 14.016, 53.18)
-                rodColor: "#1E1E1E"
+                rodColor: palette.steel
+                bearingColor: palette.joint
                 flat: true
                 linkWidth: 7
                 linkThickness: 4
@@ -363,9 +378,9 @@ Rectangle {
                     castsShadows: true
                     receivesShadows: true
                     materials: PrincipledMaterial {
-                        baseColor: root.darkTheme ? "#4A6190" : "#7895A5"
+                        baseColor: palette.receiver
                         metalness: 0.18
-                        roughness: 0.48
+                        roughness: 0.62
                     }
                 }
 
@@ -383,9 +398,9 @@ Rectangle {
                         castsShadows: true
                         receivesShadows: true
                         materials: PrincipledMaterial {
-                            baseColor: root.darkTheme ? "#30343A" : "#586773"
+                            baseColor: palette.caseBody
                             metalness: 0.18
-                            roughness: 0.5
+                            roughness: 0.65
                         }
                     }
                 }
@@ -427,6 +442,7 @@ Rectangle {
             const pans = (mouse.buttons & Qt.RightButton) || middlePans
 
             if (orbits) {
+                root.currentView = "custom"
                 root.orbitYaw += dx * 0.35
                 root.orbitPitch = Math.max(-89,
                                            Math.min(89,
@@ -450,8 +466,8 @@ Rectangle {
 
         onWheel: wheel => {
             const zoomFactor = Math.exp(-wheel.angleDelta.y * 0.001)
-            root.cameraDistance = Math.max(220,
-                                           Math.min(700,
+            root.cameraDistance = Math.max(240,
+                                           Math.min(1000,
                                                     root.cameraDistance * zoomFactor))
             wheel.accepted = true
         }
@@ -462,97 +478,32 @@ Rectangle {
         }
     }
 
-    Row {
+    Canvas {
+        id: triad
         z: 3
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.margins: 12
-        spacing: 8
-
-        Rectangle {
-            width: 7
-            height: 7
-            radius: 4
-            anchors.verticalCenter: parent.verticalCenter
-            color: root.accentColor
-        }
-        Label {
-            text: qsTr("LIVE SR6 / OSR PREVIEW")
-            color: root.mutedColor
-            font.pixelSize: 12
-            font.bold: true
-        }
-    }
-
-    Rectangle {
-        z: 4
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 10
-        width: 98
-        height: 66
-        radius: 12
-        color: root.darkTheme ? "#D9111824" : "#EFFFFFFF"
-        border.color: root.frameColor
-
-        Column {
-            anchors.centerIn: parent
-            spacing: 4
-
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 5
-                ViewNavButton {
-                    glyph: "↶"
-                    tipText: qsTr("Rotate view left 30°")
-                    onClicked: root.orbitYaw -= 30
-                }
-                ViewNavButton {
-                    glyph: "◆"
-                    tipText: qsTr("Reset oblique view")
-                    accent: root.accentColor
-                    onClicked: root.resetCamera()
-                }
-                ViewNavButton {
-                    glyph: "↷"
-                    tipText: qsTr("Rotate view right 30°")
-                    onClicked: root.orbitYaw += 30
-                }
-            }
-
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 5
-                ViewNavButton {
-                    glyph: "X"
-                    tipText: qsTr("Right view")
-                    accent: "#E97070"
-                    onClicked: root.setAxisView(0, 0)
-                }
-                ViewNavButton {
-                    glyph: "Y"
-                    tipText: qsTr("Front view")
-                    accent: "#70D59A"
-                    onClicked: root.setAxisView(90, 0)
-                }
-                ViewNavButton {
-                    glyph: "Z"
-                    tipText: qsTr("Top view")
-                    accent: "#6CA9F4"
-                    onClicked: root.setAxisView(root.orbitYaw, 89)
-                }
+        width: 72; height: 72
+        anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 12
+        property vector3d viewRight: camera.right
+        property vector3d viewUp: camera.up
+        onViewRightChanged: requestPaint()
+        onViewUpChanged: requestPaint()
+        onPaint: {
+            const c=getContext("2d");c.reset();c.lineCap="round";c.font='11px "Segoe UI"';c.textAlign="center";c.textBaseline="middle"
+            const axes=[{x:1,y:0,z:0,label:"X",color:"#E88989"},{x:0,y:1,z:0,label:"Y",color:"#7EC99F"},{x:0,y:0,z:1,label:"Z",color:"#7CB8F1"}]
+            for(const a of axes){
+                const x=36+(a.x*viewRight.x+a.y*viewRight.y+a.z*viewRight.z)*23
+                const y=36-(a.x*viewUp.x+a.y*viewUp.y+a.z*viewUp.z)*23
+                c.strokeStyle=a.color;c.lineWidth=1.5;c.beginPath();c.moveTo(36,36);c.lineTo(x,y);c.stroke()
+                c.fillStyle=a.color;c.beginPath();c.arc(x,y,8,0,Math.PI*2);c.fill();c.fillStyle="#17202B";c.fillText(a.label,x,y)
             }
         }
     }
-
-    Label {
-        z: 3
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 12
-        text: qsTr("Left/MMB orbit · Shift+MMB/right pan · Wheel zoom · Double-click reset")
-        color: root.mutedColor
-        font.pixelSize: 9
-        opacity: 0.72
+    Text {
+        anchors.centerIn: parent
+        visible: root.softwareRenderer
+        width: parent.width-48
+        text: qsTr("3D rendering is unavailable with software display mode.")
+        color: root.mutedColor; font.pixelSize: 13
+        wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
     }
 }

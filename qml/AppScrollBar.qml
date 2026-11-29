@@ -6,6 +6,8 @@ ScrollBar {
 
     property bool darkTheme: true
 
+    policy: ScrollBar.AsNeeded
+    visible: policy === ScrollBar.AlwaysOn || (policy === ScrollBar.AsNeeded && size < 1)
     hoverEnabled: true
     padding: 2
     minimumSize: 0.08
@@ -16,8 +18,8 @@ ScrollBar {
         implicitWidth: 4
         implicitHeight: 4
         radius: 2
-        color: bar.darkTheme ? "#59677A" : "#9BA9B9"
-        opacity: bar.active || bar.hovered || bar.pressed ? 0.9 : 0.48
+        color: bar.darkTheme ? "#A0A0A0" : "#8A8A8A"
+        opacity: bar.active || bar.hovered || bar.pressed ? 0.9 : 0.3
 
         Behavior on opacity {
             NumberAnimation { duration: 120 }

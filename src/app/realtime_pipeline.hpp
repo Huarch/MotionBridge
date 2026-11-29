@@ -100,6 +100,7 @@ private:
     void publish_contact_settings();
     void publish_output_processing_settings();
     void publish_participant_choices(const motion_bridge::MotionFrame& frame);
+    void review_driven_selection(const motion_bridge::MotionFrame& frame);
     void review_reference_selection(const motion_bridge::MotionFrame& frame);
     void publish_reference_participant();
     void reset_participant_cache();
@@ -136,4 +137,6 @@ private:
     QString participant_cache_action_id_;
     std::vector<std::string> current_reference_keys_;
     bool reference_scope_pending_{true};
+    std::vector<std::string> current_driven_target_keys_;
+    bool driven_scope_pending_{true};
 };

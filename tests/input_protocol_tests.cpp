@@ -83,6 +83,42 @@ void check_active(const MotionFrame& frame, const double expected_l0 = 0.6) {
     require(std::abs(result.raw_axes[0] - expected_l0) < 1e-6, "Calibrated L0 differs from fixture geometry");
 }
 
+void virtual_pose_protocol_tests(const QString& root) {
+    auto packet=QJsonDocument::fromJson(lines(root+"/adapters/motion-frame-v1.all-contacts.example.ndjson").front()).object();
+    auto participants=packet["participants"].toArray();
+    auto actor=participants.last().toObject();
+    const auto bones=actor["bones"].toArray();
+    require(bones.size()>=2,"Virtual input fixture needs two real poses");
+    const QJsonObject pose{{"rootBone",bones[0].toObject()["name"]},{"targetBone",bones[1].toObject()["name"]},
+        {"upAxis","+local_y"},{"rightAxis","-local_x"}};
+    actor["drivenPose"]=pose;packet["participants"]=QJsonArray{actor};
+    Reader reader;reader.packet(packet);
+    require(reader.frames.size()==1&&reader.frames[0].participants[0].driven_pose.has_value(),"Public input lost independent body pose");
+    ContactRouter router;auto cfg=router.config();cfg.mode=ContactDriveMode::Driven;router.configure(cfg);
+    const auto routed=router.route(reader.frames[0],{});
+    require(routed&&routed->driven_axes&&routed->participants.size()==1,"One parsed character still requires a real reference pair");
+    actor["drivenPose"]=QJsonObject{{"rootBone","root"},{"targetBone","body"},{"upAxis","+local_y"},{"rightAxis","-local_y"}};
+    packet["participants"]=QJsonArray{actor};Reader invalid;invalid.packet(packet);
+    require(invalid.frames.empty(),"Parallel virtual axes must be rejected");
+
+    // The same optional declaration must survive the native participant/end path.
+    auto records=lines(root+"/tests/fixtures/all-contacts/fallen-doll-demo.ndjson");
+    Reader native;bool declared=false;
+    for(const auto& line:records) {
+        auto record=QJsonDocument::fromJson(line).object();
+        if(record["type"].toString()==u"skeleton_binary"&&!declared) {
+            const auto native_bones=record["bones"].toArray();auto trailer=record["trailer"].toObject();
+            trailer["drivenPose"]=QJsonObject{{"rootBone",native_bones[0].toObject()["name"]},
+                {"targetBone",native_bones[1].toObject()["name"]},{"upAxis","+local_y"},{"rightAxis","-local_x"}};
+            record["trailer"]=trailer;declared=true;
+        }
+        native.packet(record);
+    }
+    bool parsed=false;
+    for(const auto& frame:native.frames) for(const auto& p:frame.participants) parsed|=p.driven_pose.has_value();
+    require(parsed,"Native framing dropped Driven pose metadata");
+}
+
 void activity_window_tests(const QString& root) {
     auto packet = QJsonDocument::fromJson(lines(root + "/adapters/motion-frame-v1.extended.example.ndjson").front()).object();
     auto geometry = packet["directGeometry"].toObject();
@@ -215,6 +251,28 @@ void contact_model_tests(const QString& root) {
                 require(invalid?area.frames.empty():area.frames.size()==1,"Foot surface parser must validate its foot semantic");
                 if(!invalid)require(area.frames.front().target_frame&&area.frames.front().target_frame->mode=="foot_surface",
                     "Native foot area declaration was lost");
+            }
+        }
+        if (QString::fromLatin1(test.kind) == "hand") {
+            for(int bad=0;bad<6;++bad) {
+                auto packet=target_packet;auto trailer=packet["trailer"].toObject();auto declarations=trailer["targetFrames"].toArray();
+                for(int i=0;i<declarations.size();++i) {
+                    auto d=declarations[i].toObject();d["mode"]="hand_surface";
+                    d["contactSegments"]=QJsonArray{QJsonArray{d["sourceBone"],d["forwardBone"]}};
+                    if(i==0) {
+                        if(bad==1)d["contactSemantic"]="right_foot";
+                        if(bad==2)d["contactSegments"]=QJsonArray{QJsonArray{d["sourceBone"]}};
+                        if(bad==3)d["contactSegments"]=QJsonArray{QJsonArray{d["sourceBone"],d["sourceBone"]}};
+                        if(bad==4)d["contactSegments"]="invalid";
+                        if(bad==5)d["mode"]="plane_normal";
+                    }
+                    declarations[i]=d;
+                }
+                trailer["targetFrames"]=declarations;packet["trailer"]=trailer;
+                Reader reader;reader.append(wire[0]+'\n');reader.packet(packet);reader.append(wire[2]+'\n');
+                require(bad?reader.frames.empty():reader.frames.size()==1,"Finite hand declaration validation differs");
+                if(!bad)require(reader.frames.front().target_frame&&reader.frames.front().target_frame->contact_segments.size()==1,
+                    "Native finger segments were not preserved");
             }
         }
         if (QString::fromLatin1(edition) == "demo" && QString::fromLatin1(test.kind) == "hand") {
@@ -825,6 +883,7 @@ int main(int argc, char** argv) {
     try {
         const QString root = QStringLiteral(MOTION_BRIDGE_SOURCE_DIR);
         public_tests(root);
+        virtual_pose_protocol_tests(root);
         activity_window_tests(root);
         vaginal_contact_tests(root);
         contact_model_tests(root);

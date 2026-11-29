@@ -5,8 +5,8 @@ Node {
     id: root
     required property vector3d startPoint
     required property vector3d endPoint
-    property color rodColor: "#A9BAC7"
-    property color bearingColor: "#C0C0C0"
+    property color rodColor: "#8B9299"
+    property color bearingColor: "#3C717E"
     property real radius: 2.4
     property bool flat: false
     property real linkWidth: 10
@@ -41,8 +41,8 @@ Node {
         receivesShadows: true
         materials: PrincipledMaterial {
             baseColor: root.rodColor
-            metalness: 0.72
-            roughness: 0.3
+            metalness: 0.25
+            roughness: 0.45
         }
     }
 
@@ -54,8 +54,8 @@ Node {
                           root.bearingRadius / 50)
         materials: PrincipledMaterial {
             baseColor: root.bearingColor
-            metalness: 0.85
-            roughness: 0.26
+            metalness: 0.35
+            roughness: 0.4
         }
     }
 
@@ -67,8 +67,8 @@ Node {
                           root.bearingRadius / 50)
         materials: PrincipledMaterial {
             baseColor: root.bearingColor
-            metalness: 0.85
-            roughness: 0.26
+            metalness: 0.35
+            roughness: 0.4
         }
     }
 }

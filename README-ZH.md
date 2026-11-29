@@ -32,4 +32,11 @@ F8Studio 仍可作为工程编辑和调试工具，与 Motion Bridge 并行，�
 .\tools\Build-MotionBridge.ps1 -Portable
 ```
 
-便携目录和 ZIP 会生成在 `dist/`。安装包脚本将在发布阶段以同一个已部署的便携目录生成；当前不把未测试的设备输出作为发行前置条件。
+便携版生成在 `dist/MotionBridge-portable/`，ZIP 为 `dist/MotionBridge-portable.zip`。
+分发包只含一个 `MotionBridge.exe`。首次启动会把必要的 Qt 动态运行库释放到
+同目录的 `cache/runtime/`，后续启动复用缓存，不需要安装运行环境。
+设置始终保存在同目录的 `config/motion-bridge.ini`；移动程序时一并带走 `config`，
+升级只替换主程序即可。关闭程序后可删除 `cache`，下次启动会重新生成。
+说明和第三方许可保存在运行库缓存内的 `docs`。需要自行替换 Qt 动态库时，
+可先运行 `MotionBridge.exe --extract-runtime`，再替换对应缓存目录内的动态库。
+该布局精简了根目录文件，并不将 Qt 改为静态链接。真实设备输出需要单独验证。

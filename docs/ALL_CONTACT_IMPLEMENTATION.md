@@ -28,6 +28,36 @@ Implementation acceptance:
 SR6Control v3 inspired the behavior. Its implementation is CC BY-SA; the C++
 solver and selection here are independently implemented rather than copied.
 
+Hand contact correction (2026-11-19): Playtest's M_* hand F01 pivots are near
+the wrist, while F02 marks the distal palm. The ten native female rigs now
+declare finite wrist/knuckle palm triangles and adjacent finger segments;
+ADA uses her separate phalange names. All requested names and parent-child
+chains are checked against independent UE5.7 reference-skeleton witnesses.
+The existing finite entrance-channel model also gains explicit native tongue
+roots for mouth contact.
+
+Demo extension (2026-11-19): the three UE4.25 Alet/Erika/Anya bodies were
+verified independently against both Desktop and VR native skeletons. Their
+all-contact declarations now use the same finite palm/finger model and explicit
+tongue-root channel, increasing each body from 35 to 68 unique sampled bones.
+The opt-out legacy resolver retains its previous minimal F01 hand declarations
+and historical calibrated ranges. The shared application already supports these
+declarations. The retained 890-frame Demo VR recording still yields 884 contact
+and six initial waiting frames; this is compatibility evidence for that older
+recording, not validation of updated hand/oral scenes or physical devices.
+
+Admission measures distance to the actual finite regions, without changing
+distance/radius settings. Hand signal generation instead uses the stable palm
+centroid and offset-relative physical displacement before clipping, preventing
+both a wrist-only miss and a nearest-point-at-tip plateau. Explicit calibrated
+ranges keep priority. Idle/missing input does not generate movement. The current
+Alet/MaleB Desktop capture has 575 valid active frames: the original declarations
+produce zero hand-contact frames, while the new declarations produce 575 with
+L0 raw travel from 0.322234 to 0.661147. These are identical recorded bone poses,
+not regenerated trajectories. Twenty-four initial scene-wait frames remain
+waiting. This is capture/replay evidence, not updated game/device acceptance;
+other actions, other rigs and mouth runtime cases remain unverified.
+
 Current state: all-contact acquisition/output, geometric selection, per-part
 controls and Standard/Driven/Auto are implemented as an experimental branch.
 Playtest all-contact acquisition now uses a strict local controller/performer/
@@ -207,3 +237,99 @@ the local direction and full-reference endpoint disagree; it is a structural
 reproduction, not identification of an unrecorded game action. Out-of-range
 diagnostics now compare with the actual contact distance limit instead of
 the unrelated farther solver limit. Contact gates and safety timers remain.
+
+
+## Application-owned virtual reference (2026-11-14)
+
+An optional participant `drivenPose` declares a real `rootBone`, `targetBone`,
+`upAxis` and `rightAxis`. MotionBridge captures the initial target pose in root
+space and maintains the virtual reference in the application. Nothing is spawned
+in Unreal and no bone is inserted into the character. Native source declarations
+cover Demo Alet/Erika/Anya (Desktop and VR skeleton witnesses) and all ten current
+Playtest female rigs; ADA uses root/gen and its own lateral sign. Other rigs are
+not guessed from names. The Mod adds real root samples without changing local
+experiment, world, ownership, body-component or complete-frame gates.
+
+Driven character selection is independent of the physical reference selector.
+Automatic selection retains a stable instance, using key order to break initial
+ties. A valid saved manual target is retained; a saved target absent from a new
+session/experiment or positively replaced group is reset to Automatic. Missing
+packets and removal alone do not transfer a manual selection. No action names,
+phases or per-animation coordinates select the target.
+
+The initial virtual segment is centered on the body target, with a configurable
+14 cm default length. Root-relative displacement drives L0 along the declared up
+axis; L1/L2 use forward/right, and rotations use the initial reference axes.
+Whole-root translation and rotation cancel. Pose displacement and velocity feed
+separate spring/damping state with bounded normalized speed. Static input stays
+at rest. Equivalent quaternion signs do not change the pose; incremental quaternion rotations
+accumulate angular motion before computing velocity. Length is a virtual motion scale, not a
+measurement of toy dimensions or actual penetration.
+
+Standard still requires real contact. Driven can use one declared body without
+a shaft or second participant. Auto updates the independent virtual source while
+observing physical contact, waits the configured no-contact interval, and returns
+to Standard after confirmed contact and minimum mode hold. Incomplete physical
+geometry is not proof of no contact. A declared but invalid body pose cannot fall
+back to the old pair solver; required-bone loss, out-of-range motion and stream
+loss stop acceptance and use the existing output hold/return path. The range
+limit is checked against the original virtual anchor, never renewed every frame
+just because an out-of-range pose persists. Exit/session/group/clock changes
+reset binding state. Old producers without `drivenPose` retain pair-based Driven
+compatibility; new body motion is explicitly reported as non-contact.
+
+Focused core checks cover single-body input, static/rest behavior, root-space
+invariance, quaternion sign and turn continuity, range persistence, Auto timing,
+missing bones, manual target and session reset. Protocol checks cover public and
+native metadata; Lua checks cover both edition serializers and native skeleton
+bone witnesses. These checks do not establish fresh game, headset or physical
+device behavior. A female-plus-toy scene uses the woman's body motion in this
+mode; actual toy geometry remains a separate, unimplemented reference source.
+
+
+## Small repeated motion enhancement (2026-11-14)
+
+Preferred travel is an expansion goal for a small measured movement.
+It is not an allowed-output range, and reaching both preferred endpoints is not
+mandatory. Physical contact acceptance remains separate. A larger natural stroke
+is not squeezed into the preferred interval; a single excursion can use device
+headroom outside it. The configured gain cap and weak/noisy input may leave the
+result below the preferred span. No action-name or phase whitelist is used.
+The repetition gate described in the initial implementation was removed on
+2026-11-19; enabled adaptive L0 preference now follows each measured half-stroke.
+
+Standard and Driven now share the preferred-axis learning, status, dynamic L0
+variation and manual-Gain ordering. Driven previously returned before learning
+and dynamic variation. Its solved L0 is expressed in virtual-reference metres
+for the activity observer, with its declared reference length carried as internal
+metadata only. Rotation-dominance protection still suppresses L0 enhancement.
+The fixed eight-source-cycle variation remains optional. All-contact and Driven
+variation observe the pre-enhancement physical source rather than treating a gain
+transition as a new reversal. Variation extrapolates extra motion beyond its
+learned endpoints instead of clipping it to those endpoints. No autonomous
+pattern advance is added during a source pause or missing input.
+
+All-contact Standard with enabled L0 preference can observe physical axial
+positions before clipping. It keeps the original physical mapping before the
+first half-stroke is measured. Adapter-declared source activity normalization
+remains distinct; explicit legacy calibrated ranges keep their current paths.
+Enabled adaptive preference keeps only the 0.5 mm reversal hysteresis. It does
+not require six coherent half-strokes, 2 mm travel, a 60 ms half-stroke duration,
+or a twelve-second confirmation window. It does not classify rapid movement as
+noise to suppress preference gain. Source-only normalization with preference
+disabled retains its conservative repetition and noise checks.
+
+Each new half-stroke updates the measured bounds; larger excursions can reduce
+amplification with a 180 ms mapping transition. Larger motion can use the output
+headroom beyond the preference; it is not remapped back into a preferred cap.
+A smaller range uses a 1.5 s gain-restoration transition without repeated
+confirmation. Initial enhancement still blends in over 500 ms.
+Existing default-disabled preferences, axis output settings, contact geometry,
+transport and safety return behavior are retained.
+
+Focused checks cover pre-clipped offset motion, short fast excursions without
+repetition confirmation, source-only noise rejection and one-way drift,
+small-loop gain limits, larger natural and extra one-off motion outside the
+preferred interval, sustained amplitude changes, held poses, and the actual
+virtual-reference-to-engine preferred/dynamic path. These are code checks, not
+fresh game or physical-device acceptance.

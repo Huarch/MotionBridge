@@ -585,8 +585,8 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 text: root.axisIndex === 0
-                    ? qsTr("Maps the learned endpoints to this interval. Dynamic variation smoothly changes L0 depth and range over eight game cycles.")
-                    : qsTr("Maps the learned stable endpoints to this preferred interval. Extra motion keeps the remaining headroom.")
+                    ? qsTr("Expands small strokes toward this interval using measured travel. Gain limits may keep them smaller; extra motion can use the remaining travel. Dynamic variation follows eight source cycles.")
+                    : qsTr("Expands small stable movements toward this preferred interval. Extra motion can use the remaining travel.")
                 wrapMode: Text.WordWrap
                 color: root.mutedText
                 font.pixelSize: 9

@@ -116,7 +116,8 @@
         "trailer": {
           "type": "object",
           "properties": {
-            "hanimePhase": { "type": "string" }
+            "hanimePhase": { "type": "string" },
+            "drivenPose": { "$ref": "motion-frame-v1.schema.json#/$defs/drivenPose" }
           }
         },
         "nominalIntervalUs": {

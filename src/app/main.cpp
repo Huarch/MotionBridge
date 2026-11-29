@@ -2,6 +2,7 @@
 #include "language_controller.hpp"
 #include "motion_bridge_settings.hpp"
 #include "obj_geometry.hpp"
+#include "window_material.hpp"
 
 #include <QGuiApplication>
 #include <QDateTime>
@@ -66,7 +67,7 @@ int main(int argc, char* argv[]) {
     SetUnhandledExceptionFilter(write_crash_dump);
 #endif
     qInstallMessageHandler(startup_message_handler);
-    qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+    qputenv("QT_QUICK_CONTROLS_STYLE", "FluentWinUI3");
     const auto executable_directory = QFileInfo(QString::fromLocal8Bit(argv[0])).absolutePath();
     auto startup_settings = motion_bridge_settings(executable_directory);
     const auto ui_scale_percent = normalize_ui_scale_percent(
@@ -79,6 +80,7 @@ int main(int argc, char* argv[]) {
     // from Qt Quick's D3D rendering path. OpenGL is fully supported by both
     // Qt Quick and Qt Quick 3D and avoids that unstable system code path.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    QQuickWindow::setDefaultAlphaBuffer(true);
     QCoreApplication::setOrganizationName("Motion Bridge");
     QCoreApplication::setApplicationName("Motion Bridge");
     QCoreApplication::setOrganizationDomain("motionbridge.local");
@@ -88,6 +90,7 @@ int main(int argc, char* argv[]) {
     LanguageController language_controller(&app);
     MotionBridgeController controller;
     qmlRegisterType<ObjGeometry>("MotionBridge.Native", 1, 0, "ObjGeometry");
+    qmlRegisterType<WindowMaterial>("MotionBridge.Native", 1, 0, "WindowMaterial");
     QQmlApplicationEngine engine;
     language_controller.set_engine(&engine);
     engine.rootContext()->setContextProperty("companion", &controller);

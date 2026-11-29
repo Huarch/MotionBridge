@@ -49,6 +49,7 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QVariantMap contactRoutingStatus READ contact_routing_status NOTIFY snapshotChanged)
     Q_PROPERTY(QStringList usbPorts READ usb_ports NOTIFY usbPortsChanged)
     Q_PROPERTY(QString theme READ theme NOTIFY themeChanged)
+    Q_PROPERTY(QString windowMaterial READ window_material NOTIFY windowMaterialChanged)
     Q_PROPERTY(int displayScalePercent READ display_scale_percent NOTIFY settingsChanged)
     Q_PROPERTY(bool displayScaleRestartRequired READ display_scale_restart_required NOTIFY settingsChanged)
     Q_PROPERTY(QString applicationVersion READ application_version CONSTANT)
@@ -99,6 +100,7 @@ public:
     [[nodiscard]] QVariantMap contact_routing_status() const {return contact_routing_status_;}
     [[nodiscard]] QStringList usb_ports() const;
     [[nodiscard]] QString theme() const;
+    [[nodiscard]] QString window_material() const { return window_material_; }
     [[nodiscard]] int display_scale_percent() const;
     [[nodiscard]] bool display_scale_restart_required() const;
     [[nodiscard]] QString application_version() const;
@@ -143,6 +145,7 @@ public:
     Q_INVOKABLE void set_stream_path(const QString& path);
     Q_INVOKABLE void refresh_usb_ports();
     Q_INVOKABLE void set_theme(const QString& theme);
+    Q_INVOKABLE void set_window_material(const QString& material);
     Q_INVOKABLE void set_reference_participant(const QString& reference);
     Q_INVOKABLE void set_contact_routing(const QVariantMap& changes);
     Q_INVOKABLE void set_display_scale_percent(int percent);
@@ -155,6 +158,7 @@ signals:
     void settingsChanged();
     void usbPortsChanged();
     void themeChanged();
+    void windowMaterialChanged();
     void participantChoicesChanged();
     void updateStatusChanged();
 
@@ -198,6 +202,7 @@ private:
     QStringList usb_ports_;
     QTimer usb_scan_timer_;
     QString theme_{"dark"};
+    QString window_material_{"acrylic"};
     int display_scale_percent_{};
     int startup_display_scale_percent_{};
     QNetworkAccessManager update_network_;

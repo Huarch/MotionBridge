@@ -205,10 +205,22 @@
             "$ref": "#/$defs/targetFrame"
           }
         },
+        "drivenPose": { "$ref": "#/$defs/drivenPose" },
         "referenceFrames": {
           "type": "array", "maxItems": 32,
           "items": { "$ref": "#/$defs/referenceFrame" }
         }
+      }
+    },
+    "drivenPose": {
+      "type": "object",
+      "description": "Real root and body target bones for an application-owned virtual reference; does not declare physical contact.",
+      "required": ["rootBone", "targetBone", "upAxis", "rightAxis"],
+      "properties": {
+        "rootBone": { "$ref": "#/$defs/nonempty" },
+        "targetBone": { "$ref": "#/$defs/nonempty" },
+        "upAxis": { "enum": ["+local_x", "-local_x", "+local_y", "-local_y", "+local_z", "-local_z"] },
+        "rightAxis": { "enum": ["+local_x", "-local_x", "+local_y", "-local_y", "+local_z", "-local_z"] }
       }
     },
     "referenceFrame": {
@@ -325,6 +337,19 @@
             "secondaryOriginBone": {"const": ""}
           }
         }
+      }, {
+        "if": {"properties": {"mode": {"const": "hand_surface"}}},
+        "then": {
+          "required": ["contactSemantic"],
+          "properties": {
+            "contactSemantic": {"enum": ["right_hand", "left_hand"]},
+            "originMode": {"const": ""},
+            "secondaryOriginBone": {"const": ""}
+          }
+        }
+      }, {
+        "if": {"required": ["contactSegments"]},
+        "then": {"properties": {"mode": {"const": "hand_surface"}}}
       }],
       "dependentRequired": {
         "l0MinMeters": [
@@ -346,6 +371,7 @@
             "axis_tangent",
             "plane_intersection",
             "foot_surface",
+            "hand_surface",
             "point"
           ]
         },
@@ -427,6 +453,16 @@
         "contactInteriorBone": {
           "type": "string",
           "description": "Optional inner landmark of a finite entrance contact channel. Does not replace the signal origin."
+        },
+        "contactSegments": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true,
+            "items": {"$ref": "#/$defs/nonempty"}
+          },
+          "description": "Explicit finite finger-bone segments for hand_surface contact; signal origin remains the palm centroid."
         },
         "originOffsetMeters": {
           "type": "array",

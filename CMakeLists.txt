@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(motion_bridge_core
     src/core/contact_router.cpp
+    src/core/virtual_reference.cpp
     src/core/functional_target_selector.cpp
     src/core/motion_engine.cpp
     src/core/motion_timeline.cpp
@@ -34,6 +35,10 @@ if(MOTION_BRIDGE_BUILD_TESTS)
     target_link_libraries(contact_router_tests PRIVATE motion_bridge_core)
     add_test(NAME contact_router_tests COMMAND contact_router_tests)
     list(APPEND MOTION_BRIDGE_TEST_NAMES contact_router_tests)
+    add_executable(virtual_reference_tests tests/virtual_reference_tests.cpp)
+    target_link_libraries(virtual_reference_tests PRIVATE motion_bridge_core)
+    add_test(NAME virtual_reference_tests COMMAND virtual_reference_tests)
+    list(APPEND MOTION_BRIDGE_TEST_NAMES virtual_reference_tests)
     add_executable(motion_bridge_core_tests tests/core_tests.cpp)
     target_link_libraries(motion_bridge_core_tests PRIVATE motion_bridge_core)
     add_test(NAME motion_bridge_core_tests COMMAND motion_bridge_core_tests)
@@ -62,6 +67,8 @@ if(MOTION_BRIDGE_BUILD_GUI)
 
     qt_add_executable(MotionBridge
         src/app/main.cpp
+        src/app/window_material.hpp
+        src/app/window_material.cpp
         src/app/motion_bridge_controller.hpp
         src/app/motion_bridge_controller.cpp
         src/app/motion_bridge_settings.hpp
@@ -127,7 +134,23 @@ if(MOTION_BRIDGE_BUILD_GUI)
         VERSION 1.0
         QML_FILES
             qml/Main.qml
-            qml/AxisCard.qml
+            qml/WorkbenchTheme.qml
+            qml/WorkbenchControls.qml
+            qml/WorkbenchChoiceBox.qml
+            qml/NavigationIcon.qml
+            qml/FluentIcon.qml
+            qml/AcrylicSurface.qml
+            assets/icons/fluent/FluentIcons.js
+            qml/WorkbenchText.js
+            qml/RuntimePage.qml
+            qml/SourcePage.qml
+            qml/AxesPage.qml
+            qml/AxisEditor.qml
+            qml/SmartLimitEditor.qml
+            qml/DevicePage.qml
+            qml/SettingsPage.qml
+            qml/PreviewWindow.qml
+            qml/PreviewPanel.qml
             qml/ContactControl.qml
             qml/AppScrollBar.qml
             qml/AppToolTip.qml
@@ -145,13 +168,22 @@ if(MOTION_BRIDGE_BUILD_GUI)
             assets/models/sr6/case.obj
             assets/models/sr6/LICENSE-osr-emu.txt
             assets/icons/motion-bridge.svg
+            assets/icons/fluent/LICENSE.txt
     )
     target_include_directories(MotionBridge PRIVATE include)
     target_link_libraries(MotionBridge PRIVATE
         motion_bridge_core Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Quick3D Qt6::SerialPort Qt6::WebSockets
     )
     target_compile_definitions(MotionBridge PRIVATE MOTION_BRIDGE_VERSION="${PROJECT_VERSION}")
+    if(WIN32)
+        target_link_libraries(MotionBridge PRIVATE dwmapi)
+    endif()
     if(MOTION_BRIDGE_BUILD_TESTS)
+        add_executable(portable_settings_tests tests/portable_settings_tests.cpp src/app/motion_bridge_settings.cpp)
+        target_include_directories(portable_settings_tests PRIVATE src/app)
+        target_link_libraries(portable_settings_tests PRIVATE Qt6::Core)
+        add_test(NAME portable_settings_tests COMMAND portable_settings_tests)
+        list(APPEND MOTION_BRIDGE_TEST_NAMES portable_settings_tests)
         add_executable(intiface_protocol_tests
             tests/intiface_protocol_tests.cpp
             src/app/intiface_protocol.hpp
@@ -204,6 +236,18 @@ if(MOTION_BRIDGE_BUILD_GUI)
             MOTION_BRIDGE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
         add_test(NAME input_protocol_tests COMMAND input_protocol_tests)
         list(APPEND MOTION_BRIDGE_TEST_NAMES input_protocol_tests)
+        get_target_property(MOTION_BRIDGE_QMAKE_PATH Qt6::qmake IMPORTED_LOCATION)
+        get_filename_component(MOTION_BRIDGE_QT_BIN_DIR "${MOTION_BRIDGE_QMAKE_PATH}" DIRECTORY)
+        find_program(MOTION_BRIDGE_QML_TEST_RUNNER NAMES qmltestrunner HINTS "${MOTION_BRIDGE_QT_BIN_DIR}")
+        if(MOTION_BRIDGE_QML_TEST_RUNNER)
+            add_test(NAME workbench_ui_tests
+                COMMAND "${MOTION_BRIDGE_QML_TEST_RUNNER}"
+                    -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui"
+                    -o "${CMAKE_CURRENT_BINARY_DIR}/workbench-ui-results.txt,txt")
+            set_tests_properties(workbench_ui_tests PROPERTIES
+                WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=FluentWinUI3;QT_FORCE_STDERR_LOGGING=1")
+        endif()
     endif()
     if(WIN32)
         target_link_libraries(MotionBridge PRIVATE Dbghelp)

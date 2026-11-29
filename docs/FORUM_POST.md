@@ -1,4 +1,4 @@
-<!-- Suggested forum title: [Release][Multi-Axis] Motion Bridge + Fallen Doll Mod — TCode, Intiface & Handy (OSR2 / SR6) -->
+<!-- Suggested forum title: [Release][Multi-Axis] Motion Bridge + Fallen Doll Mod — TCode, Intiface (OSR2 / SR6) -->
 
 ![PixPin_2026-08-27_03-20-02|690x374](upload://cvGVBFJtcoofbpj2SVQhdvHgOrE.jpeg)
 ![PixPin_2026-08-27_03-21-04|690x375](upload://xEfgn154cZX6ZGT6s5J4YBJMRUm.jpeg)
@@ -21,7 +21,7 @@ https://store.steampowered.com/app/1811180/
 
 - Real-time six-axis `L0/L1/L2/R0/R1/R2` motion for SR6; OSR2 uses `L0`.
 - USB TCode, Wi-Fi UDP TCode (default: `tcode.local:8000`), and Intiface Desktop output.
-- Compatible with Intiface Central 2.6.
+- Compatible with Intiface Central 3.1.1.
 - A separate live SR6/OSR 3D preview, which can stay on top of the game window.
 - Per-axis gain, inversion and output-range controls, cross-axis smart limits with an editable two-point curve, hard speed limits, output switches, and configurable return positions. Return positions default to `50%` and are used for stream-loss return, explicit stop, startup safety and disabled axes. Position, Range, preferred interval and learned travel are shown consistently as `0–100%`; each axis has its own invert switch immediately left of the preferred-range button. A selected driver axis can dynamically reduce another axis' range or response speed. Axis cards and the 3D preview show the final protected signal even while hardware output is disarmed. Settings are saved with the portable app.
 - Safe startup: output always begins disarmed. On stream loss, motion briefly holds and then returns smoothly to centre.
@@ -29,10 +29,15 @@ https://store.steampowered.com/app/1811180/
 - Use the matching Mod branch for Fallen Doll Demo or Fallen Doll Playtest.
 - The Mod also includes additional support for humanoid actions.
 
+### Current Fallen Doll Mod update
+
+- **[Demo / Legacy 0.49 Mod v0.17.3](https://github.com/Huarch/MotionBridge-GameMod/releases/tag/fallen-doll-demo-v0.17.3):** adds a guided one-click installer for Demo Desktop, Demo VR and Legacy 0.49. It can locate Steam installations automatically, provides a folder picker fallback, checks runtime-folder write access, verifies the installed files and writes `Install-Mod.log` when troubleshooting is needed.
+- **[Playtest 0.9.0 Mod v0.17.6](https://github.com/Huarch/MotionBridge-GameMod/releases/tag/fallen-doll-playtest-v0.17.6):** adds the same guided installation and verification flow for Playtest, and fixes the PowerShell path-resolution failure caused by installer status text entering the detected path result.
+
 ### Install and use
 
 1. Download the latest **Fallen Doll Mod release** for your game version, then close the game.
-2. Extract the complete Mod package, then double-click **`Install Mod.cmd`**. The current Playtest package searches the Steam libraries, shows the detected destination, checks runtime-folder write access, installs the Mod, and verifies the required files. If automatic detection is unavailable for the downloaded package, follow the edition-specific manual installation steps below.
+2. Extract the complete Mod package, then double-click **`Install Mod.cmd`**. The current Demo and Playtest packages search the Steam libraries, show the detected destination, check runtime-folder write access, install the Mod, and verify the required files. The Demo package first asks you to choose Demo Desktop, Demo VR, or Legacy 0.49. If automatic detection fails, select the top-level game folder when prompted or follow the manual steps below.
 3. Download and extract the latest **Motion Bridge** portable ZIP, then start `MotionBridge.exe`.
 4. Start Fallen Doll and enter an HAnime. In Motion Bridge, wait until **STREAM** shows **ONLINE**.
 5. Open the 3D preview and verify that the motion looks correct before connecting hardware.
@@ -98,10 +103,14 @@ The relevant SHA-256 is published on each Release page. Verify it against the pa
 
 For ongoing support and release discussion, [join the MotionBridge Discord](https://discord.gg/wc8mn4ejsz), then use these channels:
 
-- [Announcements](https://discord.com/channels/1543526971910596649/1543529702558269470) and [download / install help](https://discord.com/channels/1543526971910596649/1543529706769354752)
-- [Support and troubleshooting](https://discord.com/channels/1543526971910596649/1543529735399809036)
-- [Bug reports](https://discord.com/channels/1543526971910596649/1543529729993482300) and [feature requests](https://discord.com/channels/1543526971910596649/1543529732015136838)
-- [English community](https://discord.com/channels/1543526971910596649/1543529710267539496), [中文社区](https://discord.com/channels/1543526971910596649/1543529720413429910), and [showcase](https://discord.com/channels/1543526971910596649/1543546254787612752)
+- [Announcements](https://discord.com/channels/1543519483942015016/1543529702558269470) and [download / install help](https://discord.com/channels/1543519483942015016/1543529706769354752)
+- [Support and troubleshooting](https://discord.com/channels/1543519483942015016/1543529735399809036)
+- [Bug reports](https://discord.com/channels/1543519483942015016/1543529729993482300) and [feature requests](https://discord.com/channels/1543519483942015016/1543529732015136838)
+- [English community](https://discord.com/channels/1543519483942015016/1543529710267539496), [中文社区](https://discord.com/channels/1543519483942015016/1543529720413429910), and [showcase](https://discord.com/channels/1543519483942015016/1543546254787612752)
+
+### Acknowledgements
+
+Special thanks to **@mooomoo** and **@zpoogz** for testing Handy through Intiface and sharing detailed feedback.
 
 ### Notes and limitations
 
@@ -131,7 +140,7 @@ https://store.steampowered.com/app/1811180/
 
 - SR6 实时六轴 `L0/L1/L2/R0/R1/R2`；OSR2 使用 `L0`。
 - 支持 USB TCode、Wi-Fi UDP TCode（默认 `tcode.local:8000`）和 Intiface Desktop 输出。
-- 兼容 Intiface Central 2.6。
+- 兼容 Intiface Central 3.1.1。
 - 独立的 SR6/OSR 实时 3D 预览窗口，可置顶显示在游戏上方。
 - 每轴增益、反向与输出范围、带双点曲线的跨轴智能限制、硬性速度限制、输出开关和归中位置设置；每轴归中位置默认均为 `50%`，并用于断流归中、主动停止、启动安全位置和已关闭轴。位置、Range、偏好区间与学习行程统一显示为 `0–100%`，每张轴卡的偏好区间按钮左侧都有独立反向开关。智能限制可根据所选驱动轴的位置，动态缩小另一个轴的行程或响应速度。即使硬件输出未解锁，轴卡和 3D 预览也会显示最终处理后的信号。便携版会保存设置。
 - 安全启动：设备输出默认未解锁。数据流中断时会短暂停留，然后平滑回中。
@@ -139,10 +148,15 @@ https://store.steampowered.com/app/1811180/
 - 请按游戏版本选择 Fallen Doll Demo 或 Fallen Doll Playtest 对应的 Mod 分支。
 - Mod 还额外支持类人动作。
 
+### 当前 Fallen Doll Mod 更新
+
+- **[Demo / Legacy 0.49 Mod v0.17.3](https://github.com/Huarch/MotionBridge-GameMod/releases/tag/fallen-doll-demo-v0.17.3)：**新增适用于 Demo Desktop、Demo VR 与 Legacy 0.49 的引导式一键安装器；支持自动查找 Steam 安装目录、手动选择目录、检查 runtime 写入权限、验证安装文件，并在需要排错时生成 `Install-Mod.log`。
+- **[Playtest 0.9.0 Mod v0.17.6](https://github.com/Huarch/MotionBridge-GameMod/releases/tag/fallen-doll-playtest-v0.17.6)：**为 Playtest 增加相同的一键安装和验证流程，并修复安装器状态文字混入检测路径结果所导致的 PowerShell 路径解析错误。
+
 ### 安装与使用
 
 1. 根据游戏版本下载最新的 **Fallen Doll Mod 发布包**，然后关闭游戏。
-2. 完整解压 Mod 包，然后双击 **`Install Mod.cmd`**。当前 Playtest 安装包会自动搜索 Steam 库，显示检测到的目标位置，检查 runtime 目录写入权限，安装 Mod，并验证必需文件。如果下载的版本尚不提供自动检测，请按照下方区分版本的步骤手动安装。
+2. 完整解压 Mod 包，然后双击 **`Install Mod.cmd`**。当前 Demo 与 Playtest 安装包都会自动搜索 Steam 库，显示检测到的目标位置，检查 runtime 目录写入权限，安装 Mod，并验证必需文件。Demo 安装包会先要求选择 Demo Desktop、Demo VR 或 Legacy 0.49。自动检测失败时，请按提示选择游戏最外层目录，或按照下方步骤手动安装。
 3. 下载并解压最新版 **Motion Bridge** 便携包，然后启动 `MotionBridge.exe`。
 4. 启动 Fallen Doll 并进入 HAnime。在 Motion Bridge 中等待 **STREAM** 显示为 **ONLINE**。
 5. 打开 3D 预览，先确认动作正确，再连接设备。
@@ -208,10 +222,14 @@ MotionBridge 和 Mod 之间不是网络连接。Mod 会写入本地动作文件�
 
 请先[加入 MotionBridge Discord](https://discord.gg/wc8mn4ejsz)，再按问题类型进入对应频道：
 
-- [公告](https://discord.com/channels/1543526971910596649/1543529702558269470) 与 [下载 / 安装求助](https://discord.com/channels/1543526971910596649/1543529706769354752)
-- [支持与排错](https://discord.com/channels/1543526971910596649/1543529735399809036)
-- [Bug 反馈](https://discord.com/channels/1543526971910596649/1543529729993482300) 与 [功能建议](https://discord.com/channels/1543526971910596649/1543529732015136838)
-- [英文社区](https://discord.com/channels/1543526971910596649/1543529710267539496)、[中文社区](https://discord.com/channels/1543526971910596649/1543529720413429910) 与 [展示区](https://discord.com/channels/1543526971910596649/1543546254787612752)
+- [公告](https://discord.com/channels/1543519483942015016/1543529702558269470) 与 [下载 / 安装求助](https://discord.com/channels/1543519483942015016/1543529706769354752)
+- [支持与排错](https://discord.com/channels/1543519483942015016/1543529735399809036)
+- [Bug 反馈](https://discord.com/channels/1543519483942015016/1543529729993482300) 与 [功能建议](https://discord.com/channels/1543519483942015016/1543529732015136838)
+- [英文社区](https://discord.com/channels/1543519483942015016/1543529710267539496)、[中文社区](https://discord.com/channels/1543519483942015016/1543529720413429910) 与 [展示区](https://discord.com/channels/1543519483942015016/1543546254787612752)
+
+### 感谢
+
+特别感谢 **@mooomoo** 和 **@zpoogz** 参与 Handy 通过 Intiface 的实机测试，并提供详细反馈。
 
 ### 说明与限制
 

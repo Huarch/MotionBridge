@@ -59,7 +59,9 @@ void RealtimePipeline::start() {
         spool_path_ = path;
         active_session_id_.clear();
         reference_scope_pending_ = true;
+        driven_scope_pending_ = true;
         current_reference_keys_.clear();
+        current_driven_target_keys_.clear();
         engine_.reset_binding_state();
         timeline_.reset();
         reset_participant_cache();
@@ -470,6 +472,7 @@ void RealtimePipeline::set_reference_participant(const QString& reference) {
 void RealtimePipeline::on_frame(MotionFrame frame) {
     if (!frame.session_id.empty() && frame.session_id != active_session_id_) {
         reference_scope_pending_ = true;
+        driven_scope_pending_ = true;
         contact_router_.reset();
         engine_.reset_binding_state();
         active_session_id_ = frame.session_id;
@@ -484,6 +487,7 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
                 + QString::fromStdString(plane.left_bone) + " / " + QString::fromStdString(plane.right_bone);
         }
     }
+    review_driven_selection(frame);
     review_reference_selection(frame);
     publish_participant_choices(frame);
     const auto clock_id = frame.game_id + "|" + frame.session_id + "|" + frame.capture_clock_kind;
@@ -501,11 +505,17 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
         else if(!frame.action_active) target_snapshot_=engine_.process(frame);
         else target_snapshot_=engine_.process_missing(frame.monotonic_time);
         const auto& status=contact_router_.status();
+        QVariantList driven_targets;
+        for(const auto& participant:frame.participants) if(participant.driven_pose) {
+            const auto key=QString::fromStdString(participant.stable_key);
+            driven_targets.push_back(QVariantMap{{"key",key},{"label",participant.participant_tag.empty()
+                ?key:QString::fromStdString(participant.participant_tag)}});
+        }
         emit contact_routing_status_changed(QVariantMap{{"mode",QString::fromStdString(status.mode)},
             {"reason",QString::fromStdString(status.reason)},{"reference",QString::fromStdString(status.reference)},
             {"target",QString::fromStdString(status.target)},{"part",QString::fromStdString(status.part)},
             {"contact",status.contact},{"distanceCm",status.distance_meters*100},
-            {"noContactSeconds",status.no_contact_seconds}});
+            {"noContactSeconds",status.no_contact_seconds},{"drivenTargets",driven_targets}});
     } else {
         contact_router_.reset();
         target_snapshot_ = engine_.process(frame);
@@ -845,6 +855,8 @@ void RealtimePipeline::set_contact_routing(const QVariantMap& changes) {
         for(std::size_t i=0;i<9;++i) config.enabled[i]=parts[static_cast<qsizetype>(i)].toBool();
     }
     if(changes.contains("preferEntrances")) config.prefer_entrances=changes.value("preferEntrances").toBool();
+    if(changes.contains("drivenTargetParticipant")) driven.target_participant=changes.value("drivenTargetParticipant").toString().trimmed().toStdString();
+    number("virtualReferenceLengthCm",driven.reference_length_meters,0.01);
     number("maximumDistanceCm",config.maximum_distance_meters,0.01);
     number("drivenDistanceCm",config.driven_distance_meters,0.01);
     number("lostSeconds",config.lost_seconds);number("confirmSeconds",config.confirm_seconds);
@@ -872,7 +884,9 @@ void RealtimePipeline::set_contact_routing(const QVariantMap& changes) {
         {"lostSeconds",c.lost_seconds},{"confirmSeconds",c.confirm_seconds},{"minimumHoldSeconds",c.minimum_hold_seconds},
         {"preferEntrances",c.prefer_entrances},{"rest",rest},{"displacement",displacement},{"follow",follow},{"spring",spring},
         {"dampingPosition",d.damping_position},{"dampingRotation",d.damping_rotation},{"displacementLimit",d.displacement_limit},
-        {"boundaryStart",d.boundary_start},{"boundaryStrength",d.boundary_strength},{"maximumSpeed",d.maximum_speed}};
+        {"boundaryStart",d.boundary_start},{"boundaryStrength",d.boundary_strength},{"maximumSpeed",d.maximum_speed},
+        {"drivenTargetParticipant",QString::fromStdString(d.target_participant)},
+        {"virtualReferenceLengthCm",d.reference_length_meters*100}};
     auto settings=motion_bridge_settings();settings.setValue("contactRouting/config",values);
     timeline_.reset();engine_.reset_binding_state();
     emit contact_routing_changed(values);
@@ -907,6 +921,23 @@ void RealtimePipeline::publish_output_processing_settings() {
         config.soft_start_enabled,
         static_cast<int>(config.soft_start_for.count()),
         axis_settings);
+}
+
+void RealtimePipeline::review_driven_selection(const MotionFrame& frame) {
+    if(!frame.action_active&&(frame.state=="inactive"||frame.state=="stopped")) driven_scope_pending_=true;
+    if(!frame.all_contacts||!frame.action_active) return;
+    std::vector<std::string> keys;
+    for(const auto& participant:frame.participants)
+        if(participant.driven_pose&&!participant.stable_key.empty()) keys.push_back(participant.stable_key);
+    if(keys.empty()) return;
+    std::sort(keys.begin(),keys.end());keys.erase(std::unique(keys.begin(),keys.end()),keys.end());
+    const auto& selected=contact_router_.driven_config().target_participant;
+    const bool replacement=std::any_of(keys.begin(),keys.end(),[this](const auto& key) {
+        return std::find(current_driven_target_keys_.begin(),current_driven_target_keys_.end(),key)==current_driven_target_keys_.end();
+    });
+    if((driven_scope_pending_||replacement)&&!selected.empty()&&std::find(keys.begin(),keys.end(),selected)==keys.end())
+        set_contact_routing({{"drivenTargetParticipant",""}});
+    driven_scope_pending_=false;current_driven_target_keys_=std::move(keys);
 }
 
 void RealtimePipeline::review_reference_selection(const MotionFrame& frame) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "motion_bridge/types.hpp"
+#include "motion_bridge/virtual_reference.hpp"
 #include <unordered_map>
 
 namespace motion_bridge {
@@ -15,18 +16,6 @@ struct ContactRoutingConfig {
     double confirm_seconds{0.25};
     double minimum_hold_seconds{1.0};
     bool prefer_entrances{true};
-};
-struct DrivenConfig {
-    Axes rest;
-    std::array<double,6> displacement{0.4,0.1,0.1,0,0,0};
-    std::array<double,6> follow{0.2,0.8,0.8,0.3,0.3,0.3};
-    std::array<double,6> spring{30,100,100,30,30,30};
-    double damping_position{12};
-    double damping_rotation{10};
-    double displacement_limit{0.5};
-    double boundary_start{0.7};
-    double boundary_strength{3};
-    double maximum_speed{3.0}; // normalised travel / second
 };
 struct ContactRoutingStatus {
     std::string mode{"IDLE"};
@@ -52,11 +41,11 @@ private:
     ContactRoutingConfig config_;
     DrivenConfig driven_config_;
     ContactRoutingStatus status_;
-    std::string session_, participant_scope_, selected_, challenger_, solver_key_;
+    std::string session_, participant_scope_, selected_, challenger_;
     std::optional<std::chrono::microseconds> previous_, no_contact_, confirmed_, switched_, challenge_since_;
     std::unordered_map<std::string,History> history_;
-    Axes position_, velocity_, anchor_, previous_target_;
-    bool solver_initialized_{};
+    DrivenPoseSolver solver_;
+    VirtualReference virtual_reference_;
     bool driven_active_{};
 };
 }

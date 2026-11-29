@@ -42,8 +42,14 @@ std::string participant_scope(const MotionFrame& frame) {
         std::vector<std::string> geometry;
         for (const auto& reference : participant.reference_frames)
             geometry.push_back("r:" + reference.origin_bone + "|" + reference.direction_bone + "|" + reference.tip_bone + "|" + reference.support_bone);
-        for (const auto& target : participant.target_frames)
+        for (const auto& target : participant.target_frames) {
             geometry.push_back("t:" + target.mode + "|" + target.contact_semantic + "|" + target.source_bone + "|" + target.origin_bone + "|" + target.secondary_origin_bone + "|" + target.contact_interior_bone);
+            for(const auto& pair:target.contact_segments) geometry.push_back("s:"+target.source_bone+"|"+pair[0]+"|"+pair[1]);
+        }
+        if (participant.driven_pose) {
+            const auto& pose=*participant.driven_pose;
+            geometry.push_back("v:"+pose.root_bone+"|"+pose.target_bone+"|"+pose.up_axis+"|"+pose.right_axis);
+        }
         std::sort(geometry.begin(), geometry.end());
         for (const auto& value : geometry) append(value);
         participants.push_back(std::move(key));
@@ -60,6 +66,7 @@ void ContactRouter::configure(ContactRoutingConfig config, DrivenConfig driven) 
     config.lost_seconds=bounded(config.lost_seconds,0,30,1);
     config.confirm_seconds=bounded(config.confirm_seconds,0,5,0.25);
     config.minimum_hold_seconds=bounded(config.minimum_hold_seconds,0,10,1);
+    driven.reference_length_meters=bounded(driven.reference_length_meters,0.03,1.0,0.14);
     driven.maximum_speed=bounded(driven.maximum_speed,0.01,20,3);
     driven.damping_position=bounded(driven.damping_position,0,50,12);
     driven.damping_rotation=bounded(driven.damping_rotation,0,50,10);
@@ -75,10 +82,9 @@ void ContactRouter::configure(ContactRoutingConfig config, DrivenConfig driven) 
     config_=config; driven_config_=driven; reset();
 }
 void ContactRouter::reset() {
-    status_={}; session_.clear(); participant_scope_.clear(); selected_.clear(); challenger_.clear(); solver_key_.clear();
+    status_={}; session_.clear(); participant_scope_.clear(); selected_.clear(); challenger_.clear();
     previous_.reset(); no_contact_.reset(); confirmed_.reset(); switched_.reset(); challenge_since_.reset();
-    history_.clear(); solver_initialized_=false; driven_active_=false;
-    position_={}; velocity_.values.fill(0); anchor_={}; previous_target_={};
+    history_.clear(); solver_.reset(); virtual_reference_.reset(); driven_active_=false;
 }
 std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const ContactConfig& contact) {
     const auto time=source.capture_monotonic_us?std::chrono::microseconds{*source.capture_monotonic_us}:source.monotonic_time;
@@ -91,6 +97,10 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     previous_=time;
     status_={};
     if (!source.action_active) {reset();status_.reason=source.reason.empty()?"missing_input":source.reason;return std::nullopt;}
+    const bool virtual_declared=!driven_config_.target_participant.empty()||std::any_of(source.participants.begin(),source.participants.end(),
+        [](const auto& p){return p.driven_pose.has_value();});
+    auto virtual_sample=config_.mode==ContactDriveMode::Standard?std::optional<VirtualReferenceSample>{}:
+        virtual_reference_.sample(source,dt,driven_config_,contact,config_.driven_distance_meters);
     std::vector<Candidate> candidates;
     auto metadata=source;
     metadata.participants.clear();
@@ -155,7 +165,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     const auto point=owner.bones.find(surface.source_bone);
                     const auto geometry=MotionEngine::target_geometry(owner,surface);
                     if(!geometry||point==owner.bones.end()) {incomplete=true;continue;}
-                    const auto anchor=geometry->surface_triangle
+                    const auto anchor=geometry->surface_triangle && surface.mode!="hand_surface"
                         ? MotionEngine::contact_point(*geometry,origin,*axis,span) : geometry->origin;
                     if(!finite(anchor)) {incomplete=true;continue;}
                     if(candidates.size()>=256) {reset();status_.reason="candidate_limit";return std::nullopt;}
@@ -167,6 +177,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     c.frame.resolved_reference_participant_key=ref.stable_key;c.frame.target_selection_required=true;
                     c.frame.reference_plane=spec.plane?spec.plane:source.reference_plane;
                     c.frame.active_axes=spec.active_axes;c.frame.l0_reference_length=true;
+                    c.frame.driven_reference_length_meters=span;
                     c.frame.l0_activity_window=spec.activity_window;
                     c.frame.participants[1].bones.insert_or_assign("M_Gen",point->second);
                     auto probe_config=contact;probe_config.reference_participant=ref.stable_key;
@@ -235,7 +246,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
         }
     }
     std::erase_if(history_,[time](const auto& item){return time-item.second.time>std::chrono::seconds{2};});
-    if(candidates.empty()) {reset();status_.reason="geometry_unavailable";return std::nullopt;}
+    if(candidates.empty()&&config_.mode==ContactDriveMode::Standard) {reset();status_.reason="geometry_unavailable";return std::nullopt;}
     Candidate* current=nullptr;Candidate* best=nullptr;Candidate* nearest=nullptr;
     for(auto& c:candidates) {
         if(c.key==selected_) current=&c;
@@ -253,7 +264,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
         }
     } else {challenger_.clear();challenge_since_.reset();}
     Candidate* chosen=best?best:current&&current->distance<=config_.driven_distance_meters?current:nearest;
-    if(!pending_switch&&chosen->key!=selected_) {selected_=chosen->key;confirmed_.reset();}
+    if(chosen&&!pending_switch&&chosen->key!=selected_) {selected_=chosen->key;confirmed_.reset();}
     // A lost incumbent must not become a contact merely because another
     // opening is waiting for confirmation. Preserve normal hold/return.
     const bool hit=best&&best->hit;
@@ -261,7 +272,9 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     else {confirmed_.reset();if(!no_contact_) no_contact_=time;}
     const double lost=no_contact_?seconds(time-*no_contact_):0;
     const bool hold_done=!switched_||seconds(time-*switched_)>=config_.minimum_hold_seconds;
-    const bool driven_ready=!incomplete&&chosen->distance<=config_.driven_distance_meters;
+    const bool driven_ready=virtual_declared
+        ? virtual_sample.has_value() && (config_.mode==ContactDriveMode::Driven||!incomplete)
+        : !incomplete && chosen && chosen->distance<=config_.driven_distance_meters;
     bool next_driven=driven_active_;
     if(config_.mode==ContactDriveMode::Standard) next_driven=false;
     else if(config_.mode==ContactDriveMode::Driven) next_driven=driven_ready;
@@ -269,48 +282,42 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     else if(driven_active_&&hit&&confirmed_&&seconds(time-*confirmed_)>=config_.confirm_seconds&&hold_done) next_driven=false;
     if(driven_active_&&!driven_ready&&hit) next_driven=false;
     if(next_driven!=driven_active_) {driven_active_=next_driven;switched_=time;}
-    status_.reference=chosen->frame.resolved_reference_participant_key;status_.target=chosen->frame.target_participant_key;
-    status_.part=chosen->frame.target_frame->secondary_origin_bone.empty()?chosen->frame.target_frame->contact_semantic:"both_feet";status_.contact=hit;
-    status_.distance_meters=chosen->distance;status_.no_contact_seconds=lost;
-    // Keep the inactive solver current too. Each input identity has its own anchor.
-    if(!solver_initialized_||solver_key_!=chosen->key) {
-        solver_initialized_=true;solver_key_=chosen->key;position_=driven_config_.rest;
-        velocity_.values.fill(0);anchor_=chosen->input;previous_target_=chosen->input;
+    status_.no_contact_seconds=lost;
+    if(chosen) {
+        status_.reference=chosen->frame.resolved_reference_participant_key;status_.target=chosen->frame.target_participant_key;
+        status_.part=chosen->frame.target_frame->secondary_origin_bone.empty()?chosen->frame.target_frame->contact_semantic:"both_feet";
+        status_.distance_meters=chosen->distance;
     }
-    if(dt>0) {
-        for(std::size_t axis=0;axis<6;++axis) {
-            const auto& cfg=driven_config_;
-            double displacement=chosen->input[axis]-anchor_[axis];
-            double change=chosen->input[axis]-previous_target_[axis];
-            if(axis>=3) {displacement=std::remainder(displacement,2.0);change=std::remainder(change,2.0);}
-            const double desired=cfg.rest[axis]+std::clamp(displacement,-cfg.displacement_limit,cfg.displacement_limit)*cfg.displacement[axis];
-            const double follow=std::clamp(change/dt,-cfg.maximum_speed,cfg.maximum_speed)*cfg.follow[axis];
-            const int steps=std::max(1,static_cast<int>(std::ceil(dt/0.005))); const double step=dt/steps;
-            for(int n=0;n<steps;++n) {
-                const double edge=std::abs(position_[axis]-0.5)*2;
-                const double boundary=std::max(0.0,(edge-cfg.boundary_start)/(1-cfg.boundary_start));
-                const double boundary_force=-std::copysign(cfg.spring[axis]*cfg.boundary_strength*boundary*boundary,position_[axis]-0.5);
-                const double damping=axis<3?cfg.damping_position:cfg.damping_rotation;
-                velocity_[axis]+=step*(cfg.spring[axis]*(desired-position_[axis])+boundary_force-damping*(velocity_[axis]-follow));
-                velocity_[axis]=std::clamp(velocity_[axis],-cfg.maximum_speed,cfg.maximum_speed);
-                position_[axis]=std::clamp(position_[axis]+step*velocity_[axis],0.0,1.0);
-                if((position_[axis]<=0&&velocity_[axis]<0)||(position_[axis]>=1&&velocity_[axis]>0)) velocity_[axis]=0;
-            }
-        }
-    }
-    previous_target_=chosen->input;
+    status_.contact=hit;
+    // Old producers without an explicit body pose keep their existing relative
+    // pair solver. A declared but invalid virtual pose must never fall back.
+    std::optional<Axes> legacy_axes;
+    if(!virtual_declared&&chosen) legacy_axes=solver_.update(chosen->input,dt,chosen->key,driven_config_);
     if(driven_active_&&driven_ready) {
-        status_.mode="DRIVEN";status_.reason="pose_follow";chosen->frame.driven_axes=position_.values;
+        status_.mode="DRIVEN";
+        if(virtual_declared) {
+            status_.reason="virtual_pose_follow";status_.contact=false;
+            status_.reference=virtual_sample->frame.resolved_reference_participant_key;
+            status_.target=virtual_sample->frame.target_participant_key;status_.part="body_motion";
+            status_.distance_meters=virtual_sample->displacement_meters;
+            return std::move(virtual_sample->frame);
+        }
+        status_.reason="pose_follow";chosen->frame.driven_axes=legacy_axes->values;
         return std::move(chosen->frame);
     }
     if(config_.mode!=ContactDriveMode::Driven&&hit&&!driven_active_) {
         status_.mode="STANDARD";status_.reason="contact";return std::move(chosen->frame);
     }
     // Incomplete input is not evidence of no contact and must not arm Driven.
-    if(incomplete) {no_contact_.reset();confirmed_.reset();switched_.reset();driven_active_=false;solver_initialized_=false;status_.reason="incomplete_contacts";}
+    if(incomplete) {no_contact_.reset();confirmed_.reset();switched_.reset();driven_active_=false;solver_.reset();virtual_reference_.reset();status_.reason="incomplete_contacts";}
     // Diagnose the actual contact limit, not the separate far-pose solver
     // limit. Otherwise an out-of-range source is labelled merely waiting.
-    else status_.reason=chosen->distance>config_.maximum_distance_meters?"outside_distance":"waiting_for_contact";
+    else if(virtual_declared&&!virtual_sample) {
+        no_contact_.reset();confirmed_.reset();switched_.reset();driven_active_=false;
+        status_.reason=virtual_reference_.reason();
+    }
+    else if(!chosen&&!virtual_sample) {reset();status_.reason="geometry_unavailable";}
+    else status_.reason=chosen&&chosen->distance>config_.maximum_distance_meters?"outside_distance":"waiting_for_contact";
     status_.mode="IDLE";
     return std::nullopt;
 }

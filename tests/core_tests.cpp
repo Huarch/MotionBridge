@@ -1377,7 +1377,142 @@ void test_functional_target_uses_contact_pair_for_selected_reference() {
 
 } // namespace
 
+void test_adaptive_travel_uses_unclipped_measurements_without_repetition_gate() {
+    const PreferredTravelConfig config{true,.15,.85,4};
+    ActivityWindow clipped, drift;
+    double low=1,high=0;
+    for(int i=0;i<1000;++i) {
+        const auto now=std::chrono::milliseconds{i*20};
+        const auto angle=i*.02*2*std::numbers::pi;
+        // Every original normalized sample is above 1. Learning must see the
+        // real finite displacement before output clipping, then recover motion.
+        const auto value=clipped.update(.06+.004*std::sin(angle),.02,"offset",now,config,1,false,.01,true);
+        if(i>800) {low=std::min(low,value);high=std::max(high,value);}
+        const auto moving=.01+i*.000015;
+        (void)drift.update(moving,.2,"drift",now,config,1,false,.1,true);
+    }
+    assert(high-low>.65&&low<.2&&high>.8);
+    assert(drift.status(config).state==PreferredTravelState::Learning);
+
+    // The first measured half-stroke enables preference even below 2 mm,
+    // under 60 ms, and without six similar excursions. Gain stays bounded.
+    ActivityWindow short_fast;
+    for (int i=0; i<4; ++i)
+        (void)short_fast.update(.1+(i%2)*.0008,.2,"short-fast",
+            std::chrono::milliseconds{i*20},config,1,false,.1,true);
+    assert(short_fast.status(config).state!=PreferredTravelState::Learning);
+    assert(short_fast.status(config).applied_gain<=config.maximum_gain);
+    (void)short_fast.update(.1024,.2,"short-fast",std::chrono::milliseconds{80},config,1,false,.1,true);
+    (void)short_fast.update(.1,.2,"short-fast",std::chrono::milliseconds{100},config,1,false,.1,true);
+    require_close(short_fast.status(config).observed_travel,.0024/.2);
+}
+
+void test_preferred_interval_is_only_a_small_repeated_motion_goal() {
+    const PreferredTravelConfig config{true,.25,.55,4};
+    MotionEngine standard,driven;
+    standard.set_axis_travel_preference(0,config);driven.set_axis_travel_preference(0,config);
+    auto physical=orthogonal_frame();physical.all_contacts=true;physical.l0_reference_length=true;
+    auto virtual_pose=physical;virtual_pose.resolved_reference_participant_key="virtual:body";
+    virtual_pose.target_participant_key="body";virtual_pose.contact_route_key="virtual-body";
+    virtual_pose.driven_reference_length_meters=.14;
+    double standard_low=1,standard_high=0,driven_low=1,driven_high=0;
+    for(int i=0;i<800;++i) {
+        const double source=.5+.3*std::sin(i*.02*2*std::numbers::pi);
+        const auto actual=process_l0(standard,physical,source,i*20);
+        virtual_pose.monotonic_time=std::chrono::milliseconds{i*20};
+        virtual_pose.capture_monotonic_us=virtual_pose.monotonic_time.count();
+        virtual_pose.driven_axes=std::array<double,6>{source,.5,.5,.5,.5,.5};
+        const auto body=driven.process(virtual_pose);
+        assert(actual.state==MotionState::Active&&body.state==MotionState::Active);
+        if(i>600) {
+            require_close(actual.raw_axes[0],source);require_close(body.raw_axes[0],source);
+            standard_low=std::min(standard_low,actual.raw_axes[0]);standard_high=std::max(standard_high,actual.raw_axes[0]);
+            driven_low=std::min(driven_low,body.raw_axes[0]);driven_high=std::max(driven_high,body.raw_axes[0]);
+        }
+    }
+    assert(standard_low<config.preferred_minimum&&standard_high>config.preferred_maximum);
+    assert(driven_low<config.preferred_minimum&&driven_high>config.preferred_maximum);
+    // A confirmed small loop may remain below the requested interval when
+    // reaching it would exceed the configured gain. This is not a range clamp.
+    MotionEngine limited;limited.set_axis_travel_preference(0,config);
+    auto short_frame=orthogonal_frame();short_frame.all_contacts=true;short_frame.l0_reference_length=true;
+    double limited_low=1,limited_high=0;EngineSnapshot small;
+    for(int i=0;i<600;++i) {
+        small=process_l0(limited,short_frame,.5+.01*std::sin(i*.02*2*std::numbers::pi),i*20);
+        if(i>400) {limited_low=std::min(limited_low,small.raw_axes[0]);limited_high=std::max(limited_high,small.raw_axes[0]);}
+    }
+    assert(small.preferred_travel[0].state==PreferredTravelState::Limited);
+    assert(limited_high-limited_low>.07&&limited_high-limited_low<.09);
+    const auto extra=process_l0(limited,short_frame,.6,12000);
+    assert(extra.raw_axes[0]>config.preferred_maximum+.15);
+    // A solitary small movement remains unlearned and unchanged.
+    MotionEngine one_way;one_way.set_axis_travel_preference(0,config);
+    auto frame=orthogonal_frame();frame.all_contacts=true;frame.l0_reference_length=true;
+    for(int i=0;i<100;++i) {
+        const double source=.3+i*.0002;
+        const auto result=process_l0(one_way,frame,source,i*20);
+        require_close(result.raw_axes[0],source);
+        assert(result.preferred_travel[0].state==PreferredTravelState::Learning);
+    }
+}
+
+void test_adaptive_gain_preserves_growth_headroom_and_rest() {
+    ActivityWindow window;
+    const PreferredTravelConfig config{true,.25,.55,4};
+    double previous=.5,low=1,high=0;
+    bool larger_learned=false;
+    for(int i=0;i<1400;++i) {
+        const auto t=i*.02;
+        const auto amplitude=t<8||t>=16?.01:.05;
+        const auto value=.1+amplitude*std::sin(t*2*std::numbers::pi);
+        const auto output=window.update(value,.2,"changing",std::chrono::milliseconds{i*20},config,1,false,.1,true);
+        assert(std::isfinite(output)&&output>=0&&output<=1);
+        if(t>10&&t<15) {low=std::min(low,output);high=std::max(high,output);}
+        if(t>9.5&&t<10) larger_learned|=window.status(config).observed_travel>.4;
+        if(t>19) assert(std::abs(output-previous)<.08);
+        previous=output;
+    }
+    assert(larger_learned);
+    // A larger real motion uses space outside the preferred interval.
+    assert(low<config.preferred_minimum-.1&&high>config.preferred_maximum+.1);
+    for(int i=1400;i<1500;++i) previous=window.update(.1,.2,"changing",std::chrono::milliseconds{i*20},config,1,false,.1,true);
+    const auto held=previous;
+    for(int i=1500;i<1550;++i) require_close(window.update(.1,.2,"changing",std::chrono::milliseconds{i*20},config,1,false,.1,true),held);
+}
+
+void test_dynamic_variation_keeps_extra_travel_and_uses_source_phase() {
+    const L0DynamicTravelConfig config{true,.25};
+    L0DynamicTravel varied,control;
+    for(int cycle=0;cycle<12;++cycle) for(int i=0;i<=200;++i) {
+        const double fraction=i<=100?i/100.0:(200-i)/100.0;
+        const double physical=.1+.02*fraction,mapped=.15+.7*fraction;
+        require_close(varied.update(mapped,config,1,"source",physical),control.update(mapped,config,1,"source",physical));
+    }
+    assert(varied.update(1.0,config,1,"source",.125)>.85);
+    // Rebase the two observers, then vary only the mapping while the actual
+    // source holds. That must not create new source turns or advance cycles.
+    varied.reset();control.reset();
+    for(int cycle=0;cycle<4;++cycle) for(int i=0;i<=200;++i) {
+        const double fraction=i<=100?i/100.0:(200-i)/100.0;
+        (void)varied.update(.15+.7*fraction,config,1,"source",.1+.02*fraction);
+        (void)control.update(.15+.7*fraction,config,1,"source",.1+.02*fraction);
+    }
+    for(int i=0;i<100;++i) {
+        (void)varied.update(.15+.03*std::sin(i*.2),config,1,"source",.1);
+        (void)control.update(.15,config,1,"source",.1);
+    }
+    for(int i=0;i<=200;++i) {
+        const double fraction=i<=100?i/100.0:(200-i)/100.0;
+        require_close(varied.update(.15+.7*fraction,config,1,"source",.1+.02*fraction),
+            control.update(.15+.7*fraction,config,1,"source",.1+.02*fraction));
+    }
+}
+
 int main() {
+    test_dynamic_variation_keeps_extra_travel_and_uses_source_phase();
+    test_adaptive_travel_uses_unclipped_measurements_without_repetition_gate();
+    test_preferred_interval_is_only_a_small_repeated_motion_goal();
+    test_adaptive_gain_preserves_growth_headroom_and_rest();
     test_contact_and_tcode();
     test_tcode_can_send_only_changed_axes_with_real_interval();
     test_slow_quantized_commands_preserve_the_observed_speed();

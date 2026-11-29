@@ -17,29 +17,34 @@ public:
     void reset() { *this = {}; }
 
     double update(const double input, const L0DynamicTravelConfig& config,
-                  const double expansion_weight, const std::string& key) {
-        if (!config.enabled || config.strength <= 0.0 || !std::isfinite(input)) {
+                  const double expansion_weight, const std::string& key,
+                  const std::optional<double> physical_source = {}) {
+        if (!config.enabled || config.strength <= 0.0 || !std::isfinite(input)
+            || (physical_source && !std::isfinite(*physical_source))) {
             reset();
             return input;
         }
-        if (!initialized_ || key != key_) {
+        if (!initialized_ || key != key_ || physical_source_ != physical_source.has_value()) {
             reset();
             initialized_ = true;
             key_ = key;
-            anchor_ = extremum_ = input;
+            physical_source_ = physical_source.has_value();
+            anchor_ = extremum_ = physical_source.value_or(input);extremum_output_ = input;
             return input;
         }
 
         const auto advancing = expansion_weight >= 0.95;
-        if (advancing) observe(input);
+        const auto source = physical_source.value_or(input);
+        if (advancing) observe(input, source);
         if (!ready_) return input;
 
         const auto span = high_ - low_;
-        if (span <= 0.02) return input;
-        const auto position = std::clamp((input - low_) / span, 0.0, 1.0);
+        if (span <= 0.02 || source_high_ - source_low_ < (physical_source_ ? .002 : .02)) return input;
+        const auto position = (input - low_) / span;
         if (advancing) {
+            const auto phase_position = std::clamp((source - source_low_) / (source_high_ - source_low_), 0.0, 1.0);
             phase_ = static_cast<double>(cycles_)
-                + (direction_ > 0 ? position * 0.5 : 0.5 + (1.0 - position) * 0.5);
+                + (direction_ > 0 ? phase_position * 0.5 : 0.5 + (1.0 - phase_position) * 0.5);
         }
 
         const auto pattern = std::fmod(std::max(phase_, 0.0), 8.0);
@@ -56,40 +61,42 @@ public:
     }
 
 private:
-    void observe(const double input) {
-        constexpr double hysteresis = 0.008;
+    void observe(const double input, const double source) {
+        const double hysteresis = physical_source_ ? .0005 : .008;
         if (direction_ == 0) {
-            if (std::abs(input - anchor_) >= hysteresis) {
-                direction_ = input > anchor_ ? 1 : -1;
-                extremum_ = input;
+            if (std::abs(source - anchor_) >= hysteresis) {
+                direction_ = source > anchor_ ? 1 : -1;
+                extremum_ = source;extremum_output_ = input;
             }
             return;
         }
-        if ((input - extremum_) * direction_ > 0.0) {
-            extremum_ = input;
+        if ((source - extremum_) * direction_ > 0.0) {
+            extremum_ = source;extremum_output_ = input;
             return;
         }
-        if ((extremum_ - input) * direction_ < hysteresis) return;
+        if ((extremum_ - source) * direction_ < hysteresis) return;
 
         if (direction_ > 0) {
-            high_ = extremum_;
+            high_ = extremum_output_;source_high_ = extremum_;
         } else {
-            low_ = extremum_;
-            if (high_ - low_ >= 0.02) {
+            low_ = extremum_output_;source_low_ = extremum_;
+            if (high_ - low_ >= 0.02 && source_high_ - source_low_ >= (physical_source_ ? .002 : .02)) {
                 if (ready_) ++cycles_;
                 else { ready_ = true; cycles_ = 0; phase_ = 0.0; }
             }
         }
         direction_ = -direction_;
         anchor_ = extremum_;
-        extremum_ = input;
+        extremum_ = source;extremum_output_ = input;
     }
 
     bool initialized_{}, ready_{};
+    bool physical_source_{};
     std::string key_;
     int direction_{};
     unsigned long long cycles_{};
     double anchor_{}, extremum_{}, low_{}, high_{}, phase_{};
+    double source_low_{}, source_high_{}, extremum_output_{};
 };
 
 } // namespace motion_bridge

@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <array>
+#include <cmath>
 
 namespace {
 
@@ -159,6 +160,30 @@ int main(int argc, char** argv) {
     }
     if(!router->armed()||emergency_stop_seen) {
         std::cerr<<"Contact settings unexpectedly changed transport arming\n";return EXIT_FAILURE;
+    }
+
+    const auto body_sample=[&](const std::string& session,const std::vector<std::string>& keys,bool active=true) {
+        motion_bridge::MotionFrame frame;frame.game_id="test";frame.session_id=session;frame.all_contacts=true;
+        frame.action_active=active;frame.state=active?"active":"waiting";
+        for(const auto& key:keys) {
+            motion_bridge::Participant p;p.stable_key=key;
+            p.driven_pose=motion_bridge::DrivenPoseFrame{"root","body","+local_y","-local_x"};frame.participants.push_back(p);
+        }
+        return QMetaObject::invokeMethod(&pipeline,"on_frame",Qt::DirectConnection,Q_ARG(motion_bridge::MotionFrame,frame));
+    };
+    pipeline.set_contact_routing({{"drivenTargetParticipant","old-instance"},{"virtualReferenceLengthCm",14}});
+    body_sample("body-session",{"woman-a","woman-b"});
+    if(!routing["drivenTargetParticipant"].toString().isEmpty()||std::abs(routing["virtualReferenceLengthCm"].toDouble()-14)>1e-9) {
+        std::cerr<<"Stale virtual target blocked the new source group\n";return EXIT_FAILURE;
+    }
+    pipeline.set_contact_routing({{"drivenTargetParticipant","woman-a"}});
+    body_sample("body-session",{},false);body_sample("body-session",{});body_sample("body-session",{"woman-b"});
+    if(routing["drivenTargetParticipant"].toString()!=u"woman-a") {
+        std::cerr<<"Incomplete or removed body silently transferred manual selection\n";return EXIT_FAILURE;
+    }
+    body_sample("body-session",{"woman-b","woman-c"});
+    if(!routing["drivenTargetParticipant"].toString().isEmpty()) {
+        std::cerr<<"Positively replaced body group retained an absent manual target\n";return EXIT_FAILURE;
     }
 
     std::cout << "Realtime participant-routing tests passed\n";

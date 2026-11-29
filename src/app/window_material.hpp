@@ -1,0 +1,43 @@
+#pragma once
+
+#include <QAbstractNativeEventFilter>
+#include <QObject>
+#include <QPointer>
+#include <QWindow>
+
+class WindowMaterial : public QObject, public QAbstractNativeEventFilter {
+    Q_OBJECT
+    Q_PROPERTY(QWindow* target READ target WRITE set_target NOTIFY targetChanged)
+    Q_PROPERTY(bool dark READ dark WRITE set_dark NOTIFY darkChanged)
+    Q_PROPERTY(QString material READ material WRITE set_material NOTIFY materialSelectionChanged)
+    Q_PROPERTY(bool active READ active NOTIFY materialChanged)
+    Q_PROPERTY(bool transparencyAllowed READ transparency_allowed NOTIFY materialChanged)
+public:
+    explicit WindowMaterial(QObject* parent = nullptr);
+    ~WindowMaterial() override;
+    QWindow* target() const { return target_; }
+    void set_target(QWindow* window);
+    bool dark() const { return dark_; }
+    void set_dark(bool value);
+    QString material() const { return material_; }
+    void set_material(const QString& value);
+    bool active() const { return active_; }
+    bool transparency_allowed() const { return transparency_allowed_; }
+    bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
+signals:
+    void targetChanged();
+    void darkChanged();
+    void materialSelectionChanged();
+    void materialChanged();
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+private:
+    void refresh();
+    void update_state(bool active, bool allowed);
+    QPointer<QWindow> target_;
+    bool dark_ = true;
+    QString material_{"acrylic"};
+    bool active_ = false;
+    bool transparency_allowed_ = false;
+    bool owns_frame_ = false;
+};

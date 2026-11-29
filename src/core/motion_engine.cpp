@@ -110,11 +110,13 @@ struct TargetBasis {
     const auto* anchor = bone(item, spec.origin_bone);
     if (!anchor) return {};
     auto position = anchor->position;
-    if (spec.origin_mode == "lateral_midpoint") {
+    if (spec.origin_mode == "lateral_midpoint" || spec.mode == "hand_surface") {
         const auto* left = bone(item, spec.left_bone);
         const auto* right = bone(item, spec.right_bone);
         if (!left || !right) return {};
-        position = scale(add(left->position, right->position), 0.5);
+        position = spec.mode == "hand_surface"
+            ? scale(add(position, add(left->position, right->position)), 1.0 / 3.0)
+            : scale(add(left->position, right->position), 0.5);
     }
     return add(position, rotate(anchor->rotation, spec.origin_offset_meters));
 }
@@ -249,14 +251,14 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
 
     const auto lateral = normalize(subtract(right->position, left->position));
     if (!lateral) return std::nullopt;
-    if (spec.mode == "plane_normal" || spec.mode == "plane_intersection" || spec.mode == "foot_surface") {
+    if (spec.mode == "plane_normal" || spec.mode == "plane_intersection" || spec.mode == "foot_surface" || spec.mode == "hand_surface") {
         // Direction landmarks describe the surface independently from the
         // physical entrance anchor. For a body plane this is the line from the
         // thigh midpoint to the spine; for a local contact ring it is the line
         // from the lateral midpoint to the forward landmark.
         const auto lateral_midpoint = scale(add(left->position, right->position), 0.5);
         const auto longitudinal = normalize(subtract(forward->position,
-            spec.mode=="foot_surface" ? origin->position : lateral_midpoint));
+            (spec.mode=="foot_surface" || spec.mode=="hand_surface") ? origin->position : lateral_midpoint));
         if (!longitudinal) return std::nullopt;
         const auto up = normalize(cross(*lateral, *longitudinal));
         if (!up) return std::nullopt;
@@ -388,7 +390,7 @@ struct ContactProjection {
     return add(a,add(scale(ab,vb*inverse),scale(ac,vc*inverse)));
 }
 
-[[nodiscard]] ContactProjection contact_projection(const ContactTargetGeometry& target,
+[[nodiscard]] ContactProjection surface_projection(const ContactTargetGeometry& target,
     Vec3 origin, Vec3 axis, double span) {
     const auto u=scale(axis,span);
     if(!std::isfinite(dot(u,u)) || dot(u,u)<=kEpsilon*kEpsilon)
@@ -422,6 +424,16 @@ struct ContactProjection {
     return best;
 }
 
+[[nodiscard]] ContactProjection contact_projection(const ContactTargetGeometry& target,
+    Vec3 origin, Vec3 axis, double span) {
+    auto best=surface_projection(target,origin,axis,span);
+    for(const auto& segment:target.surface_segments) {
+        const auto candidate=segment_projection(origin,scale(axis,span),segment[0],subtract(segment[1],segment[0]));
+        if(candidate.distance<best.distance) best=candidate;
+    }
+    return best;
+}
+
 } // namespace
 
 double clamp01(const double value) noexcept { return std::clamp(value, 0.0, 1.0); }
@@ -451,16 +463,28 @@ std::optional<ContactTargetGeometry> MotionEngine::target_geometry(
         interior = inner->position;
     }
     std::optional<std::array<Vec3,3>> triangle;
-    if(spec.mode=="foot_surface") {
-        if(model!=ContactModel::Foot || !spec.secondary_origin_bone.empty() || !spec.origin_mode.empty()) return {};
+    if(spec.mode=="foot_surface" || spec.mode=="hand_surface") {
+        if((spec.mode=="foot_surface" ? model!=ContactModel::Foot : model!=ContactModel::Hand)
+            || !spec.secondary_origin_bone.empty() || !spec.origin_mode.empty()) return {};
         const auto* left=bone(&participant,spec.left_bone);const auto* right=bone(&participant,spec.right_bone);
-        if(!left || !right || !basis) return {};
-        const auto area=magnitude(cross(subtract(left->position,*origin),subtract(right->position,*origin)));
+        const auto* wrist=bone(&participant,spec.origin_bone);
+        if(!left || !right || !wrist || !basis) return {};
+        const auto corner=spec.mode=="hand_surface"
+            ? add(wrist->position,rotate(wrist->rotation,spec.origin_offset_meters)) : *origin;
+        const auto area=magnitude(cross(subtract(left->position,corner),subtract(right->position,corner)));
         if(!std::isfinite(area) || area<=kEpsilon) return {};
-        triangle=std::array<Vec3,3>{*origin,left->position,right->position};
+        triangle=std::array<Vec3,3>{corner,left->position,right->position};
+    }
+    std::vector<std::array<Vec3,2>> segments;
+    if(!spec.contact_segments.empty() && spec.mode!="hand_surface") return {};
+    for(const auto& pair:spec.contact_segments) {
+        const auto* start=bone(&participant,pair[0]);const auto* end=bone(&participant,pair[1]);
+        const auto finite=[](Vec3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);};
+        if(pair[0].empty() || pair[0]==pair[1] || !start || !end || !finite(start->position) || !finite(end->position)) return {};
+        segments.push_back({start->position,end->position});
     }
     return ContactTargetGeometry{*origin, basis ? std::optional<Vec3>{basis->up} : std::nullopt,
-        model != ContactModel::Generic, interior, triangle};
+        model != ContactModel::Generic, interior, triangle, segments};
 }
 
 double MotionEngine::contact_distance(const ContactTargetGeometry& target,
@@ -740,6 +764,35 @@ double MotionEngine::optimize_axis(const std::size_t axis, const double value, c
     return previous_value + (optimized - previous_value) * blend;
 }
 
+std::array<PreferredTravelStatus, 6> MotionEngine::enhance_axes(Axes& raw, const MotionFrame& frame,
+    const std::string& profile_key, std::chrono::microseconds learning_time,
+    double l0_weight, bool window, bool window_inverted, std::optional<double> physical_l0) {
+    const auto clock = frame.session_id + "|" + (frame.capture_monotonic_us ? frame.capture_clock_kind : "receiver");
+    if (clock != learning_clock_key_ || (previous_learning_time_ && learning_time < *previous_learning_time_)) {
+        for (std::size_t i = 0; i < raw.values.size(); ++i) reset_axis_travel_live_state(i, profile_key);
+        auxiliary_axis_hold_.reset();l0_dynamic_travel_.reset();learning_clock_key_ = clock;
+    }
+    previous_learning_time_ = learning_time;
+    for (std::size_t i = 0; i < raw.values.size(); ++i) {
+        if (i == 0 && window) {
+            travel_runtime_[0].status = activity_window_.status(travel_configs_[0], l0_weight);
+            const auto center = activity_window_.output_center(learning_time, l0_weight);
+            if (travel_runtime_[0].status.state == PreferredTravelState::Learning)
+                travel_runtime_[0].optimized_center.reset();
+            else travel_runtime_[0].optimized_center = window_inverted ? 1.0 - center : center;
+        } else raw[i] = frame.active_axes[i]
+            ? clamp01(optimize_axis(i, raw[i], profile_key, learning_time, i == 0 ? l0_weight : 1.0)) : .5;
+    }
+    auto dynamic = l0_dynamic_travel_config_;
+    dynamic.enabled = dynamic.enabled && travel_configs_[0].enabled && frame.active_axes[0]
+        && travel_runtime_[0].status.state != PreferredTravelState::Disabled
+        && travel_runtime_[0].status.state != PreferredTravelState::Learning;
+    raw[0] = l0_dynamic_travel_.update(raw[0], dynamic, l0_weight, clock + "|" + profile_key, physical_l0);
+    std::array<PreferredTravelStatus, 6> statuses;
+    for (std::size_t i = 0; i < statuses.size(); ++i) statuses[i] = travel_runtime_[i].status;
+    return statuses;
+}
+
 std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) {
     if (frame.action_active && frame.driven_axes) {
         const auto binding=frame.resolved_reference_participant_key + "|driven|" + frame.target_participant_key + "|" + frame.contact_route_key;
@@ -751,9 +804,25 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             raw[axis] = frame.active_axes[axis] ? clamp01(raw[axis]) : 0.5;
         }
         angle_binding_key_ = binding;
+        const auto learning_time = frame.capture_monotonic_us
+            ? std::chrono::microseconds{*frame.capture_monotonic_us} : frame.monotonic_time;
+        const auto length = frame.driven_reference_length_meters.value_or(.14);
+        if (!std::isfinite(length) || length <= 1e-5) return std::nullopt;
+        const auto source = raw;
+        const auto key = frame.session_id + "|" + frame.capture_clock_kind + "|" + binding;
+        const double weight = l0_preference_gate_.update({source[0] * length,
+            source[1] * contact_.lateral_range_meters * 2, source[2] * contact_.lateral_range_meters * 2,
+            source[3] * contact_.twist_range_degrees * 2, source[4] * contact_.tilt_range_degrees * 2,
+            source[5] * contact_.tilt_range_degrees * 2}, length, frame.active_axes, true, key, learning_time);
+        const bool window = travel_configs_[0].enabled && frame.active_axes[0];
+        if (window) raw[0] = activity_window_.update(source[0] * length, length, key, learning_time,
+            travel_configs_[0], weight, false, .5 * length, true);
+        else activity_window_.reset();
+        const auto statuses = enhance_axes(raw, frame, binding, learning_time, weight, window, false, source[0] * length);
+        const auto phase = stroke_phase_tracker_.update(source[0], frame);
         return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw,
-            tune(raw, frame.active_axes, angle_binding_key_), {}, {true,false,"driven",0,0,0,0,0,0,0,"driven",true},
-            frame.action_id,frame.action_category,frame.action_phase,{}};
+            tune(raw, frame.active_axes, angle_binding_key_), statuses, {true,false,"driven",length,0,0,0,0,0,0,"driven",true},
+            frame.action_id,frame.action_category,frame.action_phase,phase};
     }
     if (frame.target_selection_required && frame.target_participant_key.empty()) return std::nullopt;
     const auto reference_key = contact_.reference_participant.empty()
@@ -788,6 +857,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     if (!contact_anchor) return std::nullopt;
     auto anchor_position = *contact_anchor;
     const auto foot_surface = frame.target_frame && frame.target_frame->mode=="foot_surface";
+    const auto hand_surface = frame.target_frame && frame.target_frame->mode=="hand_surface";
     if(foot_surface) {
         const auto geometry=target_geometry(*target_owner,*frame.target_frame);
         if(!geometry || !geometry->surface_triangle) return std::nullopt;
@@ -805,7 +875,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     const auto closest = add(origin->position, scale(*axis, std::clamp(axial, 0.0, length)));
     const auto radial = subtract(anchor_position, closest);
     std::optional<double> channel_distance;
-    if (foot_surface || (entrance_contact && !frame.target_frame->contact_interior_bone.empty())) {
+    if (foot_surface || hand_surface || (entrance_contact && !frame.target_frame->contact_interior_bone.empty())) {
         const auto geometry = target_geometry(*target_owner, *frame.target_frame);
         if (!geometry) return std::nullopt;
         channel_distance = contact_distance(*geometry, origin->position, *axis, length);
@@ -869,6 +939,9 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         : contact_basis ? contact_basis->up
         : local_axis(target->rotation, frame.target_up_axis.empty() ? contact_.target_up_axis : frame.target_up_axis);
     const auto action_binding=frame.all_contacts?frame.contact_route_key:frame.action_id+"|"+frame.action_phase;
+    std::string segment_binding;
+    if(frame.target_frame) for(const auto& pair:frame.target_frame->contact_segments)
+        segment_binding+="|"+std::to_string(pair[0].size())+":"+pair[0]+pair[1];
     const auto binding_key = reference->stable_key + "|" + target_owner->stable_key + "|" + action_binding + "|"
         + contact_.target_bone + "|" + contact_.target_secondary_bone + "|" + contact_.target_up_axis + "|" + contact_.target_right_axis
         + "|" + frame.target_up_axis + "|" + frame.target_right_axis
@@ -882,7 +955,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             + ":" + frame.target_frame->orientation_left_bone + ":" + frame.target_frame->orientation_right_bone
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.x)
             + ":" + std::to_string(frame.target_frame->origin_offset_meters.y)
-            + ":" + std::to_string(frame.target_frame->origin_offset_meters.z) : "single_bone");
+            + ":" + std::to_string(frame.target_frame->origin_offset_meters.z) : "single_bone") + segment_binding;
     const auto travel_profile_key = frame.game_id + "|" + action_binding + "|" + reference->skeleton_id + "|"
         + target_owner->skeleton_id + "|" + contact_.origin_bone + "|" + contact_.direction_bone + "|"
         + contact_.tip_bone + "|" + contact_.target_bone + "|" + contact_.target_secondary_bone + "|"
@@ -967,7 +1040,11 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         {axial, dot(translation_delta, reference_forward), dot(translation_delta, reference_right), twist, roll, pitch},
         length, frame.active_axes, rotation_valid,
         frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time);
-    const auto activity_window = frame.l0_activity_window && frame.active_axes[0]
+    // A palm is a moving surface, not an insertion-depth socket. Measure its
+    // centroid displacement before clipping; contact still uses its finite
+    // triangle. An endpoint projection would stick to the reference tip.
+    const auto relative_surface = hand_surface && frame.all_contacts;
+    const auto activity_window = (relative_surface || frame.l0_activity_window || (frame.all_contacts && travel_configs_[0].enabled)) && frame.active_axes[0]
         && !(frame.direct_l0_min_meters && frame.direct_l0_max_meters)
         && !(geometry_contact && frame.target_frame->l0_min_meters && frame.target_frame->l0_max_meters);
     if (!activity_window) activity_window_.reset();
@@ -978,7 +1055,9 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
             ? range01(axial, *frame.target_frame->l0_min_meters, *frame.target_frame->l0_max_meters)
         : activity_window ? activity_window_.update(axial, length,
             frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time,
-            travel_configs_[0], l0_expansion_weight, frame.all_contacts)
+            travel_configs_[0], l0_expansion_weight, frame.l0_activity_window && frame.all_contacts,
+            !relative_surface && !frame.l0_activity_window && frame.all_contacts ? std::optional<double>{length * .5} : std::nullopt,
+            frame.all_contacts)
         : (bilateral || frame.l0_reference_length || entrance_contact)
             ? range01(axial, 0.0, length)
             : range01(axial, contact_.l0_min_meters, contact_.l0_max_meters);
@@ -996,35 +1075,9 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     // Invalid results follow the same hold/return path as missing positions.
     for (const auto value : raw.values) if (!std::isfinite(value)) return std::nullopt;
     const auto stroke_phase = stroke_phase_tracker_.update(axial / length, frame);
-    const auto learning_clock = frame.session_id + "|" + (frame.capture_monotonic_us ? frame.capture_clock_kind : "receiver");
-    if (learning_clock != learning_clock_key_ || (previous_learning_time_ && learning_time < *previous_learning_time_)) {
-        for (std::size_t index = 0; index < raw.values.size(); ++index) reset_axis_travel_live_state(index, travel_profile_key);
-        auxiliary_axis_hold_.reset();
-        learning_clock_key_ = learning_clock;
-    }
-    previous_learning_time_ = learning_time;
-    for (std::size_t index = 0; index < raw.values.size(); ++index) {
-        if (index == 0 && activity_window) {
-            travel_runtime_[0].status = activity_window_.status(travel_configs_[0], l0_expansion_weight);
-            const auto center = activity_window_.output_center(learning_time, l0_expansion_weight);
-            travel_runtime_[0].optimized_center = contact_.invert_l0 != frame.direct_l0_inverted ? 1.0 - center : center;
-            continue;
-        }
-        raw[index] = frame.active_axes[index]
-            ? optimize_axis(index, raw[index], travel_profile_key, learning_time, index == 0 ? l0_expansion_weight : 1.0)
-            : 0.5;
-    }
-    auto dynamic_travel = l0_dynamic_travel_config_;
-    dynamic_travel.enabled = dynamic_travel.enabled && travel_configs_[0].enabled
-        && frame.active_axes[0]
-        && travel_runtime_[0].status.state != PreferredTravelState::Disabled
-        && travel_runtime_[0].status.state != PreferredTravelState::Learning;
-    raw[0] = l0_dynamic_travel_.update(raw[0], dynamic_travel, l0_expansion_weight,
-        learning_clock + "|" + travel_profile_key);
-    std::array<PreferredTravelStatus, 6> travel_statuses;
-    for (std::size_t index = 0; index < travel_statuses.size(); ++index) {
-        travel_statuses[index] = travel_runtime_[index].status;
-    }
+    const auto travel_statuses = enhance_axes(raw, frame, travel_profile_key, learning_time,
+        l0_expansion_weight, activity_window, contact_.invert_l0 != frame.direct_l0_inverted,
+        frame.all_contacts ? std::optional<double>{contact_.invert_l0 != frame.direct_l0_inverted ? -axial : axial} : std::nullopt);
     const auto intent = geometry_contact ? auxiliary_axis_hold_.apply(raw, frame.active_axes, rotation_valid,
         learning_time, frame.nominal_interval_us.value_or(20000)) : raw;
     return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw, tune(intent, frame.active_axes, binding_key), travel_statuses,

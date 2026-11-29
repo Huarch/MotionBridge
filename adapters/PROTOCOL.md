@@ -37,6 +37,31 @@ boundary stiffness and bounded speed. It never generates an autonomous wave
 after source loss. Its normalized response is an independent implementation
 inspired by SR6Control v3; it does not move objects in the game.
 
+## Independent body pose for Driven
+
+A participant may additionally declare `drivenPose` with `rootBone`,
+`targetBone`, `upAxis` and `rightAxis`. Both bones are real world poses in that
+participant's `bones` array; their names must differ. Axis values are signed
+`local_x`, `local_y` or `local_z`, with distinct up/right dimensions. A native
+Fallen Doll participant carries the same object in its trailer. The field is
+optional; old consumers may ignore it.
+
+MotionBridge creates a virtual reference in the selected target's root space.
+The initial target defines its center and basis. Configurable reference length
+scales L0; existing lateral/angular ranges scale the other axes. Incremental
+quaternion rotations accumulate angular motion in this initial basis, avoiding
+absolute-angle branch cuts. No virtual actor or bone is sent back to the game.
+`drivenTargetParticipant` selects a body independently of physical reference
+selection. A producer must still enforce experiment/world/ownership/body gates
+and complete-frame boundaries. Missing required body poses stop acceptance.
+
+This source permits single-character Driven and Auto fallback without a real
+shaft/target pair. It reports body motion, not actual contact or toy geometry.
+Standard retains its real-contact route. Auto still requires valid evidence of
+no contact and its configured delay, confirmation and minimum mode duration.
+Without a declared body pose the original pair-based Driven remains compatible;
+a declared but invalid pose cannot silently switch to another reference source.
+
 ## Responsibilities and coordinates
 
 The producer identifies the active action and exact participants, reads their functional bones, and declares contact semantics. The consumer validates a complete sample, resolves its contact, calculates motion, and applies user output settings. Recognition alone does not prove the contact mapping or resulting motion is correct.
@@ -69,7 +94,20 @@ Optional root `contactMapping` supplies `originBone`, `directionBone`, `tipBone`
 
 A reference can instead use `participantSlot`. A target may also declare `participantTag` and/or `catalogId`. Every supplied identity constraint must match. A missing explicitly named target must not be replaced by a different nearby actor. Without explicit identity, priority and distance selection remain available for older producers. A `semantic` label describes the contact; it does not authorize guessing a bone name.
 
-Participant `targetFrames` describes a contact surface using `sourceBone`, `originBone`, `forwardBone`, `leftBone`, and `rightBone`. Supported oriented modes are `plane_normal`, `axis_tangent`, `plane_intersection`, and `foot_surface`. `translationMode: "plane_intersection"` additionally requests surface intersection for translation. These bone references remain native names. Selecting a target must select its corresponding contact frame before motion calculation.
+Participant `targetFrames` describes a contact surface using `sourceBone`, `originBone`, `forwardBone`, `leftBone`, and `rightBone`. Supported oriented modes are `plane_normal`, `axis_tangent`, `plane_intersection`, `foot_surface`, and `hand_surface`. `translationMode: "plane_intersection"` additionally requests surface intersection for translation. These bone references remain native names. Selecting a target must select its corresponding contact frame before motion calculation.
+
+`mode: "hand_surface"` declares an individual `right_hand` or `left_hand`.
+The wrist origin and two actual palm knuckles form a finite triangle; optional
+`contactSegments` adds up to 32 explicit pairs of adjacent finger-bone names.
+Contact is the minimum distance between these bounded regions and the finite
+reference segment. It uses the existing radius and maximum-distance limits.
+Missing declared joints reject the hand candidate. The signal follows the
+stable palm centroid, independently of the closest point used for contact:
+sliding or bending a finger must not pin L0 to a reference endpoint. In
+all-contact mode, palm L0 measures real displacement about its initial offset
+before clipping, at reference-length scale unless the existing preference
+controls request expansion. Explicit calibrated L0 ranges retain priority.
+No action name, fixed world offset or fabricated periodic motion is involved.
 
 `mode: "foot_surface"` opts a declared `right_foot` or `left_foot` into finite area contact. The live ankle origin and the two forefoot landmarks define a bounded triangle; the reference remains a finite shaft segment. Selection, contact admission and translation use the closest point on that triangle, rather than measuring only the ankle pivot. The ankle-to-forward direction and lateral landmarks define foot orientation. Missing or degenerate landmarks reject that candidate; no unbounded plane or enlarged distance limit substitutes for the region. Each foot is independent; a `secondaryOriginBone` or relocated `originMode` is not supported by this mode. Other modes keep their existing signal origins and contact rules. This skeletal approximation is not full mesh collision.
 

@@ -67,6 +67,48 @@ void finite_foot_surface_tests() {
     target.bones["footL"]=bone("footL",target.bones.at("footR").position);
     assert(!MotionEngine::target_geometry(target,spec));
 }
+void finite_hand_surface_tests() {
+    for(const double scale:{.5,1.0,2.0}) {
+        auto sample=frame();auto& target=sample.participants[1];
+        target.bones.clear();target.target_frames.clear();
+        surface(target,"hand","right_hand",{.08,.28,0});
+        target.bones.at("handF").position={.08,.24,0};
+        target.bones.at("handL").position={.08,.24,-.03};
+        target.bones.at("handR").position={.08,.24,.03};
+        target.bones["finger"]=bone("finger",{0,.18,0});
+        auto& spec=target.target_frames.front();spec.mode="hand_surface";
+        spec.contact_segments.push_back({"handL","finger"});
+        for(auto& participant:sample.participants) for(auto& [_,pose]:participant.bones)
+            pose.position={pose.position.x*scale,pose.position.y*scale,pose.position.z*scale};
+        ContactRouter router;MotionEngine engine;double low=1,high=0;
+        for(int i=0;i<240;++i) {
+            const auto next=(.28+.01*std::sin(i*.12))*scale;
+            const auto delta=next-target.bones.at("hand").position.y;
+            for(auto& [_,pose]:target.bones)pose.position.y+=delta;
+            sample.monotonic_time=std::chrono::milliseconds{20+i*20};
+            sample.capture_monotonic_us=sample.monotonic_time.count();
+            const auto routed=router.route(sample,{});
+            assert(routed&&router.status().part=="right_hand"&&router.status().contact);
+            assert(router.status().distance_meters<1e-8);
+            const auto value=engine.process(*routed);
+            assert(value.state==MotionState::Active&&value.contact.contact_valid);
+            // A bent finger admits contact without replacing the moving palm
+            // signal with the nearest reference endpoint (which would stick).
+            assert(value.contact.axial_meters>.2*scale);
+            if(i==0)assert(std::abs(value.raw_axes[0]-.5)<1e-8);
+            low=std::min(low,value.raw_axes[0]);high=std::max(high,value.raw_axes[0]);
+        }
+        assert(high-low>.09&&high-low<.11);
+        const auto geometry=MotionEngine::target_geometry(target,spec);
+        assert(geometry&&geometry->surface_triangle&&geometry->surface_segments.size()==1);
+        target.bones.erase("finger");router.reset();
+        assert(!MotionEngine::target_geometry(target,spec));
+        assert(!router.route(sample,{}));
+        target.bones["finger"]=bone("finger",{0,.18*scale,0});
+        for(auto& [_,pose]:target.bones)pose.position.x+=.5*scale;
+        router.reset();assert(!router.route(sample,{}));
+    }
+}
 void anatomical_entrance_origin_tests() {
     auto shallow=frame();
     auto& target=shallow.participants[1];target.bones.clear();target.target_frames.clear();
@@ -297,6 +339,7 @@ void entrance_surface_ranking_tests() {
 }
 int main() {
     finite_foot_surface_tests();
+    finite_hand_surface_tests();
     anatomical_entrance_origin_tests();
     finite_channel_contact_tests();
     {

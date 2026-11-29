@@ -1,0 +1,14 @@
+{
+  "name": "motionbridge-discord-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Discord server setup bot for the MotionBridge community.",
+  "scripts": {
+    "start": "node index.mjs",
+    "check": "node --check index.mjs"
+  },
+  "dependencies": {
+    "discord.js": "^14.22.0"
+  }
+}

@@ -26,6 +26,8 @@ const QString kLatestReleasePage{QStringLiteral("https://github.com/Huarch/Motio
 
 MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent), pipeline_(new RealtimePipeline) {
     auto ui_settings = motion_bridge_settings();
+    const auto material = ui_settings.value("ui/windowMaterial", "acrylic").toString();
+    if (material == "acrylic" || material == "mica" || material == "none") window_material_ = material;
     display_scale_percent_ = normalize_ui_scale_percent(ui_settings.value("ui/displayScalePercent", 0).toInt());
     startup_display_scale_percent_ = display_scale_percent_;
     pipeline_->moveToThread(&realtime_thread_);
@@ -213,6 +215,15 @@ void MotionBridgeController::refresh_usb_ports() {
 
 void MotionBridgeController::set_theme(const QString& theme) {
     QMetaObject::invokeMethod(pipeline_, "set_theme", Qt::QueuedConnection, Q_ARG(QString, theme));
+}
+
+void MotionBridgeController::set_window_material(const QString& material) {
+    if (material != "acrylic" && material != "mica" && material != "none") return;
+    if (material == window_material_) return;
+    window_material_ = material;
+    auto settings = motion_bridge_settings();
+    settings.setValue("ui/windowMaterial", material);
+    emit windowMaterialChanged();
 }
 
 void MotionBridgeController::set_display_scale_percent(const int percent) {

@@ -22,6 +22,7 @@ struct ContactTargetGeometry {
     bool semantic_contact{};
     std::optional<Vec3> interior;
     std::optional<std::array<Vec3, 3>> surface_triangle;
+    std::vector<std::array<Vec3, 2>> surface_segments;
 };
 
 struct ContactReferenceBasis {
@@ -67,6 +68,10 @@ private:
     [[nodiscard]] double optimize_axis(std::size_t axis, double value, const std::string& profile_key, std::chrono::microseconds now, double expansion_weight = 1.0);
     void reset_axis_travel_live_state(std::size_t axis, const std::string& profile_key);
     void record_axis_turning_point(std::size_t axis, double value, std::chrono::microseconds now);
+    [[nodiscard]] std::array<PreferredTravelStatus, 6> enhance_axes(Axes& raw, const MotionFrame& frame,
+        const std::string& profile_key, std::chrono::microseconds learning_time,
+        double l0_weight, bool activity_window, bool window_inverted = false,
+        std::optional<double> physical_l0 = {});
 
     struct PreferredTravelProfile {
         double center{0.5};

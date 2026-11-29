@@ -80,6 +80,28 @@ std::vector<std::string> contact_target_candidates(const QStringList& confirmed_
     return candidates;
 }
 
+bool valid_driven_pose(const QJsonValue& value) {
+    if(!value.isObject()) return false;
+    const auto pose=value.toObject();
+    for(const auto* key:{"rootBone","targetBone","upAxis","rightAxis"})
+        if(!pose.value(key).isString()||pose.value(key).toString().trimmed().isEmpty()) return false;
+    const auto valid_axis=[](const QString& name) {
+        return name==u"+local_x"||name==u"-local_x"||name==u"+local_y"
+            ||name==u"-local_y"||name==u"+local_z"||name==u"-local_z";
+    };
+    const auto up=pose.value("upAxis").toString(),right=pose.value("rightAxis").toString();
+    return valid_axis(up)&&valid_axis(right)&&up.mid(1)!=right.mid(1)
+        &&pose.value("rootBone").toString()!=pose.value("targetBone").toString();
+}
+
+std::optional<DrivenPoseFrame> driven_pose(const QJsonValue& value) {
+    if(!valid_driven_pose(value)) return {};
+    const auto pose=value.toObject();
+    return DrivenPoseFrame{pose.value("rootBone").toString().trimmed().toStdString(),
+        pose.value("targetBone").toString().trimmed().toStdString(),
+        pose.value("upAxis").toString().toStdString(),pose.value("rightAxis").toString().toStdString()};
+}
+
 QString validate_target_frames(const QJsonValue& value) {
     if (!value.isArray()) return QStringLiteral("Invalid target frames");
     std::unordered_set<std::string> sources;
@@ -87,7 +109,7 @@ QString validate_target_frames(const QJsonValue& value) {
         if (!raw_frame.isObject()) return QStringLiteral("Invalid target frame");
         const auto surface = raw_frame.toObject();
         const auto mode = surface.value("mode").toString();
-        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection" && mode != u"point" && mode != u"foot_surface")
+        if (mode != u"plane_normal" && mode != u"axis_tangent" && mode != u"plane_intersection" && mode != u"point" && mode != u"foot_surface" && mode != u"hand_surface")
             return QStringLiteral("Unknown target frame mode");
         for (const auto* field : {"translationMode", "contactSemantic", "orientationOriginBone", "orientationBone",
                 "orientationUpAxis", "orientationRightAxis", "secondaryOriginBone", "originMode",
@@ -107,6 +129,25 @@ QString validate_target_frames(const QJsonValue& value) {
             &&surface.value("contactSemantic").toString()!=u"left_foot") || !origin_mode.isEmpty()
             || !surface.value("secondaryOriginBone").toString().isEmpty()))
             return QStringLiteral("Foot surface requires individual foot landmarks");
+        if(mode==u"hand_surface" && ((surface.value("contactSemantic").toString()!=u"right_hand"
+            &&surface.value("contactSemantic").toString()!=u"left_hand") || !origin_mode.isEmpty()
+            || !surface.value("secondaryOriginBone").toString().isEmpty()))
+            return QStringLiteral("Hand surface requires individual palm landmarks");
+        if(surface.contains("contactSegments")) {
+            const auto segments=surface.value("contactSegments");
+            if(mode!=u"hand_surface" || !segments.isArray() || segments.toArray().size()>32)
+                return QStringLiteral("Invalid finite hand segments");
+            std::unordered_set<std::string> seen_segments;
+            for(const auto& raw:segments.toArray()) {
+                if(!raw.isArray() || raw.toArray().size()!=2) return QStringLiteral("Invalid hand segment bones");
+                const auto pair=raw.toArray();
+                auto a=pair[0].toString().trimmed().toStdString(),b=pair[1].toString().trimmed().toStdString();
+                if(a.empty() || b.empty() || a==b) return QStringLiteral("Invalid hand segment bones");
+                if(b<a) std::swap(a,b);
+                if(!seen_segments.insert(std::to_string(a.size())+":"+a+b).second)
+                    return QStringLiteral("Duplicate hand segment");
+            }
+        }
         if (!origin_mode.isEmpty() && origin_mode != u"bone" && origin_mode != u"lateral_midpoint")
             return QStringLiteral("Invalid contact origin mode");
         if (surface.contains("originOffsetMeters")) {
@@ -167,7 +208,11 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
             vec3(raw.value("originOffsetMeters")).value_or(Vec3{}),
             raw.value("contactInteriorBone").toString().trimmed().toStdString(),
         };
-        if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection" || frame.mode == "foot_surface")
+        for(const auto& segment:raw.value("contactSegments").toArray()) {
+            const auto pair=segment.toArray();
+            frame.contact_segments.push_back({pair[0].toString().trimmed().toStdString(),pair[1].toString().trimmed().toStdString()});
+        }
+        if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection" || frame.mode == "foot_surface" || frame.mode == "hand_surface")
             && !frame.source_bone.empty() && !frame.origin_bone.empty()
             && !frame.forward_bone.empty() && !frame.left_bone.empty() && !frame.right_bone.empty()) {
             result.push_back(std::move(frame));
@@ -426,6 +471,7 @@ QString validate_public_packet(const QJsonObject& packet) {
         if (!raw.isObject()) return QStringLiteral("Invalid participant");
         const auto participant = raw.toObject();
         if (participant.contains("referenceFrames")&&!valid_reference_frames(participant.value("referenceFrames"))) return QStringLiteral("Invalid reference frames");
+        if (participant.contains("drivenPose")&&!valid_driven_pose(participant.value("drivenPose"))) return QStringLiteral("Invalid Driven pose");
         for (const auto* field : {"role", "skeletonId", "participantTag", "participantSlot", "catalogId"}) {
             if (participant.contains(field) && !participant.value(field).isString())
                 return QStringLiteral("Invalid participant metadata");
@@ -755,6 +801,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     }
     const auto trailer = packet.value("trailer").toObject();
     if (trailer.contains("referenceFrames")&&!valid_reference_frames(trailer.value("referenceFrames"))) {reset_pending_frame();return;}
+    if (trailer.contains("drivenPose")&&!valid_driven_pose(trailer.value("drivenPose"))) {reset_pending_frame();return;}
     if (trailer.contains("contactSelection")&&trailer.value("contactSelection").toString()!=u"all") {reset_pending_frame();return;}
     if (trailer.value("contactSelection").toString()==u"all"&&!trailer.value("contactPairs").toArray().isEmpty()) {reset_pending_frame();return;}
     if (trailer.contains("hanimePhase") && !trailer.value("hanimePhase").isString()) { reset_pending_frame(); return; }
@@ -862,6 +909,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     }
     apply_axis_fallback(participant, direct_geometry);
     participant.reference_frames=reference_contact_frames(trailer.value("referenceFrames"));
+    participant.driven_pose=driven_pose(trailer.value("drivenPose"));
     if (pending_explicit_boundary_) {
         const auto index = packet.value("frameIndex").toInt(-1);
         if (participant.stable_key.empty() || !pending_seen_keys_.insert(participant.stable_key).second
@@ -1028,6 +1076,7 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
         participant.participant_slot = raw.value("participantSlot").toString().toStdString();
         participant.target_frames = target_contact_frames(raw.value("targetFrames"));
         participant.reference_frames=reference_contact_frames(raw.value("referenceFrames"));
+        participant.driven_pose=driven_pose(raw.value("drivenPose"));
         for (const auto& raw_bone : raw.value("bones").toArray()) {
             const auto bone = raw_bone.toObject();
             const auto name = bone.value("name").toString();

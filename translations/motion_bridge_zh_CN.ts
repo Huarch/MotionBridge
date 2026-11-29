@@ -125,13 +125,13 @@
     </message>
     <message>
         <location filename="../qml/AxisCard.qml" line="590"/>
-        <source>Maps the learned endpoints to this interval. Dynamic variation smoothly changes L0 depth and range over eight game cycles.</source>
-        <translation>将识别到的端点映射到此区间；动态变化按八个游戏往复平滑改变 L0 的深浅与幅度。</translation>
+        <source>Expands small strokes toward this interval using measured travel. Gain limits may keep them smaller; extra motion can use the remaining travel. Dynamic variation follows eight source cycles.</source>
+        <translation>根据实测行程将小幅动作向此区间放大。增益限制可能使行程小于偏好区间；额外动作仍可使用剩余行程。动态变化跟随八个源动作周期。</translation>
     </message>
     <message>
         <location filename="../qml/AxisCard.qml" line="539"/>
-        <source>Maps the learned stable endpoints to this preferred interval. Extra motion keeps the remaining headroom.</source>
-        <translation>将识别到的稳定端点映射到偏好区间，额外动作继续使用剩余余量。</translation>
+        <source>Expands small stable movements toward this preferred interval. Extra motion can use the remaining travel.</source>
+        <translation>将稳定的小幅动作向此偏好区间放大。额外动作仍可使用剩余行程。</translation>
     </message>
     <message>
         <location filename="../qml/AxisCard.qml" line="591"/>
@@ -279,18 +279,18 @@
     <message>
         <location filename="../src/app/fallen_doll_input.cpp" line="200"/>
         <location filename="../src/app/fallen_doll_input.cpp" line="206"/>
-        <source>Fallen Doll stream connected</source>
-        <translation>Fallen Doll 数据流已连接</translation>
+        <source>Motion stream connected</source>
+        <translation>动作数据流已连接</translation>
     </message>
     <message>
         <location filename="../src/app/fallen_doll_input.cpp" line="163"/>
-        <source>Waiting for Fallen Doll bone stream</source>
-        <translation>正在等待 Fallen Doll 骨骼数据流</translation>
+        <source>Waiting for motion stream</source>
+        <translation>正在等待动作数据流</translation>
     </message>
     <message>
         <location filename="../src/app/fallen_doll_input.cpp" line="207"/>
-        <source>Waiting for fresh Fallen Doll bone frames</source>
-        <translation>正在等待新的 Fallen Doll 骨骼数据帧</translation>
+        <source>Waiting for fresh motion frames</source>
+        <translation>正在等待新的动作数据帧</translation>
     </message>
     <message>
         <location filename="../src/app/fallen_doll_input.cpp" line="169"/>
@@ -705,6 +705,227 @@
         <translation>窗口始终置顶</translation>
     </message>
 
+    <message>
+        <location filename="../qml/Main.qml" line="14" />
+        <source>MotionBridge</source>
+        <translation>MotionBridge</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="21" />
+        <source>Overview</source>
+        <translation>运行概览</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="21" />
+        <source>Motion source</source>
+        <translation>动作来源</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="21" />
+        <source>Axis tuning</source>
+        <translation>轴调节</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="70" />
+        <location filename="../qml/Main.qml" line="169" />
+        <source>Display settings</source>
+        <translation>显示设置</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="71" />
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="72" />
+        <source>Maximize or restore</source>
+        <translation>最大化或还原</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="73" />
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="90" />
+        <source>Stream</source>
+        <translation>数据流</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="90" />
+        <source>Online</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="90" />
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="91" />
+        <source>Motion</source>
+        <translation>动作</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="92" />
+        <source>Output</source>
+        <translation>输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="92" />
+        <source>Enabled</source>
+        <translation>已启用</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="92" />
+        <source>Connecting</source>
+        <translation>连接中</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="92" />
+        <source>Not enabled</source>
+        <translation>未启用</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="97" />
+        <source>Stop output</source>
+        <translation>停止输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="97" />
+        <source>Enable output</source>
+        <translation>启用输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="98" />
+        <source>Center &amp; disarm</source>
+        <translation>归位并停用</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="124" />
+        <source>3D preview ↗</source>
+        <translation>3D 预览 ↗</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="149" />
+        <source>Game input online</source>
+        <translation>已收到游戏数据</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="149" />
+        <source>Waiting for game input</source>
+        <translation>等待游戏输入</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="150" />
+        <source>No transport selected</source>
+        <translation>未选择连接方式</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="150" />
+        <source>Output enabled</source>
+        <translation>输出已启用</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="150" />
+        <source>Output not enabled</source>
+        <translation>输出未启用</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="171" />
+        <source>Close settings</source>
+        <translation>关闭设置</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="175" />
+        <source>Appearance</source>
+        <translation>外观</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="176" />
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="176" />
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="179" />
+        <source>Restart MotionBridge to apply the new scale.</source>
+        <translation>重启 MotionBridge 后应用新的缩放比例。</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="184" />
+        <source>Download update</source>
+        <translation>下载更新</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="184" />
+        <source>Checking…</source>
+        <translation>检查中…</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="23" />
+        <source>Live motion and output status</source>
+        <translation>实时动作与输出状态</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="23" />
+        <source>Choose participants and how motion is generated</source>
+        <translation>选择参与角色与动作生成方式</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="23" />
+        <source>Tune one axis while keeping all six in view</source>
+        <translation>保留六轴概览，专注调整当前轴</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="23" />
+        <source>Connect a device and manage output timing</source>
+        <translation>连接设备并调整输出时序</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="197" />
+        <source>Window material</source>
+        <translation>窗口材质</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="201" />
+        <source>Acrylic</source>
+        <translation>亚克力</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="201" />
+        <source>Mica</source>
+        <translation>云母</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="201" />
+        <source>Solid</source>
+        <translation>实色</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="208" />
+        <source>Transparency is unavailable. A solid background is being used.</source>
+        <translation>透明效果当前不可用，已使用实色背景。</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="22" />
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="23" />
+        <source>Personalize MotionBridge</source>
+        <translation>个性化与应用设置</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="109" />
+        <source>Toggle navigation</source>
+        <translation>展开或收起导航</translation>
+    </message>
 </context>
 <context>
     <name>MotionBridgeController</name>
@@ -785,6 +1006,11 @@
         <location filename="../qml/OsrPreview.qml" line="543"/>
         <source>Left/MMB orbit · Shift+MMB/right pan · Wheel zoom · Double-click reset</source>
         <translation>左键/中键旋转 · Shift+中键/右键平移 · 滚轮缩放 · 双击复位</translation>
+    </message>
+    <message>
+        <location filename="../qml/OsrPreview.qml" line="496" />
+        <source>3D rendering is unavailable with software display mode.</source>
+        <translation>当前显示模式无法呈现 3D 模型。</translation>
     </message>
 </context>
 <context>
@@ -962,6 +1188,986 @@
     <message>
         <source>Boundary strength</source>
         <translation>边界强度</translation>
+    </message>
+    <message>
+        <source>Body motion</source>
+        <translation>身体动作</translation>
+    </message>
+    <message>
+        <source>Body pose unavailable</source>
+        <translation>身体姿态不可用</translation>
+    </message>
+    <message>
+        <source>Selected body unavailable</source>
+        <translation>所选角色不可用</translation>
+    </message>
+    <message>
+        <source>Driven character</source>
+        <translation>Driven 角色</translation>
+    </message>
+    <message>
+        <source>Virtual reference length (cm)</source>
+        <translation>虚拟参考长度（厘米）</translation>
+    </message>
+    <message>
+        <source>Driven follows body motion using a virtual reference. It does not indicate physical contact.</source>
+        <translation>Driven 使用虚拟参考跟随身体动作，此状态不表示实际接触。</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>不可用</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自动选择</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="12" />
+        <source>Driving strategy</source>
+        <translation>驱动策略</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="55" />
+        <source>Use physical contact to produce motion.</source>
+        <translation>根据实际接触产生动作信号。</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="56" />
+        <source>Follow body movement using a virtual reference. This does not indicate physical contact.</source>
+        <translation>使用虚拟参考跟随身体运动，此模式不表示实际接触。</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="57" />
+        <source>Use contact motion when available, then switch to body following after the configured delay.</source>
+        <translation>有接触时使用接触动作，无接触后按设定时间切换至身体跟随。</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="63" />
+        <source>Standard reference participant</source>
+        <translation>标准模式参考角色</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="87" />
+        <source>Current route</source>
+        <translation>当前通路</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="98" />
+        <source>Contact recognition</source>
+        <translation>接触识别</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="139" />
+        <source>Advanced source settings</source>
+        <translation>高级来源设置</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="172" />
+        <source>Additional start-distance limit</source>
+        <translation>额外启动距离限制</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="175" />
+        <source>Start distance (cm)</source>
+        <translation>启动距离（cm）</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="178" />
+        <source>This extra output gate is separate from contact recognition distance.</source>
+        <translation>此项是额外的输出门控，与接触识别距离分别设置。</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="104" />
+        <source>Entrances</source>
+        <translation>入口</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="105" />
+        <source>Hands</source>
+        <translation>手部</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="106" />
+        <source>Feet</source>
+        <translation>脚部</translation>
+    </message>
+    <message>
+        <location filename="../qml/ContactControl.qml" line="107" />
+        <source>Breasts</source>
+        <translation>胸部</translation>
+    </message>
+</context>
+<context>
+    <name>AxesPage</name>
+    <message>
+        <location filename="../qml/AxesPage.qml" line="23" />
+        <source>Axis tuning</source>
+        <translation>轴调节</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxesPage.qml" line="25" />
+        <source>All axes visible · one axis at a time</source>
+        <translation>六轴概览 · 单轴编辑</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxesPage.qml" line="55" />
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxesPage.qml" line="55" />
+        <source>Gain %1×</source>
+        <translation>增益 %1 倍</translation>
+    </message>
+</context>
+<context>
+    <name>AxisEditor</name>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="27" />
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="28" />
+        <source>Measuring travel</source>
+        <translation>测量行程中</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="29" />
+        <source>Gain limited · %1×</source>
+        <translation>增益受限 · %1 倍</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="30" />
+        <source>Active · %1×</source>
+        <translation>已启用 · %1 倍</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="38" />
+        <source>Output this axis</source>
+        <translation>输出此轴</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="43" />
+        <source>Basic</source>
+        <translation>基础</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="43" />
+        <source>Travel enhancement</source>
+        <translation>行程增强</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="43" />
+        <source>Protection</source>
+        <translation>保护</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="59" />
+        <source>Motion gain</source>
+        <translation>动作增益</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="75" />
+        <source>Device output range</source>
+        <translation>设备输出范围</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="81" />
+        <source>Minimum position (%)</source>
+        <translation>最小位置（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="91" />
+        <source>Maximum position (%)</source>
+        <translation>最大位置（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="100" />
+        <source>Reverse direction</source>
+        <translation>反转方向</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="101" />
+        <source>Output range sets device boundaries. Preferred travel is configured separately.</source>
+        <translation>输出范围用于约束设备边界，偏好行程在独立页面设置。</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="106" />
+        <source>Enable preferred travel</source>
+        <translation>启用偏好行程</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="112" />
+        <source>Preferred start (%)</source>
+        <translation>偏好起点（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="117" />
+        <source>Preferred end (%)</source>
+        <translation>偏好终点（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="123" />
+        <source>Small strokes expand toward this interval. Gain limits can leave them smaller; extra movement can go beyond it.</source>
+        <translation>小行程向偏好区间放大。增益上限可能使行程小于该区间；额外动作仍可超出偏好区间。</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="129" />
+        <source>Dynamic variation</source>
+        <translation>动态变化</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="132" />
+        <source>Variation strength (%)</source>
+        <translation>变化强度（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="141" />
+        <source>Remeasure</source>
+        <translation>重新测量</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="143" />
+        <source>Automatic enhancement is applied before motion gain.</source>
+        <translation>自动增强先于动作增益生效。</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="150" />
+        <source>Return position (%)</source>
+        <translation>归位位置（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="153" />
+        <source>Used during return, before live motion, and while this axis is disabled.</source>
+        <translation>用于归位、实时动作开始之前，以及此轴停用期间。</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="155" />
+        <source>Enable speed limit</source>
+        <translation>启用速度限制</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="158" />
+        <source>Maximum travel per second</source>
+        <translation>每秒最大行程</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="62" />
+        <source>Scale motion before applying device limits.</source>
+        <translation>先调整动作幅度，再应用设备限制。</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisEditor.qml" line="97" />
+        <source>Preferred travel interval</source>
+        <translation>偏好行程区间</translation>
+    </message>
+</context>
+<context>
+    <name>DevicePage</name>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="19" />
+        <source>Device connection</source>
+        <translation>设备连接</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="24" />
+        <source>Connection method</source>
+        <translation>连接方式</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="28" />
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="40" />
+        <source>Serial port</source>
+        <translation>串口</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="49" />
+        <source>Select a serial port</source>
+        <translation>选择串口</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="52" />
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="60" />
+        <source>Device address</source>
+        <translation>设备地址</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="65" />
+        <source>Port</source>
+        <translation>端口</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="76" />
+        <source>UDP can send commands but cannot confirm whether the remote device is online.</source>
+        <translation>UDP 可以发送指令，但无法确认远端设备是否在线。</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="79" />
+        <source>Intiface server</source>
+        <translation>Intiface 服务器</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="81" />
+        <source>Connect your devices in Intiface Central first, then enable output here.</source>
+        <translation>请先在 Intiface Central 连接设备，再在此启用输出。</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="83" />
+        <source>Reconnect after an unexpected disconnect</source>
+        <translation>意外断开后自动重连</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="84" />
+        <source>Only resumes output you already enabled. Stopping output cancels reconnection.</source>
+        <translation>仅恢复此前已启用的输出；手动停止输出会取消重连。</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="91" />
+        <source>Output timing and startup protection</source>
+        <translation>输出时序与启动保护</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="96" />
+        <source>Output rate (Hz)</source>
+        <translation>输出频率（Hz）</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="100" />
+        <source>Soft start</source>
+        <translation>软启动</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="103" />
+        <source>Soft start duration (ms)</source>
+        <translation>软启动时间（ms）</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="109" />
+        <source>Automatic target arrival time</source>
+        <translation>自动设置目标到达时间</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="112" />
+        <source>Target arrival time (ms)</source>
+        <translation>目标到达时间（ms）</translation>
+    </message>
+    <message>
+        <location filename="../qml/DevicePage.qml" line="115" />
+        <source>For timed-position linear devices through Intiface. Automatic follows the dedicated output clock; manual timing can soften movement but adds delay.</source>
+        <translation>用于通过 Intiface 控制的定时位置线性设备。自动模式跟随专用输出时钟；手动设置可以柔化动作，但会增加延迟。</translation>
+    </message>
+</context>
+<context>
+    <name>PreviewWindow</name>
+    <message>
+        <location filename="../qml/PreviewWindow.qml" line="15" />
+        <source>3D preview</source>
+        <translation>3D 预览</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewWindow.qml" line="48" />
+        <source>SR6 / OSR preview</source>
+        <translation>SR6 / OSR 预览</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewWindow.qml" line="51" />
+        <source>Always on top</source>
+        <translation>窗口始终置顶</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewWindow.qml" line="54" />
+        <source>Close preview</source>
+        <translation>关闭预览</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewWindow.qml" line="65" />
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+</context>
+<context>
+    <name>RuntimePage</name>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="23" />
+        <source>Detected participant</source>
+        <translation>已识别角色</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="23" />
+        <source>Waiting for data</source>
+        <translation>等待数据</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="32" />
+        <source>Overview</source>
+        <translation>运行概览</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="34" />
+        <source>3D preview</source>
+        <translation>3D 预览</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="38" />
+        <source>Strategy: %1</source>
+        <translation>策略：%1</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="39" />
+        <source>Current: %1</source>
+        <translation>当前：%1</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="40" />
+        <source>Contact not identified</source>
+        <translation>尚未识别接触</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="51" />
+        <source>Axis</source>
+        <translation>轴</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="52" />
+        <source>Device target</source>
+        <translation>设备目标</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="53" />
+        <source>Motion signal</source>
+        <translation>动作信号</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="54" />
+        <source>Target</source>
+        <translation>目标</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="69" />
+        <source>Output off</source>
+        <translation>此轴已停用</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="81" />
+        <source>Targets show the commands prepared for the device, not measured hardware positions.</source>
+        <translation>目标值代表准备发送给设备的指令，不代表硬件实际位置反馈。</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="84" />
+        <source>Motion source</source>
+        <translation>动作来源</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="85" />
+        <source>Tune axes</source>
+        <translation>调节动作</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="95" />
+        <source>Current route</source>
+        <translation>当前通路</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="96" />
+        <source>Reference participant</source>
+        <translation>参考角色</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="98" />
+        <source>Target participant</source>
+        <translation>目标角色</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="100" />
+        <source>Contact status</source>
+        <translation>接触状态</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="103" />
+        <source>Body following · no contact implied</source>
+        <translation>身体跟随 · 不表示实际接触</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="104" />
+        <source>Contact detected</source>
+        <translation>已检测到接触</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="107" />
+        <source>Device output</source>
+        <translation>设备输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="108" />
+        <source>No transport selected</source>
+        <translation>未选择连接方式</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="110" />
+        <source>Connection settings →</source>
+        <translation>连接设置 →</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="50" />
+        <source>Linear axes</source>
+        <translation>平移轴</translation>
+    </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="50" />
+        <source>Rotation axes</source>
+        <translation>旋转轴</translation>
+    </message>
+</context>
+<context>
+    <name>SmartLimitEditor</name>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="19" />
+        <source>Axis-linked limit</source>
+        <translation>轴联动限制</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="26" />
+        <source>Driver axis</source>
+        <translation>驱动轴</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="31" />
+        <source>Limit mode</source>
+        <translation>限制方式</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="32" />
+        <source>Target value</source>
+        <translation>目标值</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="32" />
+        <source>Speed</source>
+        <translation>速度</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="37" />
+        <source>Target position (%)</source>
+        <translation>目标位置（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="40" />
+        <source>Driver position → allowed motion. Drag either point or edit its values.</source>
+        <translation>驱动轴位置 → 允许的运动量。可拖动端点或编辑数值。</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="98" />
+        <source>Start input (%)</source>
+        <translation>起点输入（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="98" />
+        <source>Start allowance (%)</source>
+        <translation>起点允许运动（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="98" />
+        <source>End input (%)</source>
+        <translation>终点输入（%）</translation>
+    </message>
+    <message>
+        <location filename="../qml/SmartLimitEditor.qml" line="98" />
+        <source>End allowance (%)</source>
+        <translation>终点允许运动（%）</translation>
+    </message>
+</context>
+<context>
+    <name>SourcePage</name>
+    <message>
+        <location filename="../qml/SourcePage.qml" line="16" />
+        <source>Motion source</source>
+        <translation>动作来源</translation>
+    </message>
+</context>
+<context>
+    <name>WorkbenchText</name>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="3" />
+        <source>Stroke</source>
+        <translation>行程</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="3" />
+        <source>Surge</source>
+        <translation>前后</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="3" />
+        <source>Sway</source>
+        <translation>左右</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="3" />
+        <source>Twist</source>
+        <translation>扭转</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="3" />
+        <source>Roll</source>
+        <translation>侧倾</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="3" />
+        <source>Pitch</source>
+        <translation>俯仰</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="6" />
+        <source>Active</source>
+        <translation>运行中</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="7" />
+        <source>Releasing</source>
+        <translation>释放中</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="8" />
+        <source>Acquiring</source>
+        <translation>识别中</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="9" />
+        <source>Unmapped</source>
+        <translation>未映射</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="10" />
+        <source>Fault</source>
+        <translation>异常</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="11" />
+        <source>Idle</source>
+        <translation>待机</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Vaginal</source>
+        <translation>阴道</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Anal</source>
+        <translation>肛门</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Mouth</source>
+        <translation>口部</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Right hand</source>
+        <translation>右手</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Left hand</source>
+        <translation>左手</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Right foot</source>
+        <translation>右脚</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Left foot</source>
+        <translation>左脚</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Right breast</source>
+        <translation>右胸</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Left breast</source>
+        <translation>左胸</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Body motion</source>
+        <translation>身体动作</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="16" />
+        <source>Both feet</source>
+        <translation>双脚</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="21" />
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="22" />
+        <source>Driven</source>
+        <translation>跟随驱动</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="23" />
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="24" />
+        <location filename="../qml/WorkbenchText.js" line="30" />
+        <source>Action-mapped stream</source>
+        <translation>按动作映射的数据流</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="25" />
+        <location filename="../qml/WorkbenchText.js" line="37" />
+        <source>Waiting for data</source>
+        <translation>等待数据</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="28" />
+        <source>Waiting for local participants</source>
+        <translation>等待本次实验的角色实例</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="31" />
+        <source>Contact data incomplete</source>
+        <translation>接触数据不完整</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="32" />
+        <source>Outside distance limit</source>
+        <translation>超出响应距离</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="33" />
+        <source>Body pose unavailable</source>
+        <translation>身体姿态不可用</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="34" />
+        <source>Selected body unavailable</source>
+        <translation>所选角色不可用</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="35" />
+        <source>Waiting for contact</source>
+        <translation>等待接触</translation>
+    </message>
+    <message>
+        <location filename="../qml/WorkbenchText.js" line="36" />
+        <source>Contact detected</source>
+        <translation>已检测到接触</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="18" />
+        <source>Personalization</source>
+        <translation>个性化</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="21" />
+        <source>Appearance</source>
+        <translation>外观</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="21" />
+        <source>Choose light or dark colors.</source>
+        <translation>选择适合当前环境的明暗配色。</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="24" />
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="24" />
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="30" />
+        <source>Window material</source>
+        <translation>窗口材质</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="31" />
+        <source>Choose the window background.</source>
+        <translation>选择窗口背景的材质。</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="31" />
+        <source>Transparency is unavailable. A solid background is being used.</source>
+        <translation>透明效果当前不可用，已使用实色背景。</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="34" />
+        <source>Acrylic</source>
+        <translation>亚克力</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="34" />
+        <source>Mica</source>
+        <translation>云母</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="39" />
+        <source>Language and scale</source>
+        <translation>语言与缩放</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="42" />
+        <source>Language</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="42" />
+        <source>Changes take effect immediately.</source>
+        <translation>更改后立即生效。</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="45" />
+        <location filename="../qml/SettingsPage.qml" line="55" />
+        <source>Follow system</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="52" />
+        <source>Display scale</source>
+        <translation>显示缩放</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="52" />
+        <source>Restart MotionBridge to apply a new scale.</source>
+        <translation>更改缩放后，重启 MotionBridge 生效。</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="60" />
+        <source>About</source>
+        <translation>关于</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="67" />
+        <source>Download update</source>
+        <translation>下载更新</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="67" />
+        <source>Checking…</source>
+        <translation>检查中…</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="67" />
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Opaque window and panels.</source>
+        <translation>不透明窗口与实体面板。</translation>
+    </message>
+</context>
+<context>
+    <name>PreviewPanel</name>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="26" />
+        <source>Receiving motion</source>
+        <translation>接收动作数据</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="26" />
+        <source>Waiting for game input</source>
+        <translation>等待游戏输入</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="33" />
+        <source>3D</source>
+        <translation>3D</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="33" />
+        <source>Front</source>
+        <translation>正面</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="33" />
+        <source>Side</source>
+        <translation>侧面</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="33" />
+        <source>Top</source>
+        <translation>顶面</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="47" />
+        <source>Zoom out</source>
+        <translation>缩小</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="48" />
+        <source>Zoom in</source>
+        <translation>放大</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="49" />
+        <source>Reset view</source>
+        <translation>重置视角</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="50" />
+        <source>Reference grid</source>
+        <translation>参考网格</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="89" />
+        <source>Device targets · not physical position feedback</source>
+        <translation>设备目标 · 非实际位置反馈</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="90" />
+        <source>Output enabled</source>
+        <translation>输出已启用</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="90" />
+        <source>Output not enabled</source>
+        <translation>输出未启用</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="92" />
+        <source>Drag to orbit · Wheel to zoom</source>
+        <translation>拖动旋转 · 滚轮缩放</translation>
+    </message>
+    <message>
+        <location filename="../qml/PreviewPanel.qml" line="92" />
+        <source>Drag to orbit · Right drag to pan · Wheel to zoom</source>
+        <translation>拖动旋转 · 右键平移 · 滚轮缩放</translation>
+    </message>
+</context>
+<context>
+    <name>WorkbenchChoiceBox</name>
+    <message>
+        <source>Unavailable</source>
+        <translation>无可用选项</translation>
     </message>
 </context>
 </TS>

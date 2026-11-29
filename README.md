@@ -65,7 +65,15 @@ After installing the isolated Qt/MinGW toolchain, create a tested portable direc
 .\tools\Build-MotionBridge.ps1 -Portable
 ```
 
-It uses `windeployqt` to copy the Qt runtime beside the executable. The output stays under the ignored `dist/` folder.
+The Release-only package is generated as `dist/MotionBridge-portable/MotionBridge.exe`
+and `dist/MotionBridge-portable.zip`. It embeds the required dynamic Qt runtime,
+which is extracted once into `cache/runtime` beside the entry point and reused.
+Settings stay in `config/motion-bridge.ini`; carry `config` when moving the app
+and replace only the EXE when updating. The runtime cache is refreshed in place
+on upgrades, so old runtime versions do not accumulate. Close the app before
+deleting `cache` or updating. Documentation and licenses live in the runtime's
+`docs` folder. `MotionBridge.exe --extract-runtime` prepares the cache without
+starting the app, allowing replacement of the dynamically linked Qt libraries.
 
 ## Output safety
 

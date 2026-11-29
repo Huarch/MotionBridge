@@ -64,6 +64,9 @@ struct TargetContactFrame {
     // channel from the physical opening to this point; signal origin stays
     // at the opening. Never infer an inner landmark from its bone name.
     std::string contact_interior_bone;
+    // Explicit finite finger-bone segments supplement a palm triangle. They
+    // affect contact only; the signal follows the stable palm centroid.
+    std::vector<std::array<std::string, 2>> contact_segments;
 };
 
 struct BodyReferencePlane {
@@ -85,6 +88,15 @@ struct ReferenceContactFrame {
     std::optional<double> fallback_length_meters;
 };
 
+// Adapter-declared real bones for an independent computational reference.
+// No actor, synthetic bone or contact claim is added to the game stream.
+struct DrivenPoseFrame {
+    std::string root_bone;
+    std::string target_bone;
+    std::string up_axis;
+    std::string right_axis;
+};
+
 struct Participant {
     std::string stable_key;
     std::string role;
@@ -97,6 +109,7 @@ struct Participant {
     std::string catalog_id;
     std::string participant_slot;
     std::vector<ReferenceContactFrame> reference_frames;
+    std::optional<DrivenPoseFrame> driven_pose;
 };
 
 // A game adapter may provide a verified body plane with native bone names.
@@ -149,6 +162,7 @@ struct MotionFrame {
     std::string contact_route_key;
     // Internal solver result; never accepted directly from a wire packet.
     std::optional<std::array<double,6>> driven_axes;
+    std::optional<double> driven_reference_length_meters;
 };
 
 struct Axes {

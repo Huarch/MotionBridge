@@ -22,7 +22,10 @@ QSettings motion_bridge_settings(const QString& application_directory) {
         return QSettings(settings_path, QSettings::IniFormat);
     }
 
-    const auto directory = QDir(resolved_application_directory).filePath("config");
+    // The single-file launcher extracts dependencies into cache/runtime, while
+    // user settings remain beside the portable entry point across upgrades.
+    const auto portable_root = qEnvironmentVariable("MOTIONBRIDGE_PORTABLE_ROOT");
+    const auto directory = QDir(portable_root.isEmpty() ? resolved_application_directory : portable_root).filePath("config");
     const auto path = QDir(directory).filePath("motion-bridge.ini");
     const auto legacy_portable_path = QDir(directory).filePath("companion.ini");
     QDir().mkpath(directory);

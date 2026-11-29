@@ -24,3 +24,11 @@ config/
 # Local Discord bot credentials and dependencies
 .discord.env
 tools/discord-bot/node_modules/
+
+# Local game extracts and upstream project inputs
+Engine/
+FallenDoll/
+
+# Analysis, staging and release work products
+outputs/
+work/
