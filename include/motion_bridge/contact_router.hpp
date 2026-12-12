@@ -1,5 +1,5 @@
 #pragma once
-#include "motion_bridge/types.hpp"
+#include "motion_bridge/motion_engine.hpp"
 #include "motion_bridge/virtual_reference.hpp"
 #include <unordered_map>
 
@@ -32,13 +32,18 @@ class ContactRouter {
 public:
     void configure(ContactRoutingConfig config, DrivenConfig driven = {});
     void reset();
+    // Clear timing and pose history without releasing the current actor pair.
+    void reset_tracking();
     [[nodiscard]] std::optional<MotionFrame> route(const MotionFrame& frame, const ContactConfig& contact);
     [[nodiscard]] const ContactRoutingStatus& status() const { return status_; }
     [[nodiscard]] const ContactRoutingConfig& config() const { return config_; }
     [[nodiscard]] const DrivenConfig& driven_config() const { return driven_config_; }
 private:
-    void reset_tracking();
-    struct History { double axial{}; double activity{}; std::chrono::microseconds time{}; };
+    struct History {
+        double axial{}, activity{};
+        std::chrono::microseconds time{};
+        ContactAngleHistory orientation;
+    };
     ContactRoutingConfig config_;
     DrivenConfig driven_config_;
     ContactRoutingStatus status_;

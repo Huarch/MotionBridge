@@ -28,6 +28,27 @@ struct ContactTargetGeometry {
 struct ContactReferenceBasis {
     Vec3 right;
     Vec3 forward;
+    std::optional<Vec3> plane_normal;
+};
+
+struct ContactReferenceGeometry {
+    Vec3 origin, axis;
+    double length;
+    ContactReferenceBasis basis;
+};
+
+struct ContactProbe {
+    Vec3 delta;
+    double axial{}, distance{}, ranking_distance{}, alignment{1.0};
+    bool contact_valid{}, semantic_contact{};
+    std::array<double, 3> degrees{};
+};
+
+// Only the physical orientation branch survives between candidate probes.
+struct ContactAngleHistory {
+    std::string binding;
+    std::optional<std::array<double, 3>> degrees;
+    std::chrono::microseconds time{};
 };
 
 class MotionEngine {
@@ -49,6 +70,11 @@ public:
 
     [[nodiscard]] EngineSnapshot process(const MotionFrame& frame);
     [[nodiscard]] EngineSnapshot process_missing(std::chrono::microseconds now);
+    // A candidate needs no frame, tuning or learning state. Only legacy
+    // Driven requests continuous rotation measurements via history.
+    [[nodiscard]] static std::optional<ContactProbe> probe_contact(const ContactReferenceGeometry& reference,
+        const Participant& owner, const TargetContactFrame& surface, const ContactConfig& config,
+        const std::string& target_right_axis, std::chrono::microseconds now, ContactAngleHistory* history = nullptr);
     // Pure geometry shared by selection and signal generation. These calls
     // do not tune, learn, retain a target or update the device safety state.
     [[nodiscard]] static std::optional<ContactTargetGeometry> target_geometry(
@@ -58,7 +84,8 @@ public:
     [[nodiscard]] static Vec3 contact_point(const ContactTargetGeometry& target,
         Vec3 reference_origin, Vec3 reference_axis, double reference_length);
     [[nodiscard]] static std::optional<ContactReferenceBasis> reference_basis(
-        const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config);
+        const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config,
+        const ReferenceContactFrame* spec = nullptr);
 
 private:
     void reset_live_binding_state();
@@ -70,7 +97,7 @@ private:
     void record_axis_turning_point(std::size_t axis, double value, std::chrono::microseconds now);
     [[nodiscard]] std::array<PreferredTravelStatus, 6> enhance_axes(Axes& raw, const MotionFrame& frame,
         const std::string& profile_key, std::chrono::microseconds learning_time,
-        double l0_weight, bool activity_window, bool window_inverted = false,
+        double l0_weight, bool activity_window,
         std::optional<double> physical_l0 = {});
 
     struct PreferredTravelProfile {
@@ -99,12 +126,10 @@ private:
     std::array<AxisTuning, 6> tuning_{};
     std::optional<EngineSnapshot> last_valid_;
     std::chrono::microseconds last_valid_time_{};
-    std::string angle_binding_key_;
+    ContactAngleHistory orientation_;
     std::optional<double> twist_baseline_;
     std::optional<double> roll_baseline_;
     std::optional<double> pitch_baseline_;
-    std::optional<std::array<double, 3>> contact_angles_;
-    std::chrono::microseconds contact_angles_time_{};
     // Gain expands an animation about its observed neutral position, rather
     // than the arbitrary global 0.5.  The envelope is reset only when the
     // reference/target/action binding changes, so it cannot drift while a
@@ -115,6 +140,7 @@ private:
     std::array<bool, 6> gain_envelope_valid_{};
     std::array<PreferredTravelConfig, 6> travel_configs_{};
     std::array<PreferredTravelRuntime, 6> travel_runtime_{};
+    bool l0_inverted_{};
     StrokePhaseTracker stroke_phase_tracker_;
     AuxiliaryAxisHold auxiliary_axis_hold_;
     ActivityWindow activity_window_;

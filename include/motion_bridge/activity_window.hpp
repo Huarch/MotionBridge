@@ -15,6 +15,8 @@ class ActivityWindow {
 public:
     void reset() { *this = {}; }
 
+    // value and initial_center share one direction-calibrated metre coordinate.
+    // output_center and the preferred interval are already in output space.
     double update(double value, double reference_length, const std::string& key,
                   std::chrono::microseconds now, const PreferredTravelConfig& config,
                   double expansion_weight = 1.0, bool normalize_observed_range = false,
@@ -28,10 +30,8 @@ public:
             initial_span_ = std::max(reference_length, 0.01);
             from_center_ = center_ = initial_center.value_or(value);
             initial_center_ = center_;
-            anchor_ = extremum_ = value; extremum_time_ = now;
             from_span_ = span_ = initial_span_;
             from_natural_span_ = natural_span_ = initial_span_;
-            window_started_ = now; window_low_ = window_high_ = value;
         }
         if (previous_config_ && learned_
             && (previous_config_->enabled != config.enabled
@@ -42,12 +42,55 @@ public:
             // Start from the current mapping rather than waiting for a turn.
             set_window(center_, observed_travel_, now, config, true);
         }
+        if (expansion_weight < 0.95) {
+            // Do not join turns across a rotation-dominant interval. Keep
+            // the learned mapping and any transition already in progress.
+            previous_value_.reset();
+            direction_ = 0;
+            last_turn_.reset(); last_turn_time_.reset();
+            half_strokes_.clear(); window_turns_ = 0;
+            if (!learned_) stable_count_ = 0;
+        } else {
+            observe(value, now, config);
+        }
+        previous_config_ = config;
+        previous_time_ = now;
+        const auto [center, span] = mapping(now);
+        // Source normalization is independent of preferred device travel.
+        // Rotation-dominant motion still blends back to physical scale.
+        const auto natural_center = adaptive_ && !normalize_observed_ ? initial_center_ : center;
+        const auto natural = 0.5 + (value - natural_center) / (normalize_observed_ ? initial_span_ : natural_span(now));
+        const auto preferred = output_center(now) + (value - center) / span;
+        return clamp(natural + (preferred - natural) * expansion_weight);
+    }
+
+    double output_center(std::chrono::microseconds now, double expansion_weight = 1.0) const {
+        const auto blend = transition_ ? progress(now) : 1.0;
+        const auto preferred_center = from_output_center_ + (output_center_ - from_output_center_) * blend;
+        const auto natural_center = adaptive_ && !normalize_observed_
+            ? .5 + (mapping(now).first - initial_center_) / initial_span_ : .5;
+        return natural_center + (preferred_center - natural_center) * expansion_weight;
+    }
+
+    PreferredTravelStatus status(const PreferredTravelConfig& config, double expansion_weight = 1.0) const {
+        if (!config.enabled) return {};
+        return {learned_ ? (limited_ || expansion_weight < 0.95 ? PreferredTravelState::Limited : PreferredTravelState::Locked)
+                         : PreferredTravelState::Learning,
+                observed_travel_ / initial_span_, (normalize_observed_ ? natural_span_ : initial_span_)
+                    * ((1.0 - expansion_weight) / (normalize_observed_ ? initial_span_ : natural_span_)
+                        + expansion_weight / span_), stable_count_};
+    }
+
+private:
+    void observe(double value, std::chrono::microseconds now, const PreferredTravelConfig& config) {
+        if (!previous_value_) {
+            anchor_ = extremum_ = value; extremum_time_ = now;
+            window_started_ = now; window_low_ = window_high_ = value;
+        }
         const auto dt = std::max(0.0, std::chrono::duration<double>(now - previous_time_).count());
         if (adaptive_ && previous_value_ && std::abs(value - *previous_value_) > 1e-6)
             noise_travel_ *= std::exp(-std::min(dt, .1) / 3.0);
         previous_value_ = value;
-        previous_config_ = config;
-        previous_time_ = now;
         window_low_ = std::min(window_low_, value); window_high_ = std::max(window_high_, value);
         const bool direct_preference = adaptive_ && config.enabled;
         const auto hysteresis = direct_preference ? 0.0005 : adaptive_ ? std::max(0.0005, noise_travel_ * 1.5)
@@ -102,33 +145,8 @@ public:
             }
             window_started_ = now; window_low_ = window_high_ = value; window_turns_ = 0;
         }
-        const auto [center, span] = mapping(now);
-        // Source normalization is independent of preferred device travel.
-        // Rotation-dominant motion still blends back to physical scale.
-        const auto natural_center = adaptive_ && !normalize_observed_ ? initial_center_ : center;
-        const auto natural = 0.5 + (value - natural_center) / (normalize_observed_ ? initial_span_ : natural_span(now));
-        const auto preferred = output_center(now) + (value - center) / span;
-        return clamp(natural + (preferred - natural) * expansion_weight);
     }
 
-    double output_center(std::chrono::microseconds now, double expansion_weight = 1.0) const {
-        const auto blend = transition_ ? progress(now) : 1.0;
-        const auto preferred_center = from_output_center_ + (output_center_ - from_output_center_) * blend;
-        const auto natural_center = adaptive_ && !normalize_observed_
-            ? .5 + (mapping(now).first - initial_center_) / initial_span_ : .5;
-        return natural_center + (preferred_center - natural_center) * expansion_weight;
-    }
-
-    PreferredTravelStatus status(const PreferredTravelConfig& config, double expansion_weight = 1.0) const {
-        if (!config.enabled) return {};
-        return {learned_ ? (limited_ || expansion_weight < 0.95 ? PreferredTravelState::Limited : PreferredTravelState::Locked)
-                         : PreferredTravelState::Learning,
-                observed_travel_ / initial_span_, (normalize_observed_ ? natural_span_ : initial_span_)
-                    * ((1.0 - expansion_weight) / (normalize_observed_ ? initial_span_ : natural_span_)
-                        + expansion_weight / span_), stable_count_};
-    }
-
-private:
     static double clamp(double value) { return std::clamp(value, 0.0, 1.0); }
     double minimum_travel() const {
         return adaptive_ ? std::max(0.002, noise_travel_ * 4.0) : std::max(0.002, initial_span_ * 0.02);

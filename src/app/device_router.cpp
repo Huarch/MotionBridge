@@ -21,6 +21,12 @@ DeviceRouter::DeviceRouter(QObject* parent) : QObject(parent) {
     udp_ = new QUdpSocket(this);
     intiface_ = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
     intiface_output_timer_ = new QTimer(this);
+    intiface_ping_timer_ = new QTimer(this);
+    intiface_ping_timer_->setTimerType(Qt::PreciseTimer);
+    connect(intiface_ping_timer_, &QTimer::timeout, this, [this] {
+        if (intiface_session_ready_ && intiface_->state() == QAbstractSocket::ConnectedState)
+            send_intiface_message({{"Ping", QJsonObject{{"Id", intiface_request_id_++}}}});
+    });
     reconnect_timer_ = new QTimer(this);
     intiface_output_timer_->setTimerType(Qt::PreciseTimer);
     intiface_output_timer_->setInterval(intiface_protocol::kTimedPositionIntervalMs);
@@ -65,10 +71,8 @@ void DeviceRouter::set_wifi_endpoint(const QString& host, const quint16 port) {
 
 void DeviceRouter::set_intiface_url(const QUrl& url) {
     if (intiface_url_ == url) return;
-    intiface_->close();
+    if (mode_ == Mode::Intiface && (armed_ || arming_)) emergency_stop();
     intiface_url_ = url;
-    reset_output_tracking();
-    ensure_transport();
 }
 
 void DeviceRouter::set_auto_reconnect(const bool enabled) {
@@ -76,16 +80,8 @@ void DeviceRouter::set_auto_reconnect(const bool enabled) {
     auto_reconnect_ = enabled;
     if (enabled || !reconnecting_) return;
 
-    cancel_reconnect();
-    armed_ = false;
-    arming_ = false;
-    intiface_device_index_ = -1;
-    intiface_position_feature_.reset();
-    reset_output_tracking();
-    if (serial_->isOpen()) serial_->close();
-    udp_->abort();
-    if (intiface_->state() != QAbstractSocket::UnconnectedState) intiface_->abort();
-    emit status_changed(tr("Automatic reconnect disabled; output disarmed"), false);
+    if (mode_ == Mode::Wifi) udp_->abort();
+    disarm(tr("Automatic reconnect disabled; output disarmed"));
 }
 
 void DeviceRouter::set_intiface_target_time(const bool automatic,
@@ -104,15 +100,10 @@ void DeviceRouter::set_armed(const bool armed) {
         emergency_stop();
         return;
     }
+    if (armed_ || arming_) return;
     reset_output_tracking();
     cancel_reconnect();
-    arming_ = false;
-    armed_ = false;
     arming_ = true;
-    if (mode_ == Mode::Intiface) {
-        intiface_device_index_ = -1;
-        intiface_position_feature_.reset();
-    }
     ensure_transport();
 }
 
@@ -165,8 +156,8 @@ void DeviceRouter::ensure_transport() {
     } else if (mode_ == Mode::Intiface) {
         if (intiface_->state() == QAbstractSocket::UnconnectedState) {
             intiface_->open(intiface_url_);
-        } else if (intiface_->state() == QAbstractSocket::ConnectedState) {
-            request_intiface_devices();
+        } else if (intiface_->state() == QAbstractSocket::ClosingState) {
+            intiface_reopen_ = true;
         }
         emit status_changed(tr("Connecting to Intiface Desktop"), false);
     } else {
@@ -181,9 +172,9 @@ void DeviceRouter::send(const Axes& axes, const std::chrono::milliseconds interv
     send_output(axes, interval);
 }
 
-void DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds interval, const bool force_full) {
+bool DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds interval, const bool force_full) {
     if (mode_ == Mode::Usb || mode_ == Mode::Wifi) {
-        if (mode_ == Mode::Usb && !serial_->isOpen()) return;
+        if (mode_ == Mode::Usb && !serial_->isOpen()) return false;
         const auto current_time = std::chrono::microseconds{output_clock_.nsecsElapsed() / 1000};
         AxisMask dirty_axes{};
         AxisMask included_axes{};
@@ -216,55 +207,70 @@ void DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds
                 last_sent_valid_[index] = true;
             }
         }
-        return;
+        return written == payload.size();
     }
     if (mode_ == Mode::Intiface && intiface_->state() == QAbstractSocket::ConnectedState &&
         intiface_device_index_ >= 0 && intiface_position_feature_) {
         if (intiface_position_feature_->command_type ==
             intiface_protocol::PositionCommandType::HwPositionWithDuration) {
-            if (!force_full) {
-                pending_intiface_axes_ = axes;
-                pending_intiface_axes_valid_ = true;
-                return;
-            }
-            const auto manual_duration = intiface_target_time_automatic_
-                ? std::optional<int>{}
-                : std::optional<int>{intiface_target_time_ms_};
-            const auto message = intiface_protocol::output_command(
-                intiface_request_id_++, intiface_device_index_, *intiface_position_feature_,
-                axes[0], intiface_protocol::timed_position_duration_ms(
-                    std::chrono::milliseconds{intiface_protocol::kTimedPositionIntervalMs},
-                    manual_duration));
-            send_intiface_message(message);
-            last_sent_axes_[0] = axes[0];
-            last_sent_positions_[0] = intiface_protocol::map_position(axes[0], *intiface_position_feature_);
-            last_sent_valid_[0] = true;
-            return;
+            pending_intiface_axes_ = axes;
+            pending_intiface_axes_valid_ = true;
+            return true;
         }
-        if (!force_full && last_sent_valid_[0] && std::abs(last_sent_axes_[0] - axes[0]) < 0.005) return;
+        if (last_sent_valid_[0] && std::abs(last_sent_axes_[0] - axes[0]) < 0.005) return true;
         const auto message = intiface_protocol::output_command(
             intiface_request_id_++, intiface_device_index_, *intiface_position_feature_,
             axes[0], 0);
         send_intiface_message(message);
         last_sent_axes_[0] = axes[0];
         last_sent_valid_[0] = true;
-        return;
+        return true;
     }
+    return false;
 }
 
 void DeviceRouter::emergency_stop() {
+    disarm(tr("Output disarmed safely"));
+}
+
+void DeviceRouter::disarm(const QString& reason) {
     cancel_reconnect();
-    if (armed_) send_output(return_positions_, std::chrono::milliseconds{20}, true);
-    stop_intiface_output();
+    const bool was_armed = armed_;
     armed_ = false;
     arming_ = false;
+    // StopCmd clears queued Intiface output. A return command would race it.
+    bool drained = true;
+    if (was_armed && mode_ == Mode::Intiface) stop_intiface_output();
+    else if (was_armed) drained = send_output(return_positions_, std::chrono::milliseconds{20}, true);
     reset_output_tracking();
-    if (serial_->isOpen()) serial_->close();
-    emit status_changed(tr("Output disarmed safely"), false);
+    reset_intiface_session();
+    intiface_identity_.reset();
+    intiface_reopen_ = false;
+    if (intiface_->state() != QAbstractSocket::UnconnectedState) intiface_->close();
+    if (serial_->isOpen()) {
+        QElapsedTimer deadline;
+        deadline.start();
+        while (serial_->bytesToWrite() > 0) {
+            const auto remaining = 75 - deadline.elapsed();
+            if (remaining <= 0 || !serial_->waitForBytesWritten(static_cast<int>(remaining))) break;
+        }
+        drained = drained && serial_->bytesToWrite() == 0;
+        serial_->close();
+    }
+    emit status_changed(drained ? reason : tr("Output disarmed; return write incomplete"), false);
+}
+
+void DeviceRouter::reset_intiface_session() {
+    intiface_ping_timer_->stop();
+    intiface_session_ready_ = false;
+    intiface_scan_id_ = -1;
+    intiface_device_index_ = -1;
+    intiface_position_feature_.reset();
 }
 
 void DeviceRouter::request_intiface_devices() {
-    const auto start_scanning = QJsonObject{{"StartScanning", QJsonObject{{"Id", intiface_request_id_++}}}};
+    intiface_scan_id_ = intiface_request_id_++;
+    const auto start_scanning = QJsonObject{{"StartScanning", QJsonObject{{"Id", intiface_scan_id_}}}};
     const auto request_device_list = QJsonObject{{"RequestDeviceList", QJsonObject{{"Id", intiface_request_id_++}}}};
     intiface_->sendTextMessage(QString::fromUtf8(
         QJsonDocument(QJsonArray{start_scanning, request_device_list}).toJson(QJsonDocument::Compact)));
@@ -281,6 +287,7 @@ void DeviceRouter::stop_intiface_output() {
         {"Id", intiface_request_id_++}, {"DeviceIndex", intiface_device_index_}, {"Inputs", false}, {"Outputs", true}
     }}};
     send_intiface_message(message);
+    intiface_->flush();
 }
 
 void DeviceRouter::on_serial_error(const QSerialPort::SerialPortError error) {
@@ -343,70 +350,100 @@ void DeviceRouter::on_intiface_connected() {
 }
 
 void DeviceRouter::on_intiface_disconnected() {
-    if (mode_ != Mode::Intiface || (!armed_ && !arming_ && !reconnecting_)) return;
-    if (auto_reconnect_) {
+    reset_intiface_session();
+    if (mode_ != Mode::Intiface || (!armed_ && !arming_)) return;
+    if (intiface_reopen_) {
+        intiface_reopen_ = false;
+        intiface_->open(intiface_url_);
+    } else if (auto_reconnect_) {
         begin_reconnect(tr("Intiface disconnected"));
-        return;
+    } else {
+        disarm(tr("Intiface disconnected"));
     }
-
-    armed_ = false;
-    arming_ = false;
-    intiface_device_index_ = -1;
-    intiface_position_feature_.reset();
-    reset_output_tracking();
-    emit status_changed(tr("Intiface disconnected"), false);
 }
 
 void DeviceRouter::on_intiface_message(const QString& message) {
+    if (mode_ != Mode::Intiface || intiface_->state() != QAbstractSocket::ConnectedState) return;
     const auto document = QJsonDocument::fromJson(message.toUtf8());
     const auto messages = document.isArray() ? document.array() : QJsonArray{document.object()};
     for (const auto& value : messages) {
+        if (!arming_ && !armed_) return;
         const auto object = value.toObject();
-        if (object.contains("ServerInfo") && arming_) {
+        if (object.contains("Error")) {
+            const auto error = object.value("Error").toObject();
+            // Discovery may already be running. Never retry rejected output blindly.
+            if (intiface_scan_id_ > 0 && error.value("Id").toInt() == intiface_scan_id_) continue;
+            disarm(tr("Intiface error; output disarmed: %1").arg(error.value("ErrorMessage").toString()));
+            return;
+        }
+        if (object.contains("ServerInfo") && !intiface_session_ready_) {
+            const auto info = object.value("ServerInfo").toObject();
+            const auto max_ping = info.value("MaxPingTime").toInt(-1);
+            if (info.value("ProtocolVersionMajor").toInt() != 4 || max_ping < 0) {
+                disarm(tr("Invalid Intiface v4 handshake"));
+                return;
+            }
+            intiface_session_ready_ = true;
+            if (max_ping > 0) intiface_ping_timer_->start(std::max(1, max_ping / 2));
             request_intiface_devices();
         }
-        if (object.contains("DeviceList") && arming_) {
-            intiface_device_index_ = -1;
-            intiface_position_feature_.reset();
-            const auto devices = object.value("DeviceList").toObject().value("Devices").toObject();
-            for (auto it = devices.begin(); it != devices.end(); ++it) {
-                if (try_select_intiface_device(it.value().toObject())) break;
-            }
-            if (!intiface_position_feature_) {
-                emit status_changed(tr("Waiting for an Intiface device with position output"), false);
-            }
-        }
-        if (object.contains("DeviceAdded") && arming_ && !intiface_position_feature_) {
-            try_select_intiface_device(object.value("DeviceAdded").toObject());
-        }
-        if (object.contains("DeviceRemoved") && armed_) {
-            const auto removed_index = object.value("DeviceRemoved").toObject().value("DeviceIndex").toInt(-1);
-            if (removed_index == intiface_device_index_) {
-                armed_ = false;
-                arming_ = auto_reconnect_;
-                intiface_device_index_ = -1;
-                intiface_position_feature_.reset();
-                reset_output_tracking();
-                if (auto_reconnect_) {
-                    reconnecting_ = true;
-                    emit status_changed(
-                        tr("Intiface device disconnected; waiting for automatic reconnect"), false);
-                } else {
-                    emit status_changed(tr("Intiface device disconnected"), false);
-                }
-            }
+        if (object.contains("DeviceList") && intiface_session_ready_) {
+            update_intiface_devices(object.value("DeviceList").toObject().value("Devices").toObject());
         }
     }
 }
 
-bool DeviceRouter::try_select_intiface_device(const QJsonObject& device) {
-    const auto position_feature = intiface_protocol::find_position_feature(device);
-    const auto device_index = device.value("DeviceIndex").toInt(-1);
-    if (!position_feature || device_index < 0) return false;
-
+void DeviceRouter::update_intiface_devices(const QJsonObject& devices) {
+    // An index is valid only for this list. Keep the identity across reconnects,
+    // never the old feature or index. v4 has no guaranteed physical device UUID.
+    const auto previous = devices.value(QString::number(intiface_device_index_)).toObject();
+    const bool previous_present = armed_ && previous.value("DeviceIndex").toInt(-1) == intiface_device_index_ &&
+        intiface_protocol::device_identity(previous) == intiface_identity_;
+    int device_index = -1;
+    std::optional<intiface_protocol::PositionFeature> position_feature;
+    for (auto it = devices.begin(); it != devices.end(); ++it) {
+        const auto device = it.value().toObject();
+        const auto index = device.value("DeviceIndex").toInt(-1);
+        const auto identity = intiface_protocol::device_identity(device);
+        if (index < 0 || QString::number(index) != it.key() || !identity ||
+            (intiface_identity_ && identity != intiface_identity_)) continue;
+        const auto feature = intiface_protocol::find_position_feature(device);
+        if (!feature) continue;
+        intiface_identity_ = identity;
+        device_index = index;
+        position_feature = feature;
+        break;
+    }
+    if (position_feature && std::count_if(devices.constBegin(), devices.constEnd(), [this](const QJsonValue& value) {
+            return intiface_protocol::device_identity(value.toObject()) == intiface_identity_;
+        }) > 1) {
+        // Stop only the verified previous index, never a replacement at that index.
+        if (!previous_present) intiface_device_index_ = -1;
+        disarm(tr("Ambiguous Intiface identity; assign distinct display names and rearm"));
+        return;
+    }
+    if (armed_) {
+        if (device_index == intiface_device_index_ && position_feature == intiface_position_feature_) return;
+        if (previous_present) stop_intiface_output();
+        intiface_device_index_ = -1;
+        intiface_position_feature_.reset();
+        reset_output_tracking();
+        armed_ = false;
+        if (!auto_reconnect_) {
+            disarm(tr("Intiface device disconnected or changed"));
+            return;
+        }
+        arming_ = reconnecting_ = true;
+        emit status_changed(tr("Intiface device changed; waiting for automatic reconnect"), false);
+    }
+    if (!arming_) return;
+    if (!position_feature) {
+        if (!reconnecting_) emit status_changed(tr("Waiting for an Intiface device with position output"), false);
+        return;
+    }
     intiface_device_index_ = device_index;
     intiface_position_feature_ = *position_feature;
-    const auto device_name = device.value("DeviceName").toString();
+    const auto device_name = intiface_identity_->name;
     armed_ = true;
     arming_ = false;
     cancel_reconnect();
@@ -421,7 +458,6 @@ bool DeviceRouter::try_select_intiface_device(const QJsonObject& device) {
         ? tr("Position-with-duration") : tr("Position");
     emit status_changed(
         tr("Intiface armed: %1 (L0 → %2)").arg(device_name, feature_name), true);
-    return true;
 }
 
 void DeviceRouter::reset_output_tracking() {
@@ -473,18 +509,11 @@ void DeviceRouter::on_intiface_output_tick() {
 }
 
 void DeviceRouter::on_intiface_error(const QAbstractSocket::SocketError) {
-    if (mode_ == Mode::Intiface && auto_reconnect_ &&
-        (armed_ || arming_ || reconnecting_)) {
-        begin_reconnect(intiface_->errorString());
-        return;
-    }
-    armed_ = false;
-    arming_ = false;
-    reconnecting_ = false;
-    intiface_device_index_ = -1;
-    intiface_position_feature_.reset();
-    reset_output_tracking();
-    emit status_changed(intiface_->errorString(), false);
+    if (mode_ != Mode::Intiface || (!armed_ && !arming_) || intiface_reopen_) return;
+    const auto reason = intiface_->errorString();
+    reset_intiface_session();
+    if (auto_reconnect_) begin_reconnect(reason);
+    else disarm(reason);
 }
 
 void DeviceRouter::begin_reconnect(const QString& reason) {
@@ -494,10 +523,6 @@ void DeviceRouter::begin_reconnect(const QString& reason) {
     armed_ = false;
     arming_ = true;
     reconnecting_ = true;
-    if (mode_ == Mode::Intiface) {
-        intiface_device_index_ = -1;
-        intiface_position_feature_.reset();
-    }
     reset_output_tracking();
     if (reconnect_timer_->isActive()) return;
 

@@ -121,6 +121,7 @@ private:
     motion_bridge::EngineSnapshot snapshot_;
     std::optional<motion_bridge::EngineSnapshot> last_ui_snapshot_;
     std::chrono::microseconds last_input_time_{};
+    std::chrono::microseconds missing_after_{50'000};
     std::chrono::microseconds last_output_time_{};
     bool device_output_active_{};
     int output_rate_hz_{50};

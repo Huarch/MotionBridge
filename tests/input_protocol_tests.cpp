@@ -720,6 +720,95 @@ void mesh_tip_protocol_tests(const QString& root) {
     spec.remove("referenceTipPositionMeters");refs[0]=spec;reference["referenceFrames"]=refs;actors[0]=reference;packet["participants"]=actors;
     Reader missing;missing.packet(packet);require(missing.frames.empty(),"Missing live mesh endpoint must not silently use the joint");
 }
+void point_and_reference_protocol_tests(const QString& root) {
+    const auto example=QJsonDocument::fromJson(lines(root+"/adapters/motion-frame-v1.all-contacts.example.ndjson").front()).object();
+    const auto native=lines(root+"/tests/fixtures/all-contacts/fallen-doll-playtest.ndjson");
+    const auto point=[](const QString& bone) {
+        return QJsonObject{{"mode","point"},{"sourceBone",bone},{"originBone",bone},{"contactSemantic","right_hand"}};
+    };
+    const auto calibrate=[](QJsonObject spec) {
+        spec["l0MinMeters"]=.05;spec["l0MaxMeters"]=.25;spec["l0Inverted"]=true;
+        spec["l0Normalization"]="generic";
+        spec["targetBasis"]=QJsonObject{{"up","+local_y"},{"right","-local_x"}};
+        spec["outputAxes"]=QJsonArray{"L0","L1","L2","R0","R1","R2"};
+        return spec;
+    };
+    const auto public_spec=example["participants"].toArray()[0].toObject()["referenceFrames"].toArray()[0].toObject();
+    const auto packet=[&](const QJsonObject& spec,const QJsonObject& surface) {
+        auto result=example;auto actors=result["participants"].toArray();
+        auto ref=actors[0].toObject(),target=actors[1].toObject();
+        ref["referenceFrames"]=QJsonArray{spec};target["targetFrames"]=QJsonArray{surface};
+        actors[0]=ref;actors[1]=target;result["participants"]=actors;return result;
+    };
+    for (const bool is_native:{false,true}) {
+        for (const QString missing:{"","contactSemantic","sourceBone","originBone"}) {
+            Reader reader;
+            auto surface=point(is_native?"R_Foot":"hand");
+            if (is_native) surface["contactSemantic"]="right_foot";
+            if (!missing.isEmpty()) surface.remove(missing);
+            if (is_native) {
+                for (int i=0;i<3;++i) {
+                    auto record=QJsonDocument::fromJson(native[i]).object();
+                    if (i<2) {
+                        auto trailer=record["trailer"].toObject();
+                        if (i==0) trailer["targetFrames"]=QJsonArray{surface};
+                        else trailer["referenceFrames"]=QJsonArray{calibrate(trailer["referenceFrames"].toArray()[0].toObject())};
+                        record["trailer"]=trailer;
+                    }
+                    reader.packet(record);
+                }
+            } else reader.packet(packet(calibrate(public_spec),surface));
+            if (missing==u"sourceBone" || missing==u"originBone") {
+                require(reader.frames.empty(),"Point must declare both source and origin");
+                continue;
+            }
+            require(reader.frames.size()==1,"Point frame must parse");
+            const auto& frame=reader.frames.front();
+            const auto& target=frame.participants[is_native?0:1];
+            require(target.target_frames.size()==1 && target.target_frames.front().mode=="point" &&
+                target.target_frames.front().forward_bone.empty(),"Point must survive without directional landmarks");
+            if (missing==u"contactSemantic") continue; // Valid minimal declaration; routing needs a named part.
+            ContactRouter router;MotionEngine engine;
+            const auto selected=router.route(frame,{});
+            require(selected && selected->target_frame->mode=="point" && !selected->l0_reference_length &&
+                !selected->l0_activity_window && selected->direct_l0_inverted && selected->direct_l0_min_meters==.05 &&
+                selected->direct_l0_max_meters==.25 && selected->target_up_axis=="+local_y" && selected->target_right_axis=="-local_x",
+                "Selected point must retain its own reference calibration");
+            const auto result=engine.process(*selected);
+            require(result.state==MotionState::Active && result.contact.contact_valid && !result.contact.rotation_valid &&
+                std::abs(result.raw_axes[0]-.75)<1e-6 && std::abs(result.device_axes[0]-.75)<1e-6,
+                "Point depth must use calibrated inverted range without inventing rotation");
+            for (int i=3;i<6;++i) require(!selected->active_axes[i] && result.device_axes[i]==.5,"Point rotation must be neutral");
+        }
+    }
+    for (const auto& bad: {QJsonObject{{"l0MinMeters",0}},QJsonObject{{"l0MinMeters",0},{"l0MaxMeters",0}},
+        QJsonObject{{"l0Inverted",1}},QJsonObject{{"l0Normalization","unknown"}},
+        QJsonObject{{"targetBasis",QJsonObject{{"up","+local_z"},{"right","-local_z"}}}},
+        QJsonObject{{"targetBasis",QJsonObject{{"up","bad"}}}}}) {
+        auto spec=public_spec;
+        for (auto it=bad.begin();it!=bad.end();++it) spec[it.key()]=it.value();
+        Reader invalid;invalid.packet(packet(spec,point("hand")));
+        require(invalid.frames.empty(),"Invalid per-chain calibration must be rejected");
+    }
+    for (const auto* mode:{"activity_window","generic","reference_length"}) {
+        auto spec=public_spec;spec["l0Normalization"]=mode;
+        spec["referenceDirectionBone"]="missing-direction";spec["referenceTipBone"]="missing-tip";
+        spec["axisFallback"]=QJsonObject{{"mode","origin_local_x_reference_length"},{"lengthCm",20}};
+        auto data=packet(spec,point("hand"));auto actors=data["participants"].toArray();auto ref=actors[0].toObject();
+        auto bones=ref["bones"].toArray();auto base=bones[0].toObject();
+        base["rot"]=QJsonArray{std::sqrt(.5),0,0,std::sqrt(.5)};bones[0]=base;ref["bones"]=bones;actors[0]=ref;data["participants"]=actors;
+        Reader reader;reader.packet(data);require(reader.frames.size()==1,"Fallback declaration must parse");
+        ContactRouter router;const auto routed=router.route(reader.frames.front(),{});
+        require(routed && routed->l0_activity_window==(QString(mode)==u"activity_window") &&
+            routed->l0_reference_length==(QString(mode)==u"reference_length") &&
+            std::abs(routed->participants[0].bones.at("Penis09").position.y-.2)<1e-8,
+            "Fallback must rotate local X and preserve the normalization mode");
+        if (QString(mode)==u"generic") {
+            MotionEngine engine;
+            require(std::abs(engine.process(*routed).raw_axes[0]-.02/.19)<1e-6,"Generic point must use configured depth range");
+        }
+    }
+}
 void all_contact_tests(const QString& root) {
     for(const auto* edition:{"fallen-doll-demo","fallen-doll-playtest"}) {
         Reader reader;
@@ -731,7 +820,7 @@ void all_contact_tests(const QString& root) {
             require(frame.target_participant_key.empty(),"Legacy alias selection must not consume all-contact candidates");
             std::size_t targets=0,refs=0;
             for(const auto& p:frame.participants) {targets+=p.target_frames.size();refs+=p.reference_frames.size();}
-            require(targets==9&&refs>0,"Native reference and all target surfaces must reach the router");
+            require(targets==14&&refs>0,"Native nine surfaces and five point fallbacks must reach the router");
             const auto selected=router.route(frame,config);
             require(selected&&selected->target_frame->contact_semantic=="right_foot","Hand-labelled experiment must route actual foot contact");
         }
@@ -912,6 +1001,7 @@ int main(int argc, char** argv) {
         framed_tests(argc > 1 ? QString::fromLocal8Bit(argv[1]) : root + "/tests/fixtures/motion-protocol");
         discovery_tests(root);
         action_phase_tests(root);
+        point_and_reference_protocol_tests(root);
         all_contact_tests(root);
         mesh_tip_protocol_tests(root);
         recorded_demo_contact_tests(root);

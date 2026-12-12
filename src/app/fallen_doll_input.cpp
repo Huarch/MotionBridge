@@ -212,11 +212,9 @@ std::vector<TargetContactFrame> target_contact_frames(const QJsonValue& value) {
             const auto pair=segment.toArray();
             frame.contact_segments.push_back({pair[0].toString().trimmed().toStdString(),pair[1].toString().trimmed().toStdString()});
         }
-        if ((frame.mode == "plane_normal" || frame.mode == "axis_tangent" || frame.mode == "plane_intersection" || frame.mode == "foot_surface" || frame.mode == "hand_surface")
-            && !frame.source_bone.empty() && !frame.origin_bone.empty()
-            && !frame.forward_bone.empty() && !frame.left_bone.empty() && !frame.right_bone.empty()) {
-            result.push_back(std::move(frame));
-        }
+        // Both wire formats pass validate_target_frames first. In particular,
+        // point contacts have no required orientation landmarks.
+        result.push_back(std::move(frame));
     }
     return result;
 }
@@ -383,7 +381,7 @@ bool valid_geometry(const QJsonObject& geometry) {
     return true;
 }
 
-bool valid_reference_frames(const QJsonValue& value) {
+bool valid_reference_frames(const QJsonValue& value, bool native = false) {
     if (!value.isArray() || value.toArray().size()>32) return false;
     for (const auto& raw:value.toArray()) {
         if (!raw.isObject()) return false;
@@ -395,19 +393,24 @@ bool valid_reference_frames(const QJsonValue& value) {
             && !vec3(object.value("referenceTipPositionMeters"))) return false;
         for (const auto* field:{"referenceOriginBone","referenceDirectionBone","referenceTipBone","referenceSupportBone"})
             if (object.value(field).toString().trimmed().isEmpty()) return false;
-        if (object.contains("outputAxes")) {
-            QJsonObject axes;axes.insert("outputAxes",object.value("outputAxes"));
-            if (!valid_geometry(axes)) return false;
+        auto geometry = object;
+        const auto basis = object.value("targetBasis").toObject();
+        if (native) {
+            // UE4SS serializes absent optional geometry as fixed placeholders.
+            if (number(object.value("l0MinMeters")) == 0.0 && number(object.value("l0MaxMeters")) == 0.0) {
+                geometry.remove("l0MinMeters");
+                geometry.remove("l0MaxMeters");
+            }
+            if (basis.value("up") == QJsonValue("") && basis.value("right") == QJsonValue(""))
+                geometry.remove("targetBasis");
+            const auto plane = object.value("referencePlane").toObject();
+            if (plane.value("centerBone") == QJsonValue("") && plane.value("forwardBone") == QJsonValue("") &&
+                plane.value("leftBone") == QJsonValue("") && plane.value("rightBone") == QJsonValue(""))
+                geometry.remove("referencePlane");
         }
-        const auto plane=object.value("referencePlane").toObject();
-        if (!plane.value("centerBone").toString().isEmpty()) {
-            QJsonObject geometry;geometry.insert("referencePlane",plane);
-            if (!valid_geometry(geometry)) return false;
-        }
-        if (object.contains("axisFallback")&&!object.value("axisFallback").isNull()) {
-            QJsonObject geometry;geometry.insert("axisFallback",object.value("axisFallback"));
-            if (!valid_geometry(geometry)) return false;
-        }
+        if (!valid_geometry(geometry)) return false;
+        const auto up = basis.value("up").toString(), right = basis.value("right").toString();
+        if (!up.isEmpty() && up.mid(1) == right.mid(1)) return false;
     }
     return true;
 }
@@ -424,6 +427,12 @@ std::vector<ReferenceContactFrame> reference_contact_frames(const QJsonValue& va
         spec.tip_position_meters=vec3(object.value("referenceTipPositionMeters"));
         MotionFrame geometry;apply_geometry(geometry,object);
         spec.plane=geometry.reference_plane;spec.active_axes=geometry.active_axes;spec.activity_window=geometry.l0_activity_window;
+        if (object.contains("l0Normalization")) spec.reference_length=geometry.l0_reference_length;
+        spec.l0_min_meters=geometry.direct_l0_min_meters;
+        spec.l0_max_meters=geometry.direct_l0_max_meters;
+        if (object.contains("l0Inverted")) spec.l0_inverted=geometry.direct_l0_inverted;
+        spec.target_up_axis=geometry.target_up_axis;
+        spec.target_right_axis=geometry.target_right_axis;
         const auto fallback=object.value("axisFallback").toObject();
         if(fallback.value("mode").toString()==u"origin_local_x_reference_length") spec.fallback_length_meters=fallback.value("lengthCm").toDouble()/100;
         result.push_back(std::move(spec));
@@ -809,7 +818,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
         return;
     }
     const auto trailer = packet.value("trailer").toObject();
-    if (trailer.contains("referenceFrames")&&!valid_reference_frames(trailer.value("referenceFrames"))) {reset_pending_frame();return;}
+    if (trailer.contains("referenceFrames")&&!valid_reference_frames(trailer.value("referenceFrames"), true)) {reset_pending_frame();return;}
     if (trailer.contains("drivenPose")&&!valid_driven_pose(trailer.value("drivenPose"))) {reset_pending_frame();return;}
     if (trailer.contains("contactSelection")&&trailer.value("contactSelection").toString()!=u"all") {reset_pending_frame();return;}
     if (trailer.value("contactSelection").toString()==u"all"&&!trailer.value("contactPairs").toArray().isEmpty()) {reset_pending_frame();return;}

@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QMetaObject>
 #include <QTemporaryDir>
+#include <QThread>
 
 #include <cstdlib>
 #include <iostream>
@@ -42,11 +43,112 @@ private:
     std::array<QVariant,2> values_;
 };
 
+bool automatic_lock_gap_test() {
+    using namespace motion_bridge;
+    RealtimePipeline pipeline;
+    QVariantMap status;
+    QObject::connect(&pipeline,&RealtimePipeline::contact_routing_status_changed,
+        [&](const QVariantMap& value){status=value;});
+    const auto send=[&](const MotionFrame& frame) {
+        status.clear();
+        return QMetaObject::invokeMethod(&pipeline,"on_frame",Qt::DirectConnection,Q_ARG(motion_bridge::MotionFrame,frame))
+            && !status.isEmpty();
+    };
+    MotionFrame frame;frame.session_id="gap-test";frame.action_id="action";
+    frame.state="active";frame.action_active=true;frame.all_contacts=true;
+    Participant ref;ref.stable_key="a";ref.reference_frames.push_back({});
+    ref.bones["Penis01"]={"Penis01",{0,0,0},{}};
+    ref.bones["Penis02"]={"Penis02",{0,.1,0},{}};
+    ref.bones["Penis09"]={"Penis09",{0,.2,0},{}};
+    ref.bones["M_Hips"]={"M_Hips",{0,0,0},{}};
+    Participant target;target.stable_key="target";target.bones["hand"]={"hand",{0,.1,0},{}};
+    TargetContactFrame point;point.mode="point";point.source_bone=point.origin_bone="hand";point.contact_semantic="right_hand";
+    target.target_frames.push_back(point);
+    QString state;
+    QObject::connect(&pipeline,&RealtimePipeline::snapshot_ready,[&](const QString& value){state=value;});
+    const auto tick=[&](int delay) {
+        QThread::msleep(delay);
+        return QMetaObject::invokeMethod(&pipeline,"on_output_tick",Qt::DirectConnection);
+    };
+    frame.participants={ref,ref,target};frame.participants[1].stable_key="b";
+    for(auto& [_,bone]:frame.participants[1].bones) bone.position.x=1;
+    if(!send(frame)||!status["contact"].toBool()||status["reference"].toString()!=u"a") return false;
+    if(!tick(65)||state!=u"holding") return false; // undeclared: 50 ms
+    frame.nominal_interval_us=40'000;
+    if(!send(frame)||!tick(40)||state!=u"active"||!tick(25)||state!=u"active") return false;
+    if(!tick(50)||state!=u"holding") return false; // declared: 100 ms
+    if(!tick(155)||state!=u"returning"||status["reason"].toString()!=u"missing_input") return false;
+    std::swap(frame.participants[0].bones,frame.participants[1].bones);
+    if(!send(frame)||status["contact"].toBool()||status["reference"].toString()!=u"a") return false;
+    MotionFrame waiting;waiting.session_id=frame.session_id;waiting.state="waiting";
+    // Some empty frame boundaries omit contactSelection as well as actionId.
+    for(bool all:{true,false}) {
+        waiting.all_contacts=all;
+        if(!send(waiting)||!send(frame)||status["contact"].toBool()||status["reference"].toString()!=u"a") return false;
+    }
+    frame.action_id="new-action";
+    return send(frame)&&status["contact"].toBool()&&status["reference"].toString()==u"b";
+}
+
+bool reconnect_soft_start_test() {
+    using namespace motion_bridge;
+    QUdpSocket receiver;
+    if (!receiver.bind(QHostAddress::LocalHost, quint16{0})) return false;
+    RealtimePipeline pipeline;
+    auto* router = pipeline.findChild<DeviceRouter*>();
+    if (!router) return false;
+    router->set_wifi_endpoint("127.0.0.1", receiver.localPort());
+    router->set_mode(DeviceRouter::Mode::Wifi);
+    router->set_armed(true);
+
+    Participant reference{"male", "male", "fallen-doll"};
+    reference.bones["Penis01"] = {"Penis01", {0, 0, 0}, {}};
+    reference.bones["Penis02"] = {"Penis02", {0, 1, 0}, {}};
+    reference.bones["Penis09"] = {"Penis09", {0, 1, 0}, {}};
+    reference.bones["M_Hips"] = {"M_Hips", {0, 0, 0}, {}};
+    Participant target{"female", "female", "fallen-doll"};
+    target.bones["M_Gen"] = {"M_Gen", {0, 0.8, 0}, {0, 0.70710678, 0, -0.70710678}};
+    MotionFrame frame{"motion-frame/v1", "fallen-doll", 1, {}, true, "Test", "vaginal", {reference, target}};
+    frame.l0_reference_length = true;
+    double preview = 0;
+    QObject::connect(&pipeline, &RealtimePipeline::snapshot_ready,
+        [&](const QString&, const QString&, const QString&, const QVariantList&, const QVariantList&,
+            const QVariantList& device, const QVariantList&) { preview = device.at(0).toDouble(); });
+    const auto tick = [&] {
+        ++frame.sequence;
+        return QMetaObject::invokeMethod(&pipeline, "on_frame", Qt::DirectConnection, Q_ARG(motion_bridge::MotionFrame, frame)) &&
+               QMetaObject::invokeMethod(&pipeline, "on_output_tick", Qt::DirectConnection);
+    };
+    const auto read_l0 = [&]() {
+        if (!receiver.hasPendingDatagrams() && !receiver.waitForReadyRead(500)) return -1;
+        QByteArray data(256, '\0');
+        if (receiver.readDatagram(data.data(), data.size()) < 6 || !data.startsWith("L0")) return -1;
+        return data.mid(2, 4).toInt();
+    };
+    if (!tick() || read_l0() != 5000 || !QMetaObject::invokeMethod(router, "on_wifi_error", Qt::DirectConnection,
+            Q_ARG(QAbstractSocket::SocketError, QAbstractSocket::NetworkError)) || router->armed() || !router->arming()) return false;
+    // Same live binding throughout: preview must diverge while hardware is unavailable.
+    QThread::msleep(160);
+    if (!tick() || preview < 0.53 || receiver.hasPendingDatagrams()) return false;
+    if (!QMetaObject::invokeMethod(router, "on_wifi_connected", Qt::DirectConnection) || !router->armed() ||
+        !tick() || read_l0() != 5000) return false;
+    QThread::msleep(100);
+    return tick() && read_l0() > 5000;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
     ReferenceParticipantSettingRestore restore_setting;
+    if (!automatic_lock_gap_test()) {
+        std::cerr << "Automatic participant lock did not survive a stream gap or waiting frame\n";
+        return EXIT_FAILURE;
+    }
+    if (!reconnect_soft_start_test()) {
+        std::cerr << "Hardware did not restart from the return position after automatic reconnect\n";
+        return EXIT_FAILURE;
+    }
 
     QTemporaryDir discovery_root;
     if (!discovery_root.isValid()) {

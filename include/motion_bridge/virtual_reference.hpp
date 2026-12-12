@@ -22,14 +22,23 @@ public:
     void reset();
     [[nodiscard]] Axes update(const Axes& input, double dt, const std::string& key,
         const DrivenConfig& config, bool wrap_rotation = true);
+    // Pose is anchor-relative; angular rates are independent normalized units/s.
+    [[nodiscard]] Axes update(const Axes& input, double dt, const std::string& key,
+        const DrivenConfig& config, const std::array<double,3>& angular_velocity);
 private:
+    Axes step(const Axes& input, double dt, const std::string& key, const DrivenConfig& config,
+        bool wrap_rotation, const std::array<double,3>* angular_velocity);
     bool initialized_{};
     std::string key_;
     Axes position_, velocity_, anchor_, previous_;
 };
 
 struct VirtualReferenceSample {
-    MotionFrame frame;
+    // Index into the sampled source. Auto can pre-warm the solver without
+    // materializing a second frame while physical contact is still active.
+    std::size_t participant_index{};
+    std::string route_key;
+    Axes axes;
     double displacement_meters{};
 };
 
@@ -38,13 +47,15 @@ struct VirtualReferenceSample {
 class VirtualReference {
 public:
     void reset();
+    void align_to_physical_target(const std::string& target);
     [[nodiscard]] std::optional<VirtualReferenceSample> sample(const MotionFrame& source,
         double dt, const DrivenConfig& config, const ContactConfig& contact, double maximum_distance);
     [[nodiscard]] const std::string& reason() const { return reason_; }
 private:
     std::string selected_, binding_, reason_;
     bool initialized_{};
-    Vec3 origin_, up_, right_, forward_, angular_travel_;
+    Vec3 origin_, up_, right_, forward_, swing_;
+    double twist_angle_{};
     Quaternion rotation_, previous_rotation_;
     DrivenPoseSolver solver_;
 };

@@ -37,6 +37,18 @@ QJsonObject position_device(const int device_index) {
     };
 }
 
+QJsonObject device_list(std::initializer_list<QJsonObject> devices) {
+    QJsonObject entries;
+    for (const auto& device : devices)
+        entries.insert(QString::number(device["DeviceIndex"].toInt()), device);
+    return {{"DeviceList", QJsonObject{{"Id", 0}, {"Devices", entries}}}};
+}
+
+QJsonObject server_info(int id, int max_ping) {
+    return {{"ServerInfo", QJsonObject{{"Id", id}, {"ProtocolVersionMajor", 4},
+        {"ProtocolVersionMinor", 0}, {"ServerName", "test"}, {"MaxPingTime", max_ping}}}};
+}
+
 QTimer* timed_position_timer(DeviceRouter& router) {
     const auto timers = router.findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly);
     for (auto* timer : timers) {
@@ -71,7 +83,8 @@ bool slow_timed_transport_test() {
     DeviceRouter router;router.set_mode(DeviceRouter::Mode::Intiface);
     router.set_intiface_url(QUrl(QString("ws://127.0.0.1:%1").arg(server.serverPort())));router.set_armed(true);
     if(!wait_for([&]{return peer&&handshake_seen;}))return false;
-    if(!deliver_intiface_message(router,QJsonObject{{"DeviceAdded",position_device(11)}})||!router.armed())return false;
+    if (!deliver_intiface_message(router, server_info(1, 0)) ||
+        !deliver_intiface_message(router, device_list({position_device(11)})) || !router.armed()) return false;
     QElapsedTimer clock;clock.start();
     while(clock.elapsed()<700){
         motion_bridge::Axes axes;axes[0]=.2+.04*clock.elapsed()/1000.0;
@@ -154,87 +167,133 @@ int main(int argc, char** argv) {
     }
     router.emergency_stop();
 
+    QWebSocket* peer = nullptr;
+    int handshakes = 0, lists_requested = 0, pings = 0, stops = 0, outputs = 0;
+    int scan_id = -1;
+    QJsonObject last_output, last_stop;
+    QObject::connect(&state_server, &QWebSocketServer::newConnection, &state_server, [&] {
+        peer = state_server.nextPendingConnection();
+        QObject::connect(peer, &QWebSocket::textMessageReceived, &state_server, [&](const QString& payload) {
+            for (const auto& value : QJsonDocument::fromJson(payload.toUtf8()).array()) {
+                const auto packet = value.toObject();
+                if (packet.contains("RequestServerInfo")) {
+                    ++handshakes;
+                    const auto id = packet["RequestServerInfo"].toObject()["Id"].toInt();
+                    peer->sendTextMessage(QString::fromUtf8(QJsonDocument(
+                        QJsonArray{server_info(id, handshakes == 1 ? 160 : 0)}).toJson(QJsonDocument::Compact)));
+                }
+                if (packet.contains("StartScanning")) scan_id = packet["StartScanning"].toObject()["Id"].toInt();
+                if (packet.contains("RequestDeviceList")) ++lists_requested;
+                if (packet["Ping"].toObject()["Id"].toInt() > 0) ++pings;
+                if (packet.contains("StopCmd")) { ++stops; last_stop = packet["StopCmd"].toObject(); }
+                if (packet.contains("OutputCmd")) { ++outputs; last_output = packet["OutputCmd"].toObject(); }
+            }
+        });
+    });
     router.set_mode(DeviceRouter::Mode::Intiface);
     router.set_armed(true);
-    if (router.armed() || !router.arming()) {
-        std::cerr << "Intiface was reported ARMED before device discovery completed\n";
+    if (!wait_for([&] { return lists_requested == 1 && pings >= 2; }) || router.armed() || !router.arming()) {
+        std::cerr << "Intiface did not maintain the v4 heartbeat during discovery\n";
         return EXIT_FAILURE;
     }
-
-    const QJsonObject unsupported_device{
-        {"DeviceAdded", QJsonObject{
-            {"DeviceIndex", 3},
-            {"DeviceName", "Input Only Device"},
-            {"DeviceFeatures", QJsonObject{}}
-        }}
+    const auto list = [&](std::initializer_list<QJsonObject> devices) {
+        return deliver_intiface_message(router, device_list(devices));
     };
-    if (!deliver_intiface_message(router, unsupported_device) ||
-        router.armed() || !router.arming()) {
-        std::cerr << "Unsupported Intiface device incorrectly cancelled discovery\n";
+    auto supported = position_device(7);
+    supported.insert("DeviceDisplayName", "A");
+    auto other = position_device(2);
+    other.insert("DeviceDisplayName", "B");
+    auto unsupported = supported;
+    unsupported.insert("DeviceFeatures", QJsonObject{});
+    if (!deliver_intiface_message(router, {{"Error", QJsonObject{{"Id", scan_id}, {"ErrorMessage", "Already scanning"}}}}) ||
+        !list({unsupported}) || router.armed() || !router.arming() || !list({supported}) || !router.armed()) {
+        std::cerr << "Intiface v4 initial discovery failed\n";
         return EXIT_FAILURE;
     }
-
-    const auto supported_device = position_device(7);
-    if (!deliver_intiface_message(router, QJsonObject{{"DeviceAdded", supported_device}}) ||
-        !router.armed() || router.arming()) {
-        std::cerr << "Compatible Intiface position device did not complete arming\n";
+    const auto* timer = timed_position_timer(router);
+    motion_bridge::Axes axes;
+    axes[0] = 0.75;
+    router.send(axes, std::chrono::milliseconds{20});
+    if (!timer || !timer->isActive() || timer->timerType() != Qt::PreciseTimer ||
+        !list({other, supported}) || !wait_for([&] { return outputs == 1; }) ||
+        last_output["DeviceIndex"].toInt() != 7 || stops != 0) {
+        std::cerr << "Unrelated list update interrupted or redirected pending timed output\n";
         return EXIT_FAILURE;
     }
-    const auto* output_timer = timed_position_timer(router);
-    if (output_timer == nullptr || !output_timer->isActive() ||
-        output_timer->timerType() != Qt::PreciseTimer) {
-        std::cerr << "Timed Intiface device did not start its precise 20 Hz clock\n";
+    auto plain = supported;
+    plain.insert("DeviceFeatures", QJsonObject{{"0", QJsonObject{{"FeatureIndex", 0},
+        {"Output", QJsonObject{{"Position", QJsonObject{{"Value", QJsonArray{10, 90}}}}}}}}});
+    if (!list({plain}) || !router.armed() || timer->isActive()) {
+        std::cerr << "Timed to plain position change retained the output clock\n";
         return EXIT_FAILURE;
     }
-
-    if (!deliver_intiface_message(router, QJsonObject{{"DeviceRemoved", QJsonObject{{"DeviceIndex", 7}}}}) ||
-        router.armed() || !router.arming()) {
-        std::cerr << "Removing the selected Intiface device did not enter automatic reconnect\n";
+    router.send(axes, std::chrono::milliseconds{20});
+    if (!wait_for([&] { return outputs == 2 && stops == 1; }) ||
+        last_output["Command"].toObject()["Position"].toObject()["Value"].toInt() != 70 ||
+        !list({unsupported, other}) || router.armed() || !router.arming() ||
+        !wait_for([&] { return stops == 2; }) || !list({supported}) || !timer->isActive()) {
+        std::cerr << "Updated feature range or feature loss was not honored\n";
         return EXIT_FAILURE;
     }
-    if (output_timer->isActive()) {
-        std::cerr << "Timed Intiface clock remained active after device removal\n";
+    auto reused = other;
+    reused.insert("DeviceIndex", 7);
+    if (!list({reused}) || router.armed() || !router.arming() || timer->isActive() ||
+        !list({other}) || router.armed()) {
+        std::cerr << "Reused index or another device silently inherited output\n";
         return EXIT_FAILURE;
     }
-
-    if (!deliver_intiface_message(router, QJsonObject{{"DeviceAdded", supported_device}}) ||
-        !router.armed() || router.arming()) {
-        std::cerr << "Reappearing Intiface device did not resume requested output\n";
+    supported.insert("DeviceIndex", 9);
+    if (!list({other, supported}) || !router.armed() || !timer->isActive() ||
+        !list({}) || router.armed() || !router.arming() || timer->isActive()) {
+        std::cerr << "DeviceList reappearance or removal failed\n";
         return EXIT_FAILURE;
     }
-
-    if (!QMetaObject::invokeMethod(&router, "on_intiface_disconnected", Qt::DirectConnection) ||
-        router.armed() || !router.arming()) {
-        std::cerr << "Unexpected Intiface server disconnect did not schedule reconnect\n";
+    peer->close();
+    if (!wait_for([&] { return lists_requested == 2; }) || stops != 2 || !list({other}) ||
+        router.armed() || !list({other, supported}) || !router.armed()) {
+        std::cerr << "Reconnect lost the original binding or stopped a reused index\n";
         return EXIT_FAILURE;
     }
-
+    const int previous_pings = pings;
+    router.send(axes, std::chrono::milliseconds{20});
+    if (!wait_for([&] { return outputs == 3; }) || last_output["DeviceIndex"].toInt() != 9) {
+        std::cerr << "Reconnected output did not use the new index\n";
+        return EXIT_FAILURE;
+    }
+    axes[0] = 0.9;
+    router.send(axes, std::chrono::milliseconds{20});
     router.emergency_stop();
-    if (!deliver_intiface_message(router, QJsonObject{{"DeviceAdded", supported_device}}) ||
-        router.armed() || router.arming()) {
-        std::cerr << "Intiface DeviceAdded rearmed output after an explicit stop\n";
+    if (!wait_for([&] { return stops == 3 && peer->state() == QAbstractSocket::UnconnectedState; }) ||
+        last_stop["DeviceIndex"].toInt() != 9 || !last_stop["Outputs"].toBool() || last_stop["Inputs"].toBool() ||
+        outputs != 3 || timer->isActive() || !list({supported}) || router.armed() || router.arming()) {
+        std::cerr << "Emergency stop must issue only StopCmd and discard pending output\n";
         return EXIT_FAILURE;
     }
-
     router.set_armed(true);
-    if (!deliver_intiface_message(router, QJsonObject{{"DeviceAdded", supported_device}}) ||
-        !router.armed() || router.arming()) {
-        std::cerr << "Compatible Intiface device did not rearm for reconnect-disabled test\n";
+    if (!wait_for([&] { return lists_requested == 3; }) || !list({other}) || !router.armed()) return EXIT_FAILURE;
+    router.send(axes, std::chrono::milliseconds{20});
+    if (!wait_for([&] { return outputs == 4; }) || previous_pings != pings ||
+        !deliver_intiface_message(router, {{"Error", QJsonObject{{"Id", last_output["Id"]},
+            {"ErrorCode", 4}, {"ErrorMessage", "Output rejected"}}}}) || router.armed() || router.arming() ||
+        timer->isActive() || !wait_for([&] { return stops == 4; })) {
+        std::cerr << "Output error failed to disarm or zero MaxPingTime kept sending pings\n";
         return EXIT_FAILURE;
     }
     router.set_auto_reconnect(false);
-    if (!QMetaObject::invokeMethod(&router, "on_intiface_disconnected", Qt::DirectConnection) ||
-        router.armed() || router.arming()) {
-        std::cerr << "Disabled automatic reconnect did not leave output disarmed\n";
+    router.set_armed(true);
+    if (!wait_for([&] { return lists_requested == 4; }) || !list({supported}) || !router.armed() ||
+        !list({other}) || router.armed() || router.arming()) {
+        std::cerr << "Disabled automatic reconnect did not disarm after removal\n";
         return EXIT_FAILURE;
     }
-
     router.set_auto_reconnect(true);
     router.set_armed(true);
-    router.emergency_stop();
-    if (!deliver_intiface_message(router, QJsonObject{{"DeviceAdded", supported_device}}) ||
-        router.armed() || router.arming()) {
-        std::cerr << "Intiface DeviceAdded rearmed output after an explicit stop\n";
+    auto duplicate = supported;
+    duplicate.insert("DeviceIndex", 10);
+    if (!wait_for([&] { return lists_requested == 5; }) || !list({supported}) || !router.armed() ||
+        !list({supported, duplicate}) || router.armed() || router.arming() ||
+        !wait_for([&] { return stops == 5; }) || last_stop["DeviceIndex"].toInt() != 9) {
+        std::cerr << "Indistinguishable devices must require explicit intervention\n";
         return EXIT_FAILURE;
     }
 

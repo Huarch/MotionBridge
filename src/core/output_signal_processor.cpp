@@ -142,7 +142,8 @@ Axes OutputSignalProcessor::process(
     }
     // Before the first usable frame the hardware remains centred. Once live
     // motion has started, Holding is also treated as live by the caller.
-    if (!live_started_) {
+    const bool first_live = !live_started_;
+    if (first_live) {
         live_started_ = true;
         had_live_motion_ = true;
         start_axes_ = current_;
@@ -150,6 +151,11 @@ Axes OutputSignalProcessor::process(
         last_process_at_ = now;
     }
 
+    // A delayed event loop must not turn one late tick into an unlimited jump.
+    // 100 ms still lets enabled axes catch up without freezing.
+    const auto elapsed = std::min(seconds_between(now, last_process_at_), 0.1);
+    constexpr double reference_dt = 0.02; // Preserve the original 50 Hz response.
+    const double speed_dt = first_live ? reference_dt : elapsed;
     auto candidate = target;
 
     // Disabled driver axes expose their return position to dependent smart limits.
@@ -173,7 +179,10 @@ Axes OutputSignalProcessor::process(
             candidate[index] = smart_limit.target_value +
                                (candidate[index] - smart_limit.target_value) * factor;
         } else {
-            candidate[index] = current_[index] + (candidate[index] - current_[index]) * std::pow(factor, 4.0);
+            const auto base = std::pow(factor, 4.0);
+            const auto weight = base <= 0.0 ? 0.0 : base >= 1.0 ? 1.0
+                : -std::expm1(std::log1p(-base) * (speed_dt / reference_dt));
+            candidate[index] = current_[index] + (candidate[index] - current_[index]) * weight;
         }
     }
 
@@ -189,9 +198,6 @@ Axes OutputSignalProcessor::process(
         }
     }
 
-    // A delayed event loop must not turn one late tick into an unlimited jump.
-    // 100 ms still lets enabled axes catch up without freezing.
-    const auto elapsed = std::min(seconds_between(now, last_process_at_), 0.1);
     for (std::size_t index = 0; index < candidate.values.size(); ++index) {
         if (config_.speed_limit_enabled[index]) {
             const auto maximum_delta = config_.max_speed_per_second[index] * elapsed;

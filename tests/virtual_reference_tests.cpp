@@ -84,6 +84,69 @@ void root_space_and_rotation_tests() {
         previous=rotation;
     }
 }
+MotionFrame physical_contact(int index) {
+    auto contact_frame=sample(index);auto& target=contact_frame.participants[0];
+    TargetContactFrame surface;surface.mode="point";surface.source_bone="native-body";surface.origin_bone="native-body";
+    surface.contact_semantic="right_hand";target.target_frames={surface};
+    Participant reference;reference.stable_key="physical-reference";reference.reference_frames.push_back({});
+    reference.bones["Penis01"]={"Penis01",{2,3.7,4},{}};
+    reference.bones["Penis02"]={"Penis02",{2,3.8,4},{}};
+    reference.bones["Penis09"]={"Penis09",{2,3.9,4},{}};
+    reference.bones["M_Hips"]={"M_Hips",{2,3.6,4},{}};
+    contact_frame.participants.push_back(reference);
+    return contact_frame;
+}
+void rotation_convention_tests() {
+    // Same local basis in both paths: up=Y, right=-X, forward=-Z.
+    for(int axis=3;axis<6;++axis) for(double sign:{-1.,1.}) {
+        ContactRouter standard,follow,pose;MotionEngine engine;
+        configure(follow);configure(pose);
+        auto cfg=pose.driven_config();cfg.follow.fill(0);cfg.displacement.fill(.5);
+        pose.configure(pose.config(),cfg);
+        for(int i=0;i<=10;++i) {
+            auto f=physical_contact(i);auto& target=f.participants.front();
+            auto& spec=target.target_frames.front();spec.orientation_bone="native-body";
+            spec.orientation_up_axis="+local_y";spec.orientation_right_axis="-local_x";
+            const double half=i*sign*std::numbers::pi/360,s=std::sin(half);
+            target.bones.at("native-body").rotation={std::cos(half),axis==5?-s:0,axis==3?s:0,axis==4?s:0};
+            const auto physical=standard.route(f,{}),velocity=follow.route(f,{}),spring=pose.route(f,{});
+            assert(physical&&velocity&&spring&&velocity->driven_axes&&spring->driven_axes);
+            const auto result=engine.process(*physical);assert(result.contact.rotation_valid);
+            if(i>0) {
+                assert(sign*(result.raw_axes[axis]-.5)>0);
+                assert(sign*((*velocity->driven_axes)[axis]-.5)>0);
+                assert(sign*((*spring->driven_axes)[axis]-.5)>0);
+            }
+        }
+    }
+}
+void closed_swing_loop_tests() {
+    ContactRouter router;configure(router);
+    auto cfg=router.driven_config();cfg.follow.fill(0);cfg.displacement.fill(.5);
+    router.configure(router.config(),cfg);
+    // Trace a 20 x 20 degree square in the swing plane. No pose contains
+    // twist, although integrating the incremental logarithms yields a phase.
+    for(int i=0;i<=100*40;++i) {
+        const int step=i%40;
+        const double roll=2*std::clamp(std::min(step,30-step),0,10);
+        const double pitch=2*std::clamp(std::min(step-10,40-step),0,10);
+        const double norm=std::hypot(roll,pitch),half=norm*std::numbers::pi/360;
+        const double scale=norm>0?std::sin(half)/norm:0;
+        auto f=sample(i);
+        f.participants[0].bones.at("native-body").rotation={std::cos(half),-pitch*scale,0,roll*scale};
+        const auto routed=router.route(f,{});assert(routed&&routed->driven_axes);
+        assert(std::abs((*routed->driven_axes)[3]-.5)<1e-9);
+    }
+    // The pose channel itself must retain accumulated real turns through
+    // both quaternion signs, even with follow disabled.
+    router.reset();
+    for(int i=0;i<=200;++i) {
+        auto f=sample(i);const double half=i*std::numbers::pi/50,sign=i%2?-1.:1.;
+        f.participants[0].bones.at("native-body").rotation={sign*std::cos(half),0,sign*std::sin(half),0};
+        const auto routed=router.route(f,{});assert(routed&&routed->driven_axes);
+        if(i>=50) assert((*routed->driven_axes)[3]>.7);
+    }
+}
 void auto_and_validity_tests() {
     ContactRouter router;configure(router,ContactDriveMode::Auto);
     for(int i=0;i<5;++i) assert(!router.route(sample(i),{}));
@@ -101,15 +164,7 @@ void auto_and_validity_tests() {
     // A valid physical contact is still the Auto return criterion.
     router.reset();
     for(int i=0;i<7;++i) (void)router.route(sample(i),{});
-    auto contact_frame=sample(7);auto& target=contact_frame.participants[0];
-    TargetContactFrame surface;surface.mode="point";surface.source_bone="native-body";surface.origin_bone="native-body";
-    surface.contact_semantic="right_hand";target.target_frames={surface};
-    Participant reference;reference.stable_key="physical-reference";reference.reference_frames.push_back({});
-    reference.bones["Penis01"]={"Penis01",{2,3.7,4},{}};
-    reference.bones["Penis02"]={"Penis02",{2,3.8,4},{}};
-    reference.bones["Penis09"]={"Penis09",{2,3.9,4},{}};
-    reference.bones["M_Hips"]={"M_Hips",{2,3.6,4},{}};
-    contact_frame.participants.push_back(reference);
+    auto contact_frame=physical_contact(7);
     auto routed=router.route(contact_frame,{});assert(routed&&!routed->driven_axes&&router.status().contact);
     // Preserve the group while moving the physical source out of contact.
     for(int i=8;i<18;++i) {
@@ -125,6 +180,36 @@ void auto_and_validity_tests() {
     // Unknown physical contact data must not be treated as proven no-contact.
     contact_frame.participants[1].bones.erase("Penis02");
     for(int i=24;i<40;++i) {contact_frame.capture_monotonic_us=20000+i*20000;assert(!router.route(contact_frame,{}));}
+}
+void auto_physical_target_tests() {
+    for (const bool prewarm:{false,true}) {
+        ContactRouter router;configure(router,ContactDriveMode::Auto);
+        auto group=physical_contact(0);
+        group.participants[0].stable_key="woman-b";
+        group.participants.insert(group.participants.begin(),sample().participants.front());
+        const auto route=[&](int i,bool touching) {
+            group.capture_monotonic_us=20'000+i*20'000;
+            for(auto& [_,bone]:group.participants.back().bones) bone.position.x=touching?2:2.4;
+            return router.route(group,{});
+        };
+        // A sorts first and may already have a virtual anchor. Only B has physical contact.
+        if(prewarm) assert(!route(0,false));
+        auto routed=route(1,true);
+        assert(routed&&!routed->driven_axes&&routed->target_participant_key=="woman-b");
+        for(int i=2;i<=10;++i) routed=route(i,false);
+        assert(routed&&routed->driven_axes&&routed->target_participant_key=="woman-b");
+        assert(router.status().reference=="virtual:woman-b"&&router.status().mode=="DRIVEN");
+        group.participants[1].driven_pose.reset();
+        for(int i=11;i<=20;++i) assert(!route(i,false));
+        assert(router.status().reason=="virtual_target_missing");
+
+        // An explicit Driven choice is independent of the physical target.
+        group.participants[1].driven_pose=group.participants[0].driven_pose;
+        auto cfg=router.driven_config();cfg.target_participant="woman-a";router.configure(router.config(),cfg);
+        routed=route(21,true);assert(routed&&routed->target_participant_key=="woman-b");
+        for(int i=22;i<=30;++i) routed=route(i,false);
+        assert(routed&&routed->driven_axes&&routed->target_participant_key=="woman-a");
+    }
 }
 void participant_tests() {
     ContactRouter router;configure(router);
@@ -169,6 +254,7 @@ void preferred_and_dynamic_body_motion_tests() {
 } // namespace
 int main() {
     preferred_and_dynamic_body_motion_tests();
-    single_character_tests();root_space_and_rotation_tests();auto_and_validity_tests();participant_tests();
+    rotation_convention_tests();closed_swing_loop_tests();
+    single_character_tests();root_space_and_rotation_tests();auto_and_validity_tests();auto_physical_target_tests();participant_tests();
     std::cout<<"Independent virtual reference, root-space motion and lifecycle tests passed\n";
 }

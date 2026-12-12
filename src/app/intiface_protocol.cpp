@@ -17,7 +17,8 @@ bool read_range(const QJsonObject& object, const char* key, int& minimum, int& m
     if (range.size() != 2) return false;
     minimum = range.at(0).toInt();
     maximum = range.at(1).toInt();
-    return maximum >= minimum;
+    return range.at(0) == QJsonValue(minimum) && range.at(1) == QJsonValue(maximum) &&
+           maximum >= minimum;
 }
 
 std::optional<PositionFeature> feature_from_output(const QJsonObject& feature,
@@ -32,11 +33,13 @@ std::optional<PositionFeature> feature_from_output(const QJsonObject& feature,
     result.command_type = command_type;
     result.feature_index = feature.value(QStringLiteral("FeatureIndex")).toInt(-1);
     if (result.feature_index < 0 ||
-        !read_range(properties, "Value", result.value_minimum, result.value_maximum)) {
+        !read_range(properties, "Value", result.value_minimum, result.value_maximum) ||
+        result.value_minimum == result.value_maximum) {
         return std::nullopt;
     }
     if (command_type == PositionCommandType::HwPositionWithDuration &&
-        !read_range(properties, "Duration", result.duration_minimum, result.duration_maximum)) {
+        (!read_range(properties, "Duration", result.duration_minimum, result.duration_maximum) ||
+         result.duration_minimum < 0 || result.duration_maximum == 0)) {
         return std::nullopt;
     }
     return result;
@@ -44,33 +47,38 @@ std::optional<PositionFeature> feature_from_output(const QJsonObject& feature,
 
 } // namespace
 
+std::optional<DeviceIdentity> device_identity(const QJsonObject& device) {
+    const auto name = device.value("DeviceName").toString();
+    const auto display = device.value("DeviceDisplayName");
+    if (name.trimmed().isEmpty() || (!display.isUndefined() && !display.isNull() && !display.isString()))
+        return std::nullopt;
+    return DeviceIdentity{name, display.toString()};
+}
+
 std::optional<PositionFeature> find_position_feature(const QJsonObject& device) {
     const auto features = device.value(QStringLiteral("DeviceFeatures")).toObject();
 
     // Prefer timed position for any stroker that advertises both command types.
+    std::optional<PositionFeature> plain;
     for (auto it = features.begin(); it != features.end(); ++it) {
         auto feature = it.value().toObject();
-        if (!feature.contains(QStringLiteral("FeatureIndex"))) {
-            feature.insert(QStringLiteral("FeatureIndex"), it.key().toInt());
-        }
+        bool valid = false;
+        const int index = it.key().toInt(&valid);
+        if (!valid || index < 0 || QString::number(index) != it.key() ||
+            (feature.contains("FeatureIndex") && feature.value("FeatureIndex").toInt(-1) != index)) continue;
+        feature.insert("FeatureIndex", index);
         if (const auto result = feature_from_output(feature, PositionCommandType::HwPositionWithDuration)) {
             return result;
         }
+        if (!plain) plain = feature_from_output(feature, PositionCommandType::Position);
     }
-    for (auto it = features.begin(); it != features.end(); ++it) {
-        auto feature = it.value().toObject();
-        if (!feature.contains(QStringLiteral("FeatureIndex"))) {
-            feature.insert(QStringLiteral("FeatureIndex"), it.key().toInt());
-        }
-        if (const auto result = feature_from_output(feature, PositionCommandType::Position)) return result;
-    }
-    return std::nullopt;
+    return plain;
 }
 
 int map_position(const double normalized_position, const PositionFeature& feature) {
     return static_cast<int>(std::lround(feature.value_minimum +
         std::clamp(normalized_position, 0.0, 1.0) *
-            (feature.value_maximum - feature.value_minimum)));
+            (static_cast<double>(feature.value_maximum) - feature.value_minimum)));
 }
 
 int timed_position_duration_ms(const std::chrono::milliseconds elapsed,

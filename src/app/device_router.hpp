@@ -53,14 +53,16 @@ private slots:
 
 private:
     void ensure_transport();
-    void send_output(const motion_bridge::Axes& axes, std::chrono::milliseconds interval, bool force_full = false);
+    bool send_output(const motion_bridge::Axes& axes, std::chrono::milliseconds interval, bool force_full = false);
     void request_intiface_devices();
     void send_intiface_message(const QJsonObject& message);
     void stop_intiface_output();
     void begin_reconnect(const QString& reason);
     void cancel_reconnect();
     void reset_output_tracking();
-    bool try_select_intiface_device(const QJsonObject& device);
+    void update_intiface_devices(const QJsonObject& devices);
+    void reset_intiface_session();
+    void disarm(const QString& reason);
 
     Mode mode_{Mode::None};
     bool armed_{};
@@ -73,8 +75,13 @@ private:
     QUdpSocket* udp_{};
     QWebSocket* intiface_{};
     QTimer* intiface_output_timer_{};
+    QTimer* intiface_ping_timer_{};
     QTimer* reconnect_timer_{};
     int intiface_request_id_{1};
+    int intiface_scan_id_{-1};
+    bool intiface_session_ready_{};
+    bool intiface_reopen_{};
+    std::optional<intiface_protocol::DeviceIdentity> intiface_identity_;
     int intiface_device_index_{-1};
     std::optional<intiface_protocol::PositionFeature> intiface_position_feature_;
     bool auto_reconnect_{true};

@@ -1,7 +1,8 @@
 #include "motion_bridge/contact_router.hpp"
-#include "motion_bridge/motion_engine.hpp"
 #include <algorithm>
 #include <cmath>
+#include <deque>
+#include <span>
 
 namespace motion_bridge {
 namespace {
@@ -12,7 +13,6 @@ double dot(Vec3 a,Vec3 b) {return a.x*b.x+a.y*b.y+a.z*b.z;}
 Vec3 cross(Vec3 a,Vec3 b) {return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 double length(Vec3 v) {return std::hypot(v.x,v.y,v.z);}
 std::optional<Vec3> unit(Vec3 v) {const double n=length(v);return n>1e-8&&std::isfinite(n)?std::optional<Vec3>(mul(v,1/n)):std::nullopt;}
-bool finite(Vec3 v) {return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);}
 double seconds(std::chrono::microseconds t) {return static_cast<double>(t.count())/1e6;}
 Vec3 rotate(Quaternion q,Vec3 v) {
     const double n=std::sqrt(q.w*q.w+q.x*q.x+q.y*q.y+q.z*q.z);
@@ -21,13 +21,94 @@ Vec3 rotate(Quaternion q,Vec3 v) {
     const Vec3 u{q.x,q.y,q.z};
     return add(v,add(mul(cross(u,v),2*q.w),mul(cross(u,cross(u,v)),2)));
 }
+struct Segment {
+    Vec3 origin, direction, tip;
+};
+std::optional<Segment> resolve_segment(const Participant& ref,const ReferenceContactFrame& spec) {
+    const auto start=ref.bones.find(spec.origin_bone);
+    if(start==ref.bones.end()) return {};
+    const auto origin=start->second.position;
+    if(spec.fallback_length_meters) {
+        const auto fallback=*spec.fallback_length_meters;
+        if(!std::isfinite(fallback)||fallback<=0) return {};
+        const auto end=add(origin,rotate(start->second.rotation,{fallback,0,0}));
+        return Segment{origin,end,end};
+    }
+    const auto direction=ref.bones.find(spec.direction_bone),tip=ref.bones.find(spec.tip_bone);
+    if(direction==ref.bones.end()||tip==ref.bones.end()) return {};
+    const auto end=spec.tip_position_meters.value_or(tip->second.position);
+    return Segment{origin,spec.direction_bone==spec.tip_bone?end:direction->second.position,end};
+}
 struct Candidate {
+    const Participant* reference;
+    const ReferenceContactFrame* spec;
+    const Participant* owner;
+    const TargetContactFrame* surface;
+    Segment segment;
+    double span;
     std::string key;
-    MotionFrame frame;
     Axes input;
     double score{}, distance{};
     bool hit{};
 };
+// Copy the stream envelope only. The winning route supplies its own actors,
+// binding and axes; unrelated skeletons never enter the output frame.
+MotionFrame routed_frame(const MotionFrame& source) {
+    MotionFrame frame;
+    frame.schema=source.schema;frame.game_id=source.game_id;frame.sequence=source.sequence;
+    frame.monotonic_time=source.monotonic_time;frame.action_active=source.action_active;
+    frame.action_id=source.action_id;frame.action_category=source.action_category;frame.action_phase=source.action_phase;
+    frame.session_id=source.session_id;frame.state=source.state;frame.reason=source.reason;
+    frame.edition=source.edition;frame.runtime_variant=source.runtime_variant;frame.exporter_version=source.exporter_version;
+    frame.sample_unix_ms=source.sample_unix_ms;frame.capture_monotonic_us=source.capture_monotonic_us;
+    frame.capture_clock_kind=source.capture_clock_kind;frame.nominal_interval_us=source.nominal_interval_us;
+    frame.clock_kind=source.clock_kind;frame.all_contacts=source.all_contacts;frame.target_selection_required=true;
+    frame.reference_plane=source.reference_plane;
+    frame.l0_activity_window=source.l0_activity_window;frame.l0_reference_length=source.l0_reference_length;
+    frame.direct_l0_min_meters=source.direct_l0_min_meters;frame.direct_l0_max_meters=source.direct_l0_max_meters;
+    frame.direct_l0_inverted=source.direct_l0_inverted;
+    frame.target_up_axis=source.target_up_axis;frame.target_right_axis=source.target_right_axis;
+    return frame;
+}
+MotionFrame physical_frame(const MotionFrame& source,const Candidate& winner) {
+    auto frame=routed_frame(source);
+    const auto& spec=*winner.spec;
+    const auto& surface=*winner.surface;
+    frame.participants.reserve(2);
+    frame.participants.push_back(*winner.reference);
+    frame.participants.push_back(*winner.owner);
+    // Read aliases from the immutable original, even when native names overlap.
+    const auto alias=[&](const char* name,const std::string& native,std::optional<Vec3> position={}) {
+        auto pose=winner.reference->bones.at(native);
+        pose.name=name;
+        if(position) pose.position=*position;
+        frame.participants[0].bones.insert_or_assign(name,std::move(pose));
+    };
+    alias("Penis01",spec.origin_bone);
+    alias("Penis02",spec.fallback_length_meters?spec.origin_bone:spec.direction_bone,winner.segment.direction);
+    alias("Penis09",spec.fallback_length_meters?spec.origin_bone:spec.tip_bone,winner.segment.tip);
+    alias("M_Hips",spec.support_bone);
+    frame.participants[1].bones.insert_or_assign("M_Gen",winner.owner->bones.at(surface.source_bone));
+    frame.contact_route_key=winner.key;frame.target_frame=surface;
+    frame.target_participant_key=winner.owner->stable_key;
+    frame.resolved_reference_participant_key=winner.reference->stable_key;
+    if(spec.plane) frame.reference_plane=spec.plane;
+    frame.active_axes=spec.active_axes;
+    // Temporary orientation loss belongs to the engine's hold/return path.
+    const bool orientation_declared=!surface.orientation_bone.empty()||!surface.orientation_origin_bone.empty()
+        ||(!surface.forward_bone.empty()&&!surface.left_bone.empty()&&!surface.right_bone.empty());
+    if(!orientation_declared) for(std::size_t i=3;i<6;++i) frame.active_axes[i]=false;
+    frame.l0_activity_window=spec.activity_window;
+    frame.l0_reference_length=spec.reference_length&&!spec.activity_window;
+    if(spec.l0_min_meters&&spec.l0_max_meters) {
+        frame.direct_l0_min_meters=spec.l0_min_meters;frame.direct_l0_max_meters=spec.l0_max_meters;
+    }
+    if(spec.l0_inverted) frame.direct_l0_inverted=*spec.l0_inverted;
+    if(!spec.target_up_axis.empty()) frame.target_up_axis=spec.target_up_axis;
+    if(!spec.target_right_axis.empty()) frame.target_right_axis=spec.target_right_axis;
+    frame.driven_reference_length_meters=winner.span;
+    return frame;
+}
 double bounded(double v,double lo,double hi,double fallback) {return std::isfinite(v)?std::clamp(v,lo,hi):fallback;}
 std::string participant_scope(const MotionFrame& frame) {
     std::vector<std::string> participants;
@@ -92,6 +173,12 @@ void ContactRouter::reset_tracking() {
     history_.clear(); solver_.reset(); virtual_reference_.reset(); driven_active_=false;
 }
 std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const ContactConfig& contact) {
+    if (!source.action_active) {
+        if((!source.session_id.empty() && source.session_id!=lock_session_) ||
+           requested_reference_!=contact.reference_participant || source.state.empty()||source.state=="inactive"||source.state=="stopped") reset();
+        else reset_tracking();
+        status_.reason=source.reason.empty()?"missing_input":source.reason;return std::nullopt;
+    }
     if(lock_session_!=source.session_id||lock_action_!=source.action_id
         ||requested_reference_!=contact.reference_participant) {
         reset();lock_session_=source.session_id;lock_action_=source.action_id;
@@ -100,65 +187,41 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     const auto time=source.capture_monotonic_us?std::chrono::microseconds{*source.capture_monotonic_us}:source.monotonic_time;
     const auto scope=participant_scope(source);
     if (session_!=source.session_id || participant_scope_!=scope
-        || (previous_ && (time<=*previous_||time-*previous_>std::chrono::milliseconds{250}))) reset_tracking();
+        || (previous_ && (time<=*previous_||time-*previous_>=std::chrono::milliseconds{250}))) reset_tracking();
     session_=source.session_id;
     participant_scope_=scope;
     const double dt=previous_?seconds(time-*previous_):0;
     previous_=time;
     status_={};
-    if (!source.action_active) {
-        if(source.state.empty()||source.state=="inactive"||source.state=="stopped") reset();
-        else reset_tracking();
-        status_.reason=source.reason.empty()?"missing_input":source.reason;return std::nullopt;
-    }
     const bool virtual_declared=!driven_config_.target_participant.empty()||std::any_of(source.participants.begin(),source.participants.end(),
         [](const auto& p){return p.driven_pose.has_value();});
-    auto locked_driven=driven_config_;
-    if(locked_driven.target_participant.empty()&&!locked_target_.empty()) locked_driven.target_participant=locked_target_;
-    auto virtual_sample=config_.mode==ContactDriveMode::Standard?std::optional<VirtualReferenceSample>{}:
-        virtual_reference_.sample(source,dt,locked_driven,contact,config_.driven_distance_meters);
     std::vector<Candidate> candidates;
-    auto metadata=source;
-    metadata.participants.clear();
+    const bool legacy=!virtual_declared&&config_.mode!=ContactDriveMode::Standard;
+    const ReferenceContactFrame default_reference;
+    // References into the source and the composite pool survive until selection.
+    std::deque<TargetContactFrame> composites;
     bool incomplete=false;
     for (const auto& ref:source.participants) {
         if (!contact.reference_participant.empty()&&ref.stable_key!=contact.reference_participant) continue;
         if (!locked_reference_.empty()&&ref.stable_key!=locked_reference_) continue;
-        auto refs=ref.reference_frames;
-        if (refs.empty()&&ref.bones.contains("Penis01")) refs.push_back({});
-        for (const auto& spec:refs) {
-            Participant reference=ref;
-            const std::array<std::pair<std::string,const char*>,4> mappings{{
-                {spec.origin_bone,"Penis01"},{spec.direction_bone,"Penis02"},{spec.tip_bone,"Penis09"},{spec.support_bone,"M_Hips"}}};
-            bool ready=true;
-            for(const auto& [native,alias]:mappings) {
-                const auto found=ref.bones.find(native);
-                if(found==ref.bones.end()) {ready=false;break;}
-                auto pose=found->second; pose.name=alias;
-                if(spec.tip_position_meters && (pose.name=="Penis09"
-                    || (pose.name=="Penis02"&&spec.direction_bone==spec.tip_bone)))
-                    pose.position=*spec.tip_position_meters;
-                reference.bones.insert_or_assign(alias,pose);
-            }
-            if (!ready) {incomplete=true;continue;}
-            if (spec.fallback_length_meters) {
-                const auto origin=reference.bones.at("Penis01");
-                auto end=origin;end.position=add(origin.position,rotate(origin.rotation,{*spec.fallback_length_meters,0,0}));
-                reference.bones.insert_or_assign("Penis02",end);reference.bones.insert_or_assign("Penis09",end);
-            }
-            const auto origin=reference.bones.at("Penis01").position;
-            const auto axis=unit(sub(reference.bones.at("Penis02").position,origin));
-            const double span=length(sub(reference.bones.at("Penis09").position,origin));
+        std::span<const ReferenceContactFrame> refs=ref.reference_frames;
+        if(refs.empty()&&ref.bones.contains("Penis01")) refs={&default_reference,1};
+        for(const auto& spec:refs) {
+            const auto segment=resolve_segment(ref,spec);
+            if(!segment) {incomplete=true;continue;}
+            const auto origin=segment->origin;
+            const auto axis=unit(sub(segment->direction,origin));
+            const double span=length(sub(segment->tip,origin));
             if(!axis||!std::isfinite(span)||span<=1e-5) {incomplete=true;continue;}
-            auto reference_frame=metadata;
-            reference_frame.reference_plane=spec.plane?spec.plane:source.reference_plane;
-            auto basis_config=contact;basis_config.support_bone="M_Hips";
-            const auto basis=MotionEngine::reference_basis(reference_frame,reference,*axis,basis_config);
+            const auto basis=MotionEngine::reference_basis(source,ref,*axis,contact,&spec);
             if(!basis) {incomplete=true;continue;}
+            const ContactReferenceGeometry reference{origin,*axis,span,*basis};
+            const auto& target_right=spec.target_right_axis.empty()?source.target_right_axis:spec.target_right_axis;
+            const auto chain_key=ref.stable_key+"|"+spec.origin_bone+"|"+spec.direction_bone+"|"+spec.tip_bone+"|"+spec.support_bone+"|";
             for(const auto& owner:source.participants) {
                 if(owner.stable_key==ref.stable_key) continue;
                 if(!locked_target_.empty()&&owner.stable_key!=locked_target_) continue;
-                auto surfaces=owner.target_frames;
+                const TargetContactFrame* composite=nullptr;
                 if(config_.enabled[5]&&config_.enabled[6]) {
                     const TargetContactFrame* left_foot=nullptr;const TargetContactFrame* right_foot=nullptr;
                     for(const auto& surface:owner.target_frames) {
@@ -177,89 +240,53 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                         };
                         if(left!=owner.bones.end()&&right!=owner.bones.end()&&length(sub(left->second.position,right->second.position))<=0.35
                             &&within(left->second.position)&&within(right->second.position)) {
-                            auto paired=*right_foot;paired.secondary_origin_bone=left_foot->origin_bone;surfaces.push_back(std::move(paired));
+                            auto& paired=composites.emplace_back(*right_foot);
+                            paired.secondary_origin_bone=left_foot->origin_bone;
+                            composite=&paired;
                         }
                     }
                 }
-                for(const auto& surface:surfaces) {
+                const auto count=owner.target_frames.size()+(composite?1:0);
+                if(count==0) continue;
+                const auto pair_key=chain_key+owner.stable_key+"|";
+                for(std::size_t index=0;index<count;++index) {
+                    const auto& surface=index<owner.target_frames.size()?owner.target_frames[index]:*composite;
                     const auto part=std::find(kContactParts.begin(),kContactParts.end(),surface.contact_semantic);
                     if(part==kContactParts.end()||!config_.enabled[static_cast<std::size_t>(part-kContactParts.begin())]) continue;
-                    const auto point=owner.bones.find(surface.source_bone);
-                    const auto geometry=MotionEngine::target_geometry(owner,surface);
-                    if(!geometry||point==owner.bones.end()) {incomplete=true;continue;}
-                    const auto anchor=geometry->surface_triangle && surface.mode!="hand_surface"
-                        ? MotionEngine::contact_point(*geometry,origin,*axis,span) : geometry->origin;
-                    if(!finite(anchor)) {incomplete=true;continue;}
+                    Candidate c{&ref,&spec,&owner,&surface,*segment,span,
+                        pair_key+surface.source_bone+"|"+surface.secondary_origin_bone,{}};
+                    auto [entry,inserted]=history_.try_emplace(c.key);
+                    auto& h=entry->second;
+                    const auto probe=MotionEngine::probe_contact(reference,owner,surface,contact,target_right,
+                        source.monotonic_time,legacy?&h.orientation:nullptr);
+                    if(!probe) {
+                        if(inserted) history_.erase(entry);
+                        incomplete=true;continue;
+                    }
                     if(candidates.size()>=256) {reset_tracking();status_.reason="candidate_limit";return std::nullopt;}
-                    Candidate c;
-                    c.key=ref.stable_key+"|"+spec.origin_bone+"|"+spec.direction_bone+"|"+spec.tip_bone+"|"+spec.support_bone+"|"+owner.stable_key+"|"+surface.source_bone+"|"+surface.secondary_origin_bone;
-                    c.frame=metadata;c.frame.participants={reference,owner};
-                    c.frame.contact_route_key=c.key;
-                    c.frame.target_frame=surface;c.frame.target_participant_key=owner.stable_key;
-                    c.frame.resolved_reference_participant_key=ref.stable_key;c.frame.target_selection_required=true;
-                    c.frame.reference_plane=spec.plane?spec.plane:source.reference_plane;
-                    c.frame.active_axes=spec.active_axes;c.frame.l0_reference_length=true;
-                    c.frame.driven_reference_length_meters=span;
-                    c.frame.l0_activity_window=spec.activity_window;
-                    c.frame.participants[1].bones.insert_or_assign("M_Gen",point->second);
-                    auto probe_config=contact;probe_config.reference_participant=ref.stable_key;
-                    probe_config.origin_bone="Penis01";probe_config.direction_bone="Penis02";probe_config.tip_bone="Penis09";
-                    probe_config.support_bone="M_Hips";probe_config.target_bone="M_Gen";probe_config.target_secondary_bone.clear();
-                    probe_config.require_contact=false;probe_config.safety_distance_enabled=false;
-                    // Evaluate the same surface geometry as Standard, without learning or shaping.
-                    auto probe_frame=c.frame;probe_frame.l0_activity_window=false;
-                    MotionEngine probe(probe_config);
-                    const auto evaluated=probe.process(probe_frame);
-                    if(!evaluated.contact.valid) {incomplete=true;continue;}
-                    const auto delta=sub(anchor,origin); const double axial=dot(delta,*axis);
-                    const double radial=length(sub(delta,mul(*axis,axial)));
-                    const double end_distance=std::max({0.0,-axial,axial-span});
-                    c.distance=std::hypot(radial,end_distance);
-                    if(geometry->interior||geometry->surface_triangle) c.distance=MotionEngine::contact_distance(*geometry,origin,*axis,span);
-                    c.hit=evaluated.contact.contact_valid&&c.distance<=config_.maximum_distance_meters;
-                    double alignment=1.0;
-                    if(geometry->normal) alignment=std::abs(dot(*geometry->normal,*axis));
-                    // Plane intersection can be ill-conditioned at oblique
-                    // angles. It neither invalidates contact nor rotation;
-                    // alignment is a ranking input only.
-                    // Axis capability is distinct from this sample's angle
-                    // validity. The stateful engine owns bounded hold/return
-                    // for temporary orientation loss; masking it here would
-                    // force a one-frame jump to neutral.
-                    const bool orientation_declared=!surface.orientation_bone.empty()||!surface.orientation_origin_bone.empty()
-                        ||(!surface.forward_bone.empty()&&!surface.left_bone.empty()&&!surface.right_bone.empty());
-                    if(!orientation_declared) for(std::size_t i=3;i<6;++i) c.frame.active_axes[i]=false;
-                    const double lateral_range=geometry->semantic_contact?span*.5:contact.lateral_range_meters;
-                    double depth=evaluated.contact.axial_meters/span;
-                    if(contact.invert_l0!=c.frame.direct_l0_inverted) depth=1-depth;
-                    // Preserve Standard's axis signs and units, without
-                    // clamping far poses: Driven still needs their velocity.
-                    c.input.values={depth,0.5+dot(delta,basis->forward)/(2*std::max(1e-5,lateral_range)),
-                        0.5+dot(delta,basis->right)/(2*std::max(1e-5,lateral_range)),
-                        0.5+evaluated.contact.twist_degrees/(2*std::max(1e-5,contact.twist_range_degrees)),
-                        0.5+evaluated.contact.roll_degrees/(2*std::max(1e-5,contact.tilt_range_degrees)),
-                        0.5+evaluated.contact.pitch_degrees/(2*std::max(1e-5,contact.tilt_range_degrees))};
-                    auto& h=history_[c.key];
+                    c.distance=probe->distance;
+                    c.hit=probe->contact_valid&&c.distance<=config_.maximum_distance_meters;
+                    const auto delta=probe->delta;
+                    const double axial=dot(delta,*axis);
+                    if(legacy) {
+                        const double lateral_range=probe->semantic_contact?span*.5:contact.lateral_range_meters;
+                        double depth=probe->axial/span;
+                        if(contact.invert_l0!=spec.l0_inverted.value_or(source.direct_l0_inverted)) depth=1-depth;
+                        // Preserve unclipped physical velocity and the continuous angle branch.
+                        c.input.values={depth,0.5+dot(delta,basis->forward)/(2*std::max(1e-5,lateral_range)),
+                            0.5+dot(delta,basis->right)/(2*std::max(1e-5,lateral_range)),
+                            0.5+probe->degrees[0]/(2*std::max(1e-5,contact.twist_range_degrees)),
+                            0.5+probe->degrees[1]/(2*std::max(1e-5,contact.tilt_range_degrees)),
+                            0.5+probe->degrees[2]/(2*std::max(1e-5,contact.tilt_range_degrees))};
+                    }
                     const double age=seconds(time-h.time);
                     if(h.time.count()>0&&age>0&&age<0.25) {
                         const double weight=1-std::exp(-age/0.3);
                         h.activity+=(std::min(1.0,std::abs(axial-h.axial)/age/span)-h.activity)*weight;
                     }
                     h.axial=axial;h.time=time;
-                    double ranking_distance=c.distance;
-                    if(!geometry->interior&&geometry->normal&&(surface.contact_semantic=="vaginal_origin"
-                        ||surface.contact_semantic=="anal_origin"||surface.contact_semantic=="mouth_origin")) {
-                        // Use the same conditioned, bounded surface correction
-                        // as signal generation. A raw line/plane division can
-                        // send ranking distance to metres at grazing angles,
-                        // promoting a neighbour despite a valid nearby opening.
-                        const double along=evaluated.contact.axial_meters;
-                        ranking_distance=std::hypot(length(sub(delta,mul(*axis,along))),
-                            std::max({0.0,-along,along-span}));
-                    }
-                    // Intersection conditioning affects ranking only. It must
-                    // not discard positional contact or a valid rotation.
-                    c.score=1-std::min(1.0,ranking_distance/std::max(0.001,span*contact.radius_scale)) + 0.15*h.activity + 0.1*alignment;
+                    c.score=1-std::min(1.0,probe->ranking_distance/std::max(0.001,span*contact.radius_scale))
+                        +0.15*h.activity+0.1*probe->alignment;
                     if(!surface.secondary_origin_bone.empty()) c.score+=0.03;
                     if(config_.prefer_entrances&&(surface.contact_semantic=="vaginal_origin"||surface.contact_semantic=="anal_origin")) c.score+=0.05;
                     candidates.push_back(std::move(c));
@@ -294,6 +321,16 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     else {confirmed_.reset();if(!no_contact_) no_contact_=time;}
     const double lost=no_contact_?seconds(time-*no_contact_):0;
     const bool hold_done=!switched_||seconds(time-*switched_)>=config_.minimum_hold_seconds;
+    // Auto may have provisionally sampled a different body while searching.
+    // The first physical lock wins, but never override an explicit Driven target.
+    if (hit && config_.mode==ContactDriveMode::Auto && locked_target_.empty() && driven_config_.target_participant.empty()) {
+        locked_target_=best->owner->stable_key;
+        virtual_reference_.align_to_physical_target(locked_target_);
+    }
+    auto locked_driven=driven_config_;
+    if(locked_driven.target_participant.empty()&&!locked_target_.empty()) locked_driven.target_participant=locked_target_;
+    auto virtual_sample=!virtual_declared||config_.mode==ContactDriveMode::Standard?std::optional<VirtualReferenceSample>{}:
+        virtual_reference_.sample(source,dt,locked_driven,contact,config_.driven_distance_meters);
     const bool driven_ready=virtual_declared
         ? virtual_sample.has_value() && (config_.mode==ContactDriveMode::Driven||!incomplete)
         : !incomplete && chosen && chosen->distance<=config_.driven_distance_meters;
@@ -306,36 +343,45 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     if(next_driven!=driven_active_) {driven_active_=next_driven;switched_=time;}
     status_.no_contact_seconds=lost;
     if(chosen) {
-        status_.reference=chosen->frame.resolved_reference_participant_key;status_.target=chosen->frame.target_participant_key;
-        status_.part=chosen->frame.target_frame->secondary_origin_bone.empty()?chosen->frame.target_frame->contact_semantic:"both_feet";
+        status_.reference=chosen->reference->stable_key;status_.target=chosen->owner->stable_key;
+        status_.part=chosen->surface->secondary_origin_bone.empty()?chosen->surface->contact_semantic:"both_feet";
         status_.distance_meters=chosen->distance;
     }
     status_.contact=hit;
     // Old producers without an explicit body pose keep their existing relative
     // pair solver. A declared but invalid virtual pose must never fall back.
     std::optional<Axes> legacy_axes;
-    if(!virtual_declared&&chosen) legacy_axes=solver_.update(chosen->input,dt,chosen->key,driven_config_);
+    if(legacy&&chosen) legacy_axes=solver_.update(chosen->input,dt,chosen->key,driven_config_,false);
     if(driven_active_&&driven_ready) {
         status_.mode="DRIVEN";
         if(virtual_declared) {
-            if(locked_target_.empty()) locked_target_=virtual_sample->frame.target_participant_key;
+            auto frame=routed_frame(source);
+            frame.participants.push_back(source.participants[virtual_sample->participant_index]);
+            frame.target_participant_key=frame.participants.front().stable_key;
+            frame.resolved_reference_participant_key="virtual:"+frame.target_participant_key;
+            frame.contact_route_key=std::move(virtual_sample->route_key);
+            frame.driven_axes=virtual_sample->axes.values;
+            frame.driven_reference_length_meters=locked_driven.reference_length_meters;
+            if(locked_target_.empty()) locked_target_=frame.target_participant_key;
             status_.reason="virtual_pose_follow";status_.contact=false;
-            status_.reference=virtual_sample->frame.resolved_reference_participant_key;
-            status_.target=virtual_sample->frame.target_participant_key;status_.part="body_motion";
+            status_.reference=frame.resolved_reference_participant_key;
+            status_.target=frame.target_participant_key;status_.part="body_motion";
             status_.distance_meters=virtual_sample->displacement_meters;
-            return std::move(virtual_sample->frame);
+            return frame;
         }
-        if(locked_reference_.empty()) locked_reference_=chosen->frame.resolved_reference_participant_key;
-        if(locked_target_.empty()) locked_target_=chosen->frame.target_participant_key;
-        status_.reason="pose_follow";chosen->frame.driven_axes=legacy_axes->values;
-        return std::move(chosen->frame);
+        if(locked_reference_.empty()) locked_reference_=chosen->reference->stable_key;
+        if(locked_target_.empty()) locked_target_=chosen->owner->stable_key;
+        status_.reason="pose_follow";
+        auto frame=physical_frame(source,*chosen);
+        frame.driven_axes=legacy_axes->values;
+        return frame;
     }
     if(config_.mode!=ContactDriveMode::Driven&&hit&&!driven_active_) {
         // Lock actors on the first valid contact. Scores may select another
         // body part within this pair, but contact loss never transfers actors.
-        if(locked_reference_.empty()) locked_reference_=chosen->frame.resolved_reference_participant_key;
-        if(locked_target_.empty()) locked_target_=chosen->frame.target_participant_key;
-        status_.mode="STANDARD";status_.reason="contact";return std::move(chosen->frame);
+        if(locked_reference_.empty()) locked_reference_=chosen->reference->stable_key;
+        if(locked_target_.empty()) locked_target_=chosen->owner->stable_key;
+        status_.mode="STANDARD";status_.reason="contact";return physical_frame(source,*chosen);
     }
     // Incomplete input is not evidence of no contact and must not arm Driven.
     if(incomplete) {no_contact_.reset();confirmed_.reset();switched_.reset();driven_active_=false;solver_.reset();virtual_reference_.reset();status_.reason="incomplete_contacts";}

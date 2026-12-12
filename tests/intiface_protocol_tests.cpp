@@ -78,6 +78,26 @@ int main() {
         return EXIT_FAILURE;
     }
 
+    const auto identity = intiface_protocol::device_identity({{"DeviceName", "Model"}, {"DeviceDisplayName", "A"}});
+    if (!identity || intiface_protocol::device_identity({}) ||
+        identity == intiface_protocol::device_identity({{"DeviceName", "Model"}, {"DeviceDisplayName", "B"}}) ||
+        identity == intiface_protocol::device_identity({{"DeviceName", "Other"}, {"DeviceDisplayName", "A"}})) {
+        std::cerr << "Missing or distinct Intiface identities were accepted as equivalent\n";
+        return EXIT_FAILURE;
+    }
+    const auto timed_feature = [](QJsonArray values, QJsonArray durations, int index = 0) {
+        return intiface_protocol::find_position_feature({{"DeviceFeatures", QJsonObject{
+            {"0", feature(index, {{"HwPositionWithDuration", QJsonObject{
+                {"Value", values}, {"Duration", durations}}}})}
+        }}});
+    };
+    if (timed_feature({0, 100}, {0, 100}, 1) || timed_feature({"low", 100}, {0, 100}) ||
+        timed_feature({5, 5}, {0, 100}) || timed_feature({0, 100}, {-1, 100}) ||
+        timed_feature({0, 100}, {100, 50}) || timed_feature({0, 100}, {0, 0})) {
+        std::cerr << "Invalid Intiface feature index or range accepted\n";
+        return EXIT_FAILURE;
+    }
+
     std::cout << "Intiface protocol tests passed\n";
     return EXIT_SUCCESS;
 }

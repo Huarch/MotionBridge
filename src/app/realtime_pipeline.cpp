@@ -56,6 +56,17 @@ RealtimePipeline::RealtimePipeline(QObject* parent) : QObject(parent) {
     output_timer_ = new QTimer(this);
     output_timer_->setTimerType(Qt::PreciseTimer);
     output_timer_->setInterval(20);
+    connect(device_, &DeviceRouter::status_changed, this, [this](const QString&, const bool) {
+        if (device_->armed() && !device_output_active_) {
+            const auto current = now();
+            output_processor_.arm(current);
+            last_output_time_ = current;
+            device_output_active_ = true;
+        } else if (!device_->armed()) {
+            // Preview keeps advancing while reconnecting; hardware must start fresh.
+            device_output_active_ = false;
+        }
+    });
 }
 
 void RealtimePipeline::start() {
@@ -72,6 +83,7 @@ void RealtimePipeline::start() {
     connect(input_, &FallenDollInput::active_spool_path_changed, this, [this](const QString& path) {
         spool_path_ = path;
         active_session_id_.clear();
+        contact_router_.reset();
         reference_scope_pending_ = true;
         driven_scope_pending_ = true;
         current_reference_keys_.clear();
@@ -83,14 +95,6 @@ void RealtimePipeline::start() {
         emit spool_path_changed(path);
     });
     connect(device_, &DeviceRouter::status_changed, this, [this](const QString& status, const bool) {
-        if (device_->armed() && !device_output_active_) {
-            const auto current = now();
-            output_processor_.arm(current);
-            last_output_time_ = current;
-            device_output_active_ = true;
-        } else if (!device_->armed() && !device_->arming()) {
-            device_output_active_ = false;
-        }
         emit output_status_changed(status, device_->armed(), device_->arming(), mode_name(device_->mode()));
     });
     connect(output_timer_, &QTimer::timeout, this, &RealtimePipeline::on_output_tick);
@@ -522,6 +526,10 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     }
     frame.monotonic_time = now();
     last_input_time_ = frame.monotonic_time;
+    // Allow two batched samples plus jitter. Safety deadlines still run
+    // from the last valid frame, not from when we first notice the gap.
+    const auto interval = std::clamp<std::int64_t>(frame.nominal_interval_us.value_or(20'000), 1'000, 100'000);
+    missing_after_ = std::chrono::microseconds{std::clamp<std::int64_t>(interval * 5 / 2, 45'000, 100'000)};
     // Consume every sampled frame into the shared source timeline. The fixed
     // device clock samples that history without sending a delivery batch as
     // a burst of serial or socket writes.
@@ -544,7 +552,8 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
             {"noContactSeconds",status.no_contact_seconds},{"drivenTargets",driven_targets},
             {"participants",participants}});
     } else {
-        contact_router_.reset();
+        if (!frame.action_active && frame.state=="waiting") contact_router_.reset_tracking();
+        else contact_router_.reset();
         target_snapshot_ = engine_.process(frame);
         emit contact_routing_status_changed(QVariantMap{{"mode","LEGACY"},{"reason","action_mapped_stream"}});
     }
@@ -557,10 +566,12 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
 
 void RealtimePipeline::on_output_tick() {
     const auto current = now();
-    if (current - last_input_time_ >= std::chrono::milliseconds{25}) {
+    // Invalid frames must not delay a hold/return already in progress.
+    if (current - last_input_time_ >= missing_after_ || target_snapshot_.state == MotionState::Holding
+        || target_snapshot_.state == MotionState::Returning) {
         target_snapshot_ = engine_.process_missing(current);
         if(current-last_input_time_>=std::chrono::milliseconds{250}) {
-            contact_router_.reset();
+            contact_router_.reset_tracking();
             emit contact_routing_status_changed(QVariantMap{{"mode","IDLE"},{"reason","missing_input"}});
         }
     }

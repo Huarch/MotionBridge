@@ -5,12 +5,11 @@
 #include <array>
 #include <chrono>
 #include <string>
-#include <limits>
 
 namespace motion_bridge {
 
 using AxisMask = std::array<bool, 6>;
-inline constexpr int kMaximumTCodeIntervalMs = std::numeric_limits<int>::max();
+inline constexpr int kMaximumTCodeIntervalMs = 60'000;
 
 [[nodiscard]] std::string encode_tcode(const Axes& axes, std::chrono::milliseconds interval);
 [[nodiscard]] std::string encode_tcode(const Axes& axes, std::chrono::milliseconds interval, const AxisMask& included_axes);

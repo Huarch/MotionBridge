@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <numbers>
 using namespace motion_bridge;
 namespace {
 BonePose bone(std::string name,Vec3 p) {return {std::move(name),p,{}};}
@@ -337,6 +338,101 @@ void entrance_surface_ranking_tests() {
     }
 }
 }
+void legacy_driven_rotation_tests() {
+    ContactRoutingConfig config;config.mode=ContactDriveMode::Driven;
+    const auto drive=[](ContactRouter& router,int index,int axis,double degrees,const ContactConfig& contact) {
+        auto f=frame(.02*(index+1));auto& target=f.participants[1];
+        // An independent L0 calibration change must not break the angular branch.
+        f.participants[0].reference_frames.front().l0_inverted=index>0;
+        auto& spec=target.target_frames.back();spec.orientation_bone="foot";
+        spec.orientation_up_axis="+local_y";spec.orientation_right_axis="-local_x";
+        const double half=degrees*std::numbers::pi/360,s=std::sin(half);
+        target.bones.at("foot").rotation={std::cos(half),axis==5?-s:0,axis==3?s:0,axis==4?s:0};
+        const auto routed=router.route(f,contact);
+        assert(routed&&routed->driven_axes&&routed->target_frame->source_bone=="foot");
+        return (*routed->driven_axes)[axis];
+    };
+    for(int axis=3;axis<6;++axis) for(double sign:{-1.,1.}) {
+        ContactRouter crossing,control;crossing.configure(config);control.configure(config);
+        ContactConfig contact;contact.twist_range_degrees=67;contact.tilt_range_degrees=32;
+        // The same two-degree step must give the same response at either
+        // normal/twist seam as at zero, regardless of normalization range.
+        for(int i=0;i<6;++i) {
+            const double actual=drive(crossing,i,axis,sign*(89+2*i),contact);
+            const double expected=drive(control,i,axis,sign*2*i,contact);
+            assert(std::abs(actual-expected)<1e-9);
+            if(i>0) assert(sign*(actual-.5)>0);
+        }
+        crossing.reset_tracking();
+        assert(drive(crossing,6,axis,sign*91,contact)==.5);
+    }
+    // A normalized displacement of 1 is not a physical line symmetry.
+    DrivenConfig cfg;cfg.displacement[3]=.5;cfg.follow.fill(0);
+    ContactRouter spin;spin.configure(config,cfg);
+    ContactConfig contact;contact.twist_range_degrees=45;
+    for(int i=0;i<=100;++i) {
+        const double value=drive(spin,i,3,i*2,contact);
+        if(i>=45) assert(value>.7);
+    }
+}
+void near_singular_reference_tests() {
+    auto sample=frame();
+    auto& ref=sample.participants.front();
+    ref.bones["M_Spine1"]=bone("M_Spine1",{0,0,.1});
+    ref.bones["L_Thigh"]=bone("L_Thigh",{0,-.1,0});
+    for(double noise:{-1e-5,0.,1e-5}) {
+        // Both signs of an almost axial tangent must select the same
+        // support axis, not normalize a tiny residual into a 180 degree flip.
+        ref.bones["R_Thigh"]=bone("R_Thigh",{noise,.1,0});
+        const auto basis=MotionEngine::reference_basis(sample,ref,{0,1,0},{});
+        assert(basis&&std::abs(basis->right.x+1)<1e-8&&std::abs(basis->forward.z+1)<1e-8);
+        const auto& owner=sample.participants.back();
+        ContactAngleHistory history;
+        const auto probe=MotionEngine::probe_contact({{},{0,1,0},.2,*basis},owner,owner.target_frames.back(),
+            {},{},sample.monotonic_time,&history);
+        ContactRouter router;
+        const auto selected=router.route(sample,{});
+        assert(probe&&selected&&selected->target_frame->source_bone=="foot");
+        const auto output=MotionEngine{}.process(*selected).contact;
+        assert(output.valid&&output.contact_valid==probe->contact_valid);
+        assert(std::abs(output.axial_meters-probe->axial)<1e-8);
+        assert(std::abs(output.twist_degrees-probe->degrees[0])<1e-8);
+        assert(std::abs(output.roll_degrees-probe->degrees[1])<1e-8);
+        assert(std::abs(output.pitch_degrees-probe->degrees[2])<1e-8);
+    }
+}
+void reference_chain_tests() {
+    auto sample=frame();auto& ref=sample.participants[0];
+    sample.direct_l0_inverted=true;
+    auto& first=ref.reference_frames.front();
+    first.l0_min_meters=.03;first.l0_max_meters=.17;first.l0_inverted=false;
+    first.target_up_axis="+local_y";first.target_right_axis="-local_z";
+    ReferenceContactFrame second;second.origin_bone="base";second.direction_bone="dir";second.tip_bone="tip";
+    second.l0_min_meters=.01;second.l0_max_meters=.21;second.l0_inverted=true;
+    second.activity_window=true;second.target_up_axis="-local_x";second.target_right_axis="+local_y";
+    ref.reference_frames.push_back(second);
+    ref.bones["base"]={"base",{1,0,0},{std::sqrt(.5),0,0,std::sqrt(.5)}};
+    ContactRouter router;auto selected=router.route(sample,{});
+    assert(selected&&selected->direct_l0_min_meters==.03&&selected->direct_l0_max_meters==.17&&!selected->direct_l0_inverted);
+    assert(selected->l0_reference_length&&!selected->l0_activity_window);
+    assert(selected->target_up_axis=="+local_y"&&selected->target_right_axis=="-local_z");
+    // Only the second chain is near. It has neither direction nor tip data.
+    for(const auto* name:{"Penis01","Penis02","Penis09"}) ref.bones.at(name).position.x=1;
+    ref.bones.at("base").position.x=0;
+    router.reset_tracking();assert(!router.route(sample,{}));
+    ref.reference_frames.back().fallback_length_meters=.2;
+    selected=router.route(sample,{});
+    assert(selected&&selected->direct_l0_min_meters==.01&&selected->direct_l0_max_meters==.21&&selected->direct_l0_inverted);
+    assert(!selected->l0_reference_length&&selected->l0_activity_window);
+    assert(selected->target_up_axis=="-local_x"&&selected->target_right_axis=="+local_y");
+    for(const auto* name:{"Penis02","Penis09"}) {
+        const auto& end=selected->participants[0].bones.at(name);
+        assert(end.name==name&&std::abs(end.position.x)<1e-8&&std::abs(end.position.y-.2)<1e-8);
+    }
+    ref.reference_frames.back().fallback_length_meters=-.2;assert(!router.route(sample,{}));
+    ref.reference_frames.back().fallback_length_meters=.2;
+    ref.bones.erase("base");assert(!router.route(sample,{}));
+}
 void participant_lock_tests() {
     ContactRouter router;auto sample=frame();
     auto other=sample.participants[0];other.stable_key="other-reference";
@@ -352,6 +448,10 @@ void participant_lock_tests() {
         assert(!router.route(sample,{}));
     }
     sample.capture_monotonic_us=2'000'000;assert(!router.route(sample,{}));
+    router.reset_tracking();assert(!router.route(sample,{}));
+    MotionFrame waiting;waiting.session_id=sample.session_id;waiting.state="waiting";waiting.all_contacts=true;
+    assert(!router.route(waiting,{}));
+    sample.capture_monotonic_us=2'010'000;assert(!router.route(sample,{}));
     // Removing the target and adding a new actor also must not transfer.
     for(auto& [_,b]:sample.participants[0].bones)b.position.x-=2;
     sample.participants[1].stable_key="other-target";
@@ -369,8 +469,16 @@ void participant_lock_tests() {
     sample.action_active=true;sample.state="active";sample.capture_monotonic_us=3'000'000;
     for(auto& [_,b]:sample.participants[0].bones)b.position.x+=2;
     selected=router.route(sample,{});assert(selected&&selected->resolved_reference_participant_key=="other-reference");
+    // A new active action or session admits a different actor.
+    sample.participants[2].stable_key="new-reference";sample.action_id="new-action";
+    selected=router.route(sample,{});assert(selected&&selected->resolved_reference_participant_key=="new-reference");
+    sample.participants[2].stable_key="next-reference";sample.session_id="next-session";
+    selected=router.route(sample,{});assert(selected&&selected->resolved_reference_participant_key=="next-reference");
 }
 int main() {
+    legacy_driven_rotation_tests();
+    near_singular_reference_tests();
+    reference_chain_tests();
     participant_lock_tests();
     finite_foot_surface_tests();
     finite_hand_surface_tests();

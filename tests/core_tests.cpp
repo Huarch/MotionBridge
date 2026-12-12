@@ -175,6 +175,10 @@ void test_slow_quantized_commands_preserve_the_observed_speed() {
     assert(intervals[0].count()>=10000&&intervals[0].count()<=10002);
     const auto slow_command=encode_tcode(axes,intervals,mask);
     assert(slow_command.find("I1000")!=std::string::npos);
+    timing.reset();timing.observe(.2,std::chrono::milliseconds{0});timing.observe(.200000001,std::chrono::milliseconds{20});
+    assert(timing.duration(.2,.2+1.0/9999,std::chrono::milliseconds{20},kMaximumTCodeIntervalMs)==std::chrono::seconds{60});
+    intervals[0]=std::chrono::hours{2};
+    assert(encode_tcode(axes,intervals,mask)=="L05000I60000 R25000I020\n");
 }
 
 void test_output_soft_start_tracks_actual_command() {
@@ -462,9 +466,15 @@ void test_smart_limit_speed_mode_blends_from_current_output() {
     OutputSignalProcessor processor(config);
     Axes target;
     target[0] = 1.0;
-    processor.arm(std::chrono::milliseconds{0});
 
-    require_close(processor.process(target, std::chrono::milliseconds{0}, true)[0], 0.53125);
+    for (const int hz : {20, 50, 100}) {
+        processor.arm(std::chrono::milliseconds{0});
+        require_close(processor.process(target, std::chrono::milliseconds{0}, true)[0], 0.53125);
+        require_close(processor.process(target, std::chrono::milliseconds{0}, true)[0], 0.53125);
+        for (int i = 1; i <= hz / 2; ++i)
+            (void)processor.process(target, std::chrono::milliseconds{i * 1000 / hz}, true);
+        require_close(processor.current()[0], 1.0 - .5 * std::pow(.9375, 26));
+    }
 }
 
 void test_smart_limit_holds_endpoints_and_interpolates_between_them() {
@@ -641,6 +651,58 @@ void learn_l0_loop(MotionEngine& engine, MotionFrame& frame, const double low, c
     }
 }
 
+void test_l0_direction_precedes_asymmetric_travel() {
+    for (bool global : {false, true}) for (bool direct : {false, true}) {
+        const bool inverted = global != direct;
+        ContactConfig contact; contact.invert_l0 = global;
+        for (bool all : {false, true}) for (bool activity : {false, true}) {
+            MotionEngine engine(contact);
+            engine.set_axis_travel_preference(0, {true, 0, .6, 4});
+            auto tuning = engine.axis_tuning(); tuning[0].gain = .5; engine.set_axis_tuning(tuning);
+            auto frame = orthogonal_frame();
+            frame.direct_l0_inverted = direct; frame.l0_reference_length = true;
+            frame.all_contacts = all; frame.l0_activity_window = activity;
+            // Explicit windows must learn even outside the physical segment.
+            // All-contact preference also uses a window without an explicit request.
+            const double low = activity ? 1.2 : .2, high = low + .2;
+            learn_l0_loop(engine, frame, low, high);
+            frame.capture_monotonic_us = 1'400'000;
+            const auto a = process_l0(engine, frame, low, 1400);
+            frame.capture_monotonic_us = 1'480'000;
+            const auto b = process_l0(engine, frame, high, 1480);
+            require_close(a.raw_axes[0], inverted ? .6 : 0);
+            require_close(b.raw_axes[0], inverted ? 0 : .6);
+            require_close(a.device_axes[0], inverted ? .45 : .15);
+            require_close(b.device_axes[0], inverted ? .15 : .45);
+            require_close(b.contact.axial_meters, high);
+            assert(b.stroke_phase.direction == (inverted ? StrokeDirection::Decreasing : StrokeDirection::Increasing));
+            frame.direct_l0_inverted = !direct;
+            frame.capture_monotonic_us = 1'500'000;
+            const auto changed = process_l0(engine, frame, high, 1500);
+            assert(changed.stroke_phase.direction == StrokeDirection::Unknown);
+            assert(changed.preferred_travel[0].state == PreferredTravelState::Learning);
+        }
+    }
+}
+
+void test_inverted_dynamic_travel_follows_calibrated_stroke() {
+    MotionEngine normal, inverted, fixed;
+    for (auto* engine : {&normal, &inverted, &fixed}) engine->set_axis_travel_preference(0, {true, 0, .6, 4});
+    normal.set_l0_dynamic_travel({true,.25}); inverted.set_l0_dynamic_travel({true,.25});
+    auto f = orthogonal_frame(); f.all_contacts = true;
+    auto mirrored = f; mirrored.direct_l0_inverted = true;
+    double variation = 0;
+    for (int i=0; i<500; ++i) {
+        const double y = .3 + .1*std::cos(i*2*std::numbers::pi/50);
+        const auto a = process_l0(normal, f, y, i*20);
+        const auto b = process_l0(inverted, mirrored, 1-y, i*20);
+        const auto base = process_l0(fixed, f, y, i*20);
+        require_close(a.raw_axes[0], b.raw_axes[0]);
+        variation = std::max(variation, std::abs(a.raw_axes[0]-base.raw_axes[0]));
+    }
+    assert(variation>.05);
+}
+
 void test_activity_window_preserves_offset_strokes_and_resets_binding() {
     MotionEngine engine;
     auto frame = orthogonal_frame();
@@ -683,6 +745,27 @@ void test_activity_window_passes_continuous_slow_motion() {
         const auto current = process_l0(engine, frame, 0.5 + sample * 0.00001, sample * 20).raw_axes[0];
         require_close(current - previous, 0.00001 / 0.32);
         previous = current;
+    }
+}
+
+void test_activity_window_freezes_during_rotation() {
+    const PreferredTravelConfig config{true, .15, .85, 4.0};
+    for (bool learned : {false, true}) {
+        ActivityWindow window;
+        int tick = 0;
+        const auto sample = [&](double value, double weight = 1.0) {
+            return window.update(value, .2, "rotation", std::chrono::milliseconds{20 * tick++}, config, weight, true);
+        };
+        sample(.1); sample(.12); sample(.08); // one pending turn
+        if (learned) sample(.1);
+        for (int i = 0; i < 700; ++i) sample(i % 2 ? .101 : .099, .94);
+        require_close(sample(.11, 0), .55);
+        require_close(sample(.11, .5), learned ? .6125 : .55);
+        require_close(sample(.11), learned ? .675 : .55);
+        sample(.12); sample(.11); // no half-stroke spanning the suppressed samples
+        const auto status = window.status(config);
+        assert(status.state == (learned ? PreferredTravelState::Locked : PreferredTravelState::Learning));
+        require_close(status.observed_travel, learned ? .2 : 0);
     }
 }
 
@@ -1544,9 +1627,12 @@ int main() {
     test_direct_profile_uses_reference_length_and_axis_mask();
     test_direct_profile_can_calibrate_signed_l0_range();
     test_direct_profile_can_invert_l0_without_flipping_global_setting();
+    test_l0_direction_precedes_asymmetric_travel();
+    test_inverted_dynamic_travel_follows_calibrated_stroke();
     test_activity_window_preserves_offset_strokes_and_resets_binding();
     test_activity_window_learns_physical_travel_without_double_expansion();
     test_activity_window_passes_continuous_slow_motion();
+    test_activity_window_freezes_during_rotation();
     test_activity_window_retains_compound_loops();
     test_all_contact_activity_normalizes_measured_travel();
     test_l0_preference_follows_dominant_motion_including_cached_profiles();

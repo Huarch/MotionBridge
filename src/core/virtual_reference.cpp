@@ -50,6 +50,14 @@ void DrivenPoseSolver::reset() {
 }
 Axes DrivenPoseSolver::update(const Axes& input,double dt,const std::string& key,
     const DrivenConfig& cfg,bool wrap_rotation) {
+    return step(input,dt,key,cfg,wrap_rotation,nullptr);
+}
+Axes DrivenPoseSolver::update(const Axes& input,double dt,const std::string& key,
+    const DrivenConfig& cfg,const std::array<double,3>& angular_velocity) {
+    return step(input,dt,key,cfg,false,&angular_velocity);
+}
+Axes DrivenPoseSolver::step(const Axes& input,double dt,const std::string& key,
+    const DrivenConfig& cfg,bool wrap_rotation,const std::array<double,3>* angular_velocity) {
     if(!initialized_||key_!=key) {
         initialized_=true;key_=key;position_=cfg.rest;velocity_.values.fill(0);anchor_=input;previous_=input;
         dt=0;
@@ -58,7 +66,8 @@ Axes DrivenPoseSolver::update(const Axes& input,double dt,const std::string& key
         double displacement=input[i]-anchor_[i],change=input[i]-previous_[i];
         if(wrap_rotation&&i>=3) {displacement=std::remainder(displacement,2.0);change=std::remainder(change,2.0);}
         const double desired=cfg.rest[i]+std::clamp(displacement,-cfg.displacement_limit,cfg.displacement_limit)*cfg.displacement[i];
-        const double follow=std::clamp(change/dt,-cfg.maximum_speed,cfg.maximum_speed)*cfg.follow[i];
+        const double rate=i>=3&&angular_velocity?(*angular_velocity)[i-3]:change/dt;
+        const double follow=std::clamp(rate,-cfg.maximum_speed,cfg.maximum_speed)*cfg.follow[i];
         const int steps=std::max(1,static_cast<int>(std::ceil(dt/0.005)));
         const double step=dt/steps;
         for(int n=0;n<steps;++n) {
@@ -78,7 +87,12 @@ Axes DrivenPoseSolver::update(const Axes& input,double dt,const std::string& key
 
 void VirtualReference::reset() {
     selected_.clear();binding_.clear();reason_.clear();initialized_=false;solver_.reset();
-    angular_travel_={};previous_rotation_={};
+    swing_={};twist_angle_=0;previous_rotation_={};
+}
+void VirtualReference::align_to_physical_target(const std::string& target) {
+    if (selected_ == target) return;
+    reset();
+    selected_ = target;
 }
 std::optional<VirtualReferenceSample> VirtualReference::sample(const MotionFrame& source,
     double dt,const DrivenConfig& cfg,const ContactConfig& contact,double maximum_distance) {
@@ -112,7 +126,7 @@ std::optional<VirtualReferenceSample> VirtualReference::sample(const MotionFrame
     if(!initialized_||binding_!=binding) {
         initialized_=true;binding_=binding;origin_=position;rotation_=rotation;
         up_=*up;right_=*right;forward_=cross(right_,up_);
-        angular_travel_={};previous_rotation_={};solver_.reset();dt=0;
+        swing_={};twist_angle_=0;previous_rotation_={};solver_.reset();dt=0;
     }
     // The virtual segment is centered on the initial target, with its axes
     // fixed in root space. Target pose never overwrites this rest reference.
@@ -120,8 +134,18 @@ std::optional<VirtualReferenceSample> VirtualReference::sample(const MotionFrame
     const double distance=std::hypot(displacement.x,displacement.y,displacement.z);
     if(!std::isfinite(distance)||distance>maximum_distance) return reject("virtual_outside_distance",true);
     const auto relative_rotation=multiply(inverse(rotation_),rotation);
+    // The spring follows the absolute pose, not the path integral of angular
+    // velocity. Factor relative = swing * twist, unwrapping only the axial turn.
+    const double parallel=dot({relative_rotation.x,relative_rotation.y,relative_rotation.z},up_);
+    const auto projected=scale(up_,parallel);
+    if(const auto axial=normalized({relative_rotation.w,projected.x,projected.y,projected.z})) {
+        const double angle=2*std::atan2(parallel,relative_rotation.w);
+        twist_angle_+=std::remainder(angle-twist_angle_,2*std::numbers::pi);
+        swing_=rotation_vector(multiply(relative_rotation,inverse(*axial)));
+    }
+    // At an antipodal swing the split is undefined: retain the last spring
+    // pose. Follow still uses the shortest measured step in the anchor basis.
     const auto angular_step=rotation_vector(multiply(relative_rotation,inverse(previous_rotation_)));
-    angular_travel_={angular_travel_.x+angular_step.x,angular_travel_.y+angular_step.y,angular_travel_.z+angular_step.z};
     previous_rotation_=relative_rotation;
     const double twist=2*std::max(1e-5,contact.twist_range_degrees)*std::numbers::pi/180;
     const double tilt=2*std::max(1e-5,contact.tilt_range_degrees)*std::numbers::pi/180;
@@ -129,18 +153,13 @@ std::optional<VirtualReferenceSample> VirtualReference::sample(const MotionFrame
     Axes input;
     input.values={.5+dot(displacement,up_)/cfg.reference_length_meters*(contact.invert_l0?-1:1),
         .5+dot(displacement,forward_)/lateral,.5+dot(displacement,right_)/lateral,
-        .5+dot(angular_travel_,up_)/twist,.5+dot(angular_travel_,forward_)/tilt,
-        .5+dot(angular_travel_,right_)/tilt};
+        .5+twist_angle_/twist,.5-dot(swing_,forward_)/tilt,.5+dot(swing_,right_)/tilt};
+    const auto rate=dt>0?scale(angular_step,1/dt):Vec3{};
+    const std::array<double,3> angular_velocity{dot(rate,up_)/twist,-dot(rate,forward_)/tilt,dot(rate,right_)/tilt};
     for(const auto v:input.values) if(!std::isfinite(v)) return reject("virtual_pose_incomplete");
-    auto frame=source;
-    frame.participants={*selected};frame.target_frame.reset();
-    frame.target_participant_key=selected_;frame.target_selection_required=true;
-    frame.resolved_reference_participant_key="virtual:"+selected_;
-    frame.contact_route_key="virtual|"+binding_;
-    frame.active_axes.fill(true);
-    frame.driven_axes=solver_.update(input,dt,binding_,cfg,false).values;
-    frame.driven_reference_length_meters=cfg.reference_length_meters;
+    const auto axes=solver_.update(input,dt,binding_,cfg,angular_velocity);
     reason_="virtual_pose_follow";
-    return VirtualReferenceSample{std::move(frame),distance};
+    return VirtualReferenceSample{static_cast<std::size_t>(selected-source.participants.data()),
+        "virtual|"+binding_,axes,distance};
 }
 } // namespace motion_bridge

@@ -89,6 +89,12 @@ struct ReferenceContactFrame {
     // Adapter-evaluated mesh tip from the declared tip bone's current world
     // transform, scale and a mesh-weight-derived local endpoint.
     std::optional<Vec3> tip_position_meters;
+    bool reference_length{true};
+    std::optional<double> l0_min_meters;
+    std::optional<double> l0_max_meters;
+    std::optional<bool> l0_inverted;
+    std::string target_up_axis;
+    std::string target_right_axis;
 };
 
 // Adapter-declared real bones for an independent computational reference.
