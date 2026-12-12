@@ -167,6 +167,18 @@ void DeviceRouter::ensure_transport() {
     }
 }
 
+QString DeviceRouter::last_sent_command() const {
+    if (!armed_) return {};
+    if (mode_ != Mode::Intiface) return QString::fromLatin1(last_tcode_).trimmed();
+    if (last_intiface_output_.isEmpty()) return {};
+    const auto command = last_intiface_output_.value("OutputCmd").toObject().value("Command").toObject();
+    const auto timed = command.value("HwPositionWithDuration").toObject();
+    if (!timed.isEmpty()) {
+        return QStringLiteral("Intiface L0=%1 / %2 ms").arg(timed.value("Value").toInt()).arg(timed.value("Duration").toInt());
+    }
+    return QStringLiteral("Intiface L0=%1").arg(command.value("Position").toObject().value("Value").toInt());
+}
+
 void DeviceRouter::send(const Axes& axes, const std::chrono::milliseconds interval) {
     if (!armed_) return;
     send_output(axes, interval);
@@ -199,6 +211,7 @@ bool DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds
         const auto payload = QByteArray::fromStdString(encode_tcode(targets, intervals, included_axes));
         const auto written = payload.isEmpty() ? qint64{-1} : mode_ == Mode::Usb ? serial_->write(payload) : udp_->write(payload);
         if (written == payload.size()) {
+            last_tcode_ = payload;
             for (std::size_t index = 0; index < dirty_axes.size(); ++index) {
                 if (!dirty_axes[index]) continue;
                 last_sent_axes_[index] = axes[index];
@@ -221,7 +234,8 @@ bool DeviceRouter::send_output(const Axes& axes, const std::chrono::milliseconds
         const auto message = intiface_protocol::output_command(
             intiface_request_id_++, intiface_device_index_, *intiface_position_feature_,
             axes[0], 0);
-        send_intiface_message(message);
+        if (!send_intiface_message(message)) return false;
+        last_intiface_output_ = message;
         last_sent_axes_[0] = axes[0];
         last_sent_valid_[0] = true;
         return true;
@@ -276,9 +290,9 @@ void DeviceRouter::request_intiface_devices() {
         QJsonDocument(QJsonArray{start_scanning, request_device_list}).toJson(QJsonDocument::Compact)));
 }
 
-void DeviceRouter::send_intiface_message(const QJsonObject& message) {
-    intiface_->sendTextMessage(QString::fromUtf8(
-        QJsonDocument(QJsonArray{message}).toJson(QJsonDocument::Compact)));
+bool DeviceRouter::send_intiface_message(const QJsonObject& message) {
+    const auto payload = QJsonDocument(QJsonArray{message}).toJson(QJsonDocument::Compact);
+    return intiface_->sendTextMessage(QString::fromUtf8(payload)) == payload.size();
 }
 
 void DeviceRouter::stop_intiface_output() {
@@ -461,6 +475,8 @@ void DeviceRouter::update_intiface_devices(const QJsonObject& devices) {
 }
 
 void DeviceRouter::reset_output_tracking() {
+    last_tcode_.clear();
+    last_intiface_output_ = {};
     last_sent_valid_.fill(false);
     pending_intiface_axes_valid_ = false;
     intiface_output_timer_->stop();
@@ -502,7 +518,8 @@ void DeviceRouter::on_intiface_output_tick() {
             intiface_target_time_automatic_
                 ? std::optional<int>{}
                 : std::optional<int>{intiface_target_time_ms_}));
-    send_intiface_message(message);
+    if (!send_intiface_message(message)) return;
+    last_intiface_output_ = message;
     last_sent_axes_[0] = pending_intiface_axes_[0];
     last_sent_positions_[0] = next_position;
     last_sent_valid_[0] = true;

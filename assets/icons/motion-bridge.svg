@@ -1,22 +1,73 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="tile" x1="80" y1="32" x2="432" y2="496" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#36536B"/>
-      <stop offset="1" stop-color="#192D40"/>
+    <linearGradient id="bgX1" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#191E28"/>
+      <stop offset="100%" stop-color="#0A0D13"/>
     </linearGradient>
-    <linearGradient id="silver" x1="152" y1="128" x2="310" y2="300" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F1F5F7"/>
-      <stop offset="1" stop-color="#C4D7E2"/>
+    <linearGradient id="rimX1" x1="40" y1="24" x2="472" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
     </linearGradient>
-    <linearGradient id="flow" x1="180" y1="228" x2="360" y2="388" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#88C6D0"/>
-      <stop offset="1" stop-color="#4A91A6"/>
+    <linearGradient id="sculptX1" x1="100" y1="132" x2="412" y2="388" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#DCE9F6"/>
+      <stop offset="100%" stop-color="#58A6FF"/>
     </linearGradient>
+    <radialGradient id="archGlowX1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.38"/>
+      <stop offset="65%" stop-color="#38BDF8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#tile)"/>
-  <rect x="25" y="25" width="462" height="462" rx="111" fill="none" stroke="#FFFFFF" stroke-opacity=".12" stroke-width="2"/>
-  <path d="M128 300v-64c0-62 50-112 112-112h140v64H240c-27 0-48 22-48 48v64z" fill="#0B1D2B" opacity=".22" transform="translate(0 10)"/>
-  <path d="M384 212v64c0 62-50 112-112 112H132v-64h140c27 0 48-22 48-48v-64z" fill="#0B1D2B" opacity=".22" transform="translate(0 10)"/>
-  <path d="M128 300v-64c0-62 50-112 112-112h140v64H240c-27 0-48 22-48 48v64z" fill="url(#silver)"/>
-  <path d="M384 212v64c0 62-50 112-112 112H132v-64h140c27 0 48-22 48-48v-64z" fill="url(#flow)"/>
+
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgX1)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="110.5" fill="none" stroke="url(#rimX1)" stroke-width="3"/>
+
+  <!-- Subtle architectural glow rising beneath the negative-space bridge arch -->
+  <ellipse cx="256" cy="372" rx="108" ry="44" fill="url(#archGlowX1)"/>
+
+  <!-- Monolithic M-Bridge sculpture: crisp architectural flat shoulders + deep V + generous bridge arch span -->
+  <path d="M104 374
+           V150
+           Q104 138 116 138
+           H168
+           Q176 138 182 144
+           L256 226
+           L330 144
+           Q336 138 344 138
+           H396
+           Q408 138 408 150
+           V374
+           Q408 386 396 386
+           H340
+           Q328 386 328 374
+           V362
+           A72 72 0 0 0 184 362
+           V374
+           Q184 386 172 386
+           H116
+           Q104 386 104 374 Z"
+        fill="#04060A" opacity="0.50" transform="translate(0 12)"/>
+
+  <path d="M104 372
+           V148
+           Q104 136 116 136
+           H168
+           Q176 136 182 142
+           L256 224
+           L330 142
+           Q336 136 344 136
+           H396
+           Q408 136 408 148
+           V372
+           Q408 384 396 384
+           H340
+           Q328 384 328 372
+           V360
+           A72 72 0 0 0 184 360
+           V372
+           Q184 384 172 384
+           H116
+           Q104 384 104 372 Z"
+        fill="url(#sculptX1)"/>
 </svg>

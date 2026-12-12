@@ -90,6 +90,75 @@ bool automatic_lock_gap_test() {
     return send(frame)&&status["contact"].toBool()&&status["reference"].toString()==u"b";
 }
 
+motion_bridge::MotionFrame test_pose() {
+    using namespace motion_bridge;
+    Participant reference{"male", "male", "fallen-doll"};
+    reference.bones["Penis01"] = {"Penis01", {0, 0, 0}, {}};
+    reference.bones["Penis02"] = {"Penis02", {0, 1, 0}, {}};
+    reference.bones["Penis09"] = {"Penis09", {0, 1, 0}, {}};
+    reference.bones["M_Hips"] = {"M_Hips", {0, 0, 0}, {}};
+    Participant target{"female", "female", "fallen-doll"};
+    target.bones["M_Gen"] = {"M_Gen", {0, 0.8, 0}, {0, 0.70710678, 0, -0.70710678}};
+    MotionFrame frame{"motion-frame/v1", "fallen-doll", 1, {}, true, "Test", "vaginal", {reference, target}};
+    frame.l0_reference_length = true;
+    return frame;
+}
+
+bool runtime_diagnostics_test() {
+    using namespace motion_bridge;
+    RealtimePipeline pipeline;
+    auto* router = pipeline.findChild<DeviceRouter*>();
+    QUdpSocket receiver;
+    if (!router || !receiver.bind(QHostAddress::LocalHost, quint16{0})) return false;
+    QVariantMap diag;
+    int reports = 0;
+    QObject::connect(&pipeline, &RealtimePipeline::runtime_diagnostics_changed,
+        [&](const QVariantMap& values) { diag = values; ++reports; });
+    auto frame = test_pose();
+    frame.nominal_interval_us = 30'000;
+    MotionEngine expected;
+    const auto feed = [&] {
+        frame.capture_monotonic_us = ++frame.sequence * 30'000;
+        frame.monotonic_time = std::chrono::microseconds{*frame.capture_monotonic_us};
+        return QMetaObject::invokeMethod(&pipeline, "on_frame", Qt::DirectConnection, Q_ARG(motion_bridge::MotionFrame, frame));
+    };
+    const auto tick = [&] { return QMetaObject::invokeMethod(&pipeline, "on_output_tick", Qt::DirectConnection); };
+    if (!tick() || reports) return false; // No subscription, no diagnostics work.
+    pipeline.set_runtime_diagnostics_enabled(true);
+    if (!feed() || !tick() || reports != 1 || !diag["lastCommand"].toString().isEmpty()) return false;
+    (void)expected.process(frame);
+    if (!tick() || reports != 1) return false;
+    router->set_wifi_endpoint("127.0.0.1", receiver.localPort());
+    router->set_mode(DeviceRouter::Mode::Wifi);
+    router->set_armed(true);
+    QThread::msleep(115);
+    auto& bone = frame.participants[1].bones.at("M_Gen");
+    bone.position.x = 0.01;
+    bone.rotation = {0.05, 0.68, 0.08, -0.727};
+    if (!feed() || !tick() || reports != 2) return false;
+    const auto contact = expected.process(frame).contact;
+    const auto matches = [&](const char* key, double number) {
+        return diag.contains(key) && std::abs(diag.value(key).toDouble() - number) < 1e-5;
+    };
+    if (!diag["contactValid"].toBool() || !diag["rotationValid"].toBool() ||
+        diag["contactReason"].toString() != QString::fromStdString(contact.reason) ||
+        !matches("axialCm", contact.axial_meters * 100) || !matches("radialCm", contact.radial_meters * 100) ||
+        !matches("twistDeg", contact.twist_degrees) || !matches("rollDeg", contact.roll_degrees) ||
+        !matches("pitchDeg", contact.pitch_degrees) || !matches("timelineDelayMs", 15) ||
+        !diag.contains("inputGapMs") || diag["inputRateHz"].toDouble() <= 0) return false;
+    if (!receiver.hasPendingDatagrams() && !receiver.waitForReadyRead(500)) return false;
+    QByteArray packet(receiver.pendingDatagramSize(), '\0');
+    if (receiver.readDatagram(packet.data(), packet.size()) <= 0 || !packet.startsWith("L0") ||
+        diag["lastCommand"].toString() != QString::fromLatin1(packet.trimmed())) return false;
+    pipeline.emergency_stop();
+    if (!diag["lastCommand"].toString().isEmpty() || !router->last_sent_command().isEmpty()) return false;
+    QThread::msleep(270);
+    if (!tick() || !matches("inputRateHz", 0) || diag["inputGapMs"].toInt() < 250 ||
+        diag["contactValid"].toBool() || diag["rotationValid"].toBool()) return false;
+    pipeline.set_runtime_diagnostics_enabled(false);
+    return diag.isEmpty();
+}
+
 bool reconnect_soft_start_test() {
     using namespace motion_bridge;
     QUdpSocket receiver;
@@ -101,15 +170,7 @@ bool reconnect_soft_start_test() {
     router->set_mode(DeviceRouter::Mode::Wifi);
     router->set_armed(true);
 
-    Participant reference{"male", "male", "fallen-doll"};
-    reference.bones["Penis01"] = {"Penis01", {0, 0, 0}, {}};
-    reference.bones["Penis02"] = {"Penis02", {0, 1, 0}, {}};
-    reference.bones["Penis09"] = {"Penis09", {0, 1, 0}, {}};
-    reference.bones["M_Hips"] = {"M_Hips", {0, 0, 0}, {}};
-    Participant target{"female", "female", "fallen-doll"};
-    target.bones["M_Gen"] = {"M_Gen", {0, 0.8, 0}, {0, 0.70710678, 0, -0.70710678}};
-    MotionFrame frame{"motion-frame/v1", "fallen-doll", 1, {}, true, "Test", "vaginal", {reference, target}};
-    frame.l0_reference_length = true;
+    auto frame = test_pose();
     double preview = 0;
     QObject::connect(&pipeline, &RealtimePipeline::snapshot_ready,
         [&](const QString&, const QString&, const QString&, const QVariantList&, const QVariantList&,
@@ -141,6 +202,10 @@ bool reconnect_soft_start_test() {
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
     ReferenceParticipantSettingRestore restore_setting;
+    if (!runtime_diagnostics_test()) {
+        std::cerr << "Runtime diagnostics disagreed with input, engine or UDP output\n";
+        return EXIT_FAILURE;
+    }
     if (!automatic_lock_gap_test()) {
         std::cerr << "Automatic participant lock did not survive a stream gap or waiting frame\n";
         return EXIT_FAILURE;

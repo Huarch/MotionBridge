@@ -1,5 +1,6 @@
 #include "realtime_pipeline.hpp"
 #include "motion_bridge_settings.hpp"
+#include "pipeline_settings.hpp"
 
 #include <QDir>
 #include <QVariantMap>
@@ -10,6 +11,9 @@
 using namespace motion_bridge;
 
 namespace {
+
+constexpr auto diagnostics_interval = std::chrono::milliseconds{100};
+constexpr auto input_stale_after = std::chrono::milliseconds{250};
 
 QString participant_label(const Participant& participant) {
     const auto key = QString::fromStdString(participant.stable_key);
@@ -65,6 +69,10 @@ RealtimePipeline::RealtimePipeline(QObject* parent) : QObject(parent) {
         } else if (!device_->armed()) {
             // Preview keeps advancing while reconnecting; hardware must start fresh.
             device_output_active_ = false;
+            if (diagnostics_enabled_ && !last_diagnostics_.value("lastCommand").toString().isEmpty()) {
+                last_diagnostics_["lastCommand"] = QString{};
+                emit runtime_diagnostics_changed(last_diagnostics_);
+            }
         }
     });
 }
@@ -83,6 +91,8 @@ void RealtimePipeline::start() {
     connect(input_, &FallenDollInput::active_spool_path_changed, this, [this](const QString& path) {
         spool_path_ = path;
         active_session_id_.clear();
+        rate_window_start_.reset();
+        input_rate_hz_ = 0;
         contact_router_.reset();
         reference_scope_pending_ = true;
         driven_scope_pending_ = true;
@@ -447,6 +457,8 @@ void RealtimePipeline::set_axis_smart_limit_curve(const int axis, const double l
 
 void RealtimePipeline::set_stream_path(const QString& path) {
     spool_path_ = path;
+    rate_window_start_.reset();
+    input_rate_hz_ = 0;
     input_->set_auto_discovery(false);
     input_->set_spool_path(path);
     input_->start();
@@ -505,6 +517,7 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
         contact_router_.reset();
         engine_.reset_binding_state();
         active_session_id_ = frame.session_id;
+        rate_window_start_.reset();
         timeline_.reset();
     }
     reference_plane_label_.clear();
@@ -525,6 +538,7 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
         timeline_.reset();
     }
     frame.monotonic_time = now();
+    if (diagnostics_enabled_) observe_input_rate(frame.monotonic_time);
     last_input_time_ = frame.monotonic_time;
     // Allow two batched samples plus jitter. Safety deadlines still run
     // from the last valid frame, not from when we first notice the gap.
@@ -570,7 +584,7 @@ void RealtimePipeline::on_output_tick() {
     if (current - last_input_time_ >= missing_after_ || target_snapshot_.state == MotionState::Holding
         || target_snapshot_.state == MotionState::Returning) {
         target_snapshot_ = engine_.process_missing(current);
-        if(current-last_input_time_>=std::chrono::milliseconds{250}) {
+        if (current - last_input_time_ >= input_stale_after) {
             contact_router_.reset_tracking();
             emit contact_routing_status_changed(QVariantMap{{"mode","IDLE"},{"reason","missing_input"}});
         }
@@ -600,6 +614,56 @@ void RealtimePipeline::on_output_tick() {
     }
     last_output_time_ = current;
     publish_snapshot();
+    if (diagnostics_enabled_) publish_runtime_diagnostics(current);
+}
+
+void RealtimePipeline::set_runtime_diagnostics_enabled(bool enabled) {
+    if (diagnostics_enabled_ == enabled) return;
+    diagnostics_enabled_ = enabled;
+    rate_window_start_.reset();
+    input_rate_hz_ = 0;
+    last_diagnostics_time_.reset();
+    last_diagnostics_.clear();
+    if (!enabled) emit runtime_diagnostics_changed(last_diagnostics_);
+}
+
+void RealtimePipeline::observe_input_rate(std::chrono::microseconds current) {
+    // Count intervals over a window: batched frames can arrive microseconds apart.
+    if (!rate_window_start_ || current - last_input_time_ >= input_stale_after) {
+        rate_window_start_ = current;
+        rate_intervals_ = 0;
+        input_rate_hz_ = 0;
+        return;
+    }
+    ++rate_intervals_;
+    const auto elapsed = current - *rate_window_start_;
+    if (elapsed < diagnostics_interval) return;
+    const double rate = rate_intervals_ * 1'000'000.0 / elapsed.count();
+    input_rate_hz_ = input_rate_hz_ == 0 ? rate : input_rate_hz_ + 0.25 * (rate - input_rate_hz_);
+    rate_window_start_ = current;
+    rate_intervals_ = 0;
+}
+
+void RealtimePipeline::publish_runtime_diagnostics(std::chrono::microseconds current) {
+    const auto gap = current - last_input_time_;
+    const auto interval = !device_->armed() && gap >= std::chrono::seconds{1}
+        ? std::chrono::seconds{1} : diagnostics_interval;
+    if (last_diagnostics_time_ && current - *last_diagnostics_time_ < interval) return;
+    last_diagnostics_time_ = current;
+    const auto& contact = snapshot_.contact;
+    const QVariantMap values{
+        {"inputRateHz", gap >= input_stale_after ? 0.0 : std::round(input_rate_hz_ * 10) / 10},
+        {"inputGapMs", last_input_time_.count() ? gap.count() / 1000 : -1},
+        {"timelineDelayMs", timeline_.delay_us() / 1000.0},
+        {"contactValid", contact.valid && contact.contact_valid}, {"rotationValid", contact.rotation_valid},
+        {"contactReason", QString::fromStdString(contact.reason)},
+        {"axialCm", contact.axial_meters * 100}, {"radialCm", contact.radial_meters * 100},
+        {"twistDeg", contact.twist_degrees}, {"rollDeg", contact.roll_degrees}, {"pitchDeg", contact.pitch_degrees},
+        {"lastCommand", device_->last_sent_command()}
+    };
+    if (values == last_diagnostics_) return;
+    last_diagnostics_ = values;
+    emit runtime_diagnostics_changed(values);
 }
 
 void RealtimePipeline::publish_snapshot() {
@@ -685,62 +749,23 @@ void RealtimePipeline::load_settings() {
     settings.remove("output/intifaceDurationMs");
     device_->set_intiface_target_time(
         intiface_target_time_automatic_, intiface_target_time_ms_);
-    output_rate_hz_ = std::clamp(settings.value("output/rateHz", 50).toInt(), 20, 100);
+    output_rate_hz_ = pipeline_settings::output_rate_hz(settings);
     output_timer_->setInterval(std::max(1, static_cast<int>(std::lround(1000.0 / output_rate_hz_))));
-    auto output_config = output_processor_.config();
-    output_config.soft_start_enabled = settings.value("output/softStartEnabled", true).toBool();
-    output_config.soft_start_for = std::chrono::milliseconds{
-        std::clamp(settings.value("output/softStartDurationMs", 600).toInt(), 0, 3000)};
-    const auto legacy_speed_enabled = settings.value("output/speedLimitEnabled", false).toBool();
+    const auto output_config = pipeline_settings::read_output(settings, output_processor_.config());
     for (int index = 0; index < 6; ++index) {
         const auto axis_name = QString::fromLatin1(kAxisNames[static_cast<std::size_t>(index)]);
         const auto prefix = QString("output/%1/").arg(axis_name);
-        output_config.axis_output_enabled[static_cast<std::size_t>(index)] =
-            settings.value(prefix + "axisOutputEnabled", true).toBool();
+        const auto return_position = output_config.axis_return_position[static_cast<std::size_t>(index)];
         const auto return_position_key = prefix + "returnPosition";
         const auto legacy_safe_value_key = prefix + "axisSafeValue";
-        const auto return_position = std::clamp(
-            settings.value(return_position_key,
-                           settings.value(legacy_safe_value_key, 0.5)).toDouble(),
-            0.0, 1.0);
-        output_config.axis_return_position[static_cast<std::size_t>(index)] = return_position;
-        engine_.set_axis_return_position(static_cast<std::size_t>(index), return_position);
         device_->set_axis_return_position(static_cast<std::size_t>(index), return_position);
         if (!settings.contains(return_position_key) && settings.contains(legacy_safe_value_key)) {
             settings.setValue(return_position_key, return_position);
         }
         settings.remove(legacy_safe_value_key);
-        output_config.speed_limit_enabled[static_cast<std::size_t>(index)] =
-            settings.value(prefix + "speedLimitEnabled", legacy_speed_enabled).toBool();
-        output_config.max_speed_per_second[static_cast<std::size_t>(index)] =
-            std::clamp(settings.value(prefix + "maxSpeed", 4.0).toDouble(), 0.25, 10.0);
-        auto& smart_limit = output_config.smart_limit[static_cast<std::size_t>(index)];
+        const auto& smart_limit = output_config.smart_limit[static_cast<std::size_t>(index)];
         const auto migrate_remap = !settings.contains(prefix + "smartLimitEnabled") &&
                                    settings.contains(prefix + "remapEnabled");
-        smart_limit.enabled = settings.value(
-            prefix + "smartLimitEnabled",
-            settings.value(prefix + "remapEnabled", false)).toBool();
-        smart_limit.input_axis = static_cast<std::size_t>(std::clamp(
-            settings.value(prefix + "smartLimitInputAxis", migrate_remap ? index : 0).toInt(), 0, 5));
-        const auto legacy_mode = settings.value(prefix + "remapMode", "value").toString();
-        smart_limit.mode = settings.value(prefix + "smartLimitMode", legacy_mode).toString().compare("speed", Qt::CaseInsensitive) == 0
-            ? SmartLimitMode::Speed : SmartLimitMode::Value;
-        smart_limit.target_value = settings.value(
-            prefix + "smartLimitTargetValue",
-            settings.value(prefix + "remapTargetValue", 0.5)).toDouble();
-        smart_limit.lower_input = settings.value(
-            prefix + "smartLimitLowerInput",
-            migrate_remap ? settings.value(prefix + "remapLowerInput", 0.0) : 0.25).toDouble();
-        smart_limit.lower_factor = settings.value(
-            prefix + "smartLimitLowerFactor",
-            migrate_remap ? settings.value(prefix + "remapLowerFactor", settings.value(prefix + "remapFactorAtZero", 1.0)) : 1.0).toDouble();
-        smart_limit.upper_input = settings.value(
-            prefix + "smartLimitUpperInput",
-            migrate_remap ? settings.value(prefix + "remapUpperInput", 1.0) : 0.9).toDouble();
-        smart_limit.upper_factor = settings.value(
-            prefix + "smartLimitUpperFactor",
-            migrate_remap ? settings.value(prefix + "remapUpperFactor", settings.value(prefix + "remapFactorAtOne", 0.0)) : 0.0).toDouble();
-
         if (migrate_remap) {
             settings.setValue(prefix + "smartLimitEnabled", smart_limit.enabled);
             settings.setValue(prefix + "smartLimitInputAxis", static_cast<int>(smart_limit.input_axis));
@@ -759,67 +784,9 @@ void RealtimePipeline::load_settings() {
         }
     }
     output_processor_.set_config(output_config);
-    auto contact = engine_.contact_config();
-    const auto contact_text = [&settings](const char* key, const std::string& fallback) { return settings.value(QString("contact/%1").arg(key), QString::fromStdString(fallback)).toString().toStdString(); };
-    const auto contact_number = [&settings](const char* key, const double fallback) { return settings.value(QString("contact/%1").arg(key), fallback).toDouble(); };
-    contact.origin_bone = contact_text("originBone", contact.origin_bone); contact.direction_bone = contact_text("directionBone", contact.direction_bone);
-    contact.tip_bone = contact_text("tipBone", contact.tip_bone); contact.support_bone = contact_text("supportBone", contact.support_bone);
-    contact.support_right_axis = contact_text("supportRightAxis", contact.support_right_axis); contact.support_up_axis = contact_text("supportUpAxis", contact.support_up_axis);
-    contact.target_up_axis = contact_text("targetUpAxis", contact.target_up_axis); contact.target_right_axis = contact_text("targetRightAxis", contact.target_right_axis);
-    contact.l0_min_meters = contact_number("l0MinMeters", contact.l0_min_meters); contact.l0_max_meters = contact_number("l0MaxMeters", contact.l0_max_meters);
-    contact.lateral_range_meters = contact_number("lateralRangeMeters", contact.lateral_range_meters); contact.twist_range_degrees = contact_number("twistRangeDegrees", contact.twist_range_degrees);
-    contact.tilt_range_degrees = contact_number("tiltRangeDegrees", contact.tilt_range_degrees); contact.radius_scale = contact_number("radiusScale", contact.radius_scale);
-    contact.invert_l0 = settings.value("contact/invertL0", contact.invert_l0).toBool(); contact.require_contact = settings.value("contact/requireContact", contact.require_contact).toBool();
-    contact.safety_distance_enabled = settings.value(
-        "contact/safetyDistanceEnabled", settings.value("contact/workingDistanceEnabled", false)).toBool();
-    contact.safety_distance_meters = std::clamp(settings.value(
-        "contact/safetyDistanceCm", settings.value("contact/workingDistanceCm", 10.0)).toDouble(), 2.0, 50.0) / 100.0;
-    contact.reference_participant = contact_text("referenceParticipant", contact.reference_participant);
-    engine_.set_contact_config(contact);
-    input_->set_reference_participant(QString::fromStdString(contact.reference_participant));
+    pipeline_settings::apply_engine(settings, engine_, output_config);
+    input_->set_reference_participant(QString::fromStdString(engine_.contact_config().reference_participant));
     reset_participant_cache();
-    for (std::size_t axis = 0; axis < kAxisNames.size(); ++axis) {
-        auto travel = engine_.axis_travel_preferences()[axis];
-        const auto axis_name = QString::fromLatin1(kAxisNames[axis]);
-        travel.enabled = settings.value(QString("motion/%1/preferredTravelEnabled").arg(axis_name), false).toBool();
-        const auto minimum_key = QString("motion/%1/preferredTravelMinimum").arg(axis_name);
-        const auto maximum_key = QString("motion/%1/preferredTravelMaximum").arg(axis_name);
-        if (settings.contains(minimum_key) || settings.contains(maximum_key)) {
-            travel.preferred_minimum = static_cast<double>(std::clamp(
-                settings.value(minimum_key, static_cast<int>(std::lround(travel.preferred_minimum * 10000.0))).toInt(), 0, 8999)) / 10000.0;
-            travel.preferred_maximum = static_cast<double>(std::clamp(
-                settings.value(maximum_key, static_cast<int>(std::lround(travel.preferred_maximum * 10000.0))).toInt(), 1000, 9999)) / 10000.0;
-        } else {
-            // Migrate the v0.1.5 preview setting, where one value represented
-            // only the desired span. L0 keeps its 0000-based convention;
-            // other axes remain centered around 5000.
-            const auto legacy_span = std::clamp(
-                settings.value(QString("motion/%1/preferredTravel").arg(axis_name), 6000).toInt(), 1000, 9000);
-            const auto legacy_minimum = axis == 0 ? 0 : (10000 - legacy_span) / 2;
-            travel.preferred_minimum = static_cast<double>(legacy_minimum) / 10000.0;
-            travel.preferred_maximum = static_cast<double>(legacy_minimum + legacy_span) / 10000.0;
-        }
-        travel.maximum_gain = axis < 3 ? 4.0 : 2.0;
-        engine_.set_axis_travel_preference(axis, travel);
-    }
-    auto dynamic_travel = engine_.l0_dynamic_travel_config();
-    dynamic_travel.enabled = settings.value("motion/L0/preferredTravelDynamicEnabled", true).toBool();
-    dynamic_travel.strength = static_cast<double>(std::clamp(
-        settings.value("motion/L0/preferredTravelDynamicStrength", 2500).toInt(), 0, 4500)) / 10000.0;
-    engine_.set_l0_dynamic_travel(dynamic_travel);
-    auto tuning = engine_.axis_tuning();
-    for (int index = 0; index < 6; ++index) {
-        auto& item = tuning[static_cast<std::size_t>(index)]; const auto axis_name = QString::fromLatin1(kAxisNames[static_cast<std::size_t>(index)]);
-        item.gain = settings.value(QString("motion/%1/gain").arg(axis_name), 1.0).toDouble();
-        item.center = settings.value(QString("motion/%1/center").arg(axis_name), item.center).toDouble();
-        item.dead_zone = settings.value(QString("motion/%1/deadZone").arg(axis_name), item.dead_zone).toDouble();
-        item.output_min = settings.value(QString("motion/%1/min").arg(axis_name), item.output_min).toDouble();
-        item.output_max = settings.value(QString("motion/%1/max").arg(axis_name), item.output_max).toDouble();
-        item.inverted = settings.value(QString("motion/%1/inverted").arg(axis_name), item.inverted).toBool();
-        const auto curve = settings.value(QString("motion/%1/curve").arg(axis_name), "LINEAR").toString().toUpper();
-        item.curve = curve == u"SMOOTHERSTEP" ? MotionCurve::Smootherstep : curve == u"SMOOTHSTEP" ? MotionCurve::Smoothstep : MotionCurve::Linear;
-    }
-    engine_.set_axis_tuning(tuning);
     publish_connection_settings();
     publish_axis_gains();
     publish_axis_ranges();
@@ -877,44 +844,7 @@ void RealtimePipeline::publish_contact_settings() {
 }
 
 void RealtimePipeline::set_contact_routing(const QVariantMap& changes) {
-    auto config=contact_router_.config();
-    auto driven=contact_router_.driven_config();
-    const auto number=[&](const char* key,double& target,double factor=1.0) {
-        if(!changes.contains(key)) return;
-        bool ok=false;const double value=changes.value(key).toDouble(&ok);
-        if(ok&&std::isfinite(value)) target=value*factor;
-    };
-    if(changes.contains("mode")) {
-        const auto mode=changes.value("mode").toString();
-        if(mode==u"auto") config.mode=ContactDriveMode::Auto;
-        else if(mode==u"driven") config.mode=ContactDriveMode::Driven;
-        else if(mode==u"standard") config.mode=ContactDriveMode::Standard;
-    }
-    if(changes.value("enabledParts").toList().size()==9) {
-        const auto parts=changes.value("enabledParts").toList();
-        for(std::size_t i=0;i<9;++i) config.enabled[i]=parts[static_cast<qsizetype>(i)].toBool();
-    }
-    if(changes.contains("preferEntrances")) config.prefer_entrances=changes.value("preferEntrances").toBool();
-    if(changes.contains("drivenTargetParticipant")) driven.target_participant=changes.value("drivenTargetParticipant").toString().trimmed().toStdString();
-    number("virtualReferenceLengthCm",driven.reference_length_meters,0.01);
-    number("maximumDistanceCm",config.maximum_distance_meters,0.01);
-    number("drivenDistanceCm",config.driven_distance_meters,0.01);
-    number("lostSeconds",config.lost_seconds);number("confirmSeconds",config.confirm_seconds);
-    number("minimumHoldSeconds",config.minimum_hold_seconds);
-    number("dampingPosition",driven.damping_position);number("dampingRotation",driven.damping_rotation);
-    number("displacementLimit",driven.displacement_limit);number("boundaryStart",driven.boundary_start);
-    number("boundaryStrength",driven.boundary_strength);number("maximumSpeed",driven.maximum_speed);
-    for(const auto* key:{"rest","displacement","follow","spring"}) {
-        const auto values=changes.value(key).toList();if(values.size()!=6) continue;
-        auto* target=QString::fromLatin1(key)==u"rest"?&driven.rest.values:
-            QString::fromLatin1(key)==u"displacement"?&driven.displacement:
-            QString::fromLatin1(key)==u"follow"?&driven.follow:&driven.spring;
-        for(qsizetype i=0;i<6;++i) {
-            bool ok=false;const double v=values[i].toDouble(&ok);
-            if(ok&&std::isfinite(v)) (*target)[static_cast<std::size_t>(i)]=v;
-        }
-    }
-    contact_router_.configure(config,driven);
+    pipeline_settings::apply_routing(contact_router_, changes);
     const auto& c=contact_router_.config();const auto& d=contact_router_.driven_config();
     QVariantList parts,rest,displacement,follow,spring;
     for(bool enabled:c.enabled) parts.push_back(enabled);

@@ -37,6 +37,10 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
             development_capture_status_ = status; emit settingsChanged();
         });
     connect(&realtime_thread_, &QThread::finished, pipeline_, &QObject::deleteLater);
+    connect(pipeline_, &RealtimePipeline::runtime_diagnostics_changed, this, [this](const QVariantMap& values) {
+        runtime_diagnostics_ = values;
+        emit runtimeDiagnosticsChanged();
+    });
     connect(pipeline_, &RealtimePipeline::snapshot_ready, this, [this](const QString& state, const QString& action, const QString& reference_plane, const QVariantList& raw, const QVariantList& smart_limit_inputs, const QVariantList& device, const QVariantList& preferred_travel_statuses) {
         motion_state_ = state; action_name_ = action; reference_plane_ = reference_plane; raw_axes_ = raw; smart_limit_input_axes_ = smart_limit_inputs; device_axes_ = device;
         axis_travel_statuses_ = preferred_travel_statuses;
@@ -156,6 +160,9 @@ QString MotionBridgeController::latest_version() const { return latest_version_;
 QString MotionBridgeController::update_status() const { return update_status_; }
 QString MotionBridgeController::update_url() const { return update_url_; }
 
+void MotionBridgeController::set_runtime_diagnostics_enabled(bool enabled) {
+    QMetaObject::invokeMethod(pipeline_, "set_runtime_diagnostics_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled));
+}
 void MotionBridgeController::set_armed(const bool armed) { QMetaObject::invokeMethod(pipeline_, "set_armed", Qt::QueuedConnection, Q_ARG(bool, armed)); }
 void MotionBridgeController::set_contact_routing(const QVariantMap& changes) {
     QMetaObject::invokeMethod(pipeline_,"set_contact_routing",Qt::QueuedConnection,Q_ARG(QVariantMap,changes));

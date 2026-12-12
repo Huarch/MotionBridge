@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(MotionBridge VERSION 2.0.6 LANGUAGES CXX)
+project(MotionBridge VERSION 2.1.0 LANGUAGES CXX)
 
 option(MOTION_BRIDGE_BUILD_GUI "Build the Qt Quick desktop application" ON)
 option(MOTION_BRIDGE_BUILD_TESTS "Build core regression tests" ON)
@@ -143,6 +143,7 @@ if(MOTION_BRIDGE_BUILD_GUI)
             assets/icons/fluent/FluentIcons.js
             qml/WorkbenchText.js
             qml/RuntimePage.qml
+            qml/AxisWaveformChart.qml
             qml/SourcePage.qml
             qml/AxesPage.qml
             qml/AxisEditor.qml

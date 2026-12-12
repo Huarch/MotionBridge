@@ -115,6 +115,28 @@ ScrollView {
             }
         }
         WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Targets show the commands prepared for the device, not measured hardware positions.") }
+        WorkbenchControls.Section {
+            theme: root.theme; Layout.fillWidth: true; Layout.minimumWidth: 0
+            padding: 20; topPadding: 12; bottomPadding: monitor.expanded ? 20 : 12
+            contentItem: ColumnLayout {
+                spacing: 12
+                WorkbenchControls.ExpanderButton {
+                    id: monitor
+                    objectName: "signalMonitorToggle"
+                    theme: root.theme; text: qsTr("Signal monitor"); Layout.fillWidth: true
+                    onClicked: expanded = !expanded
+                }
+                Loader {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    active: monitor.expanded && root.visible
+                    visible: active
+                    onActiveChanged: root.controller.set_runtime_diagnostics_enabled(active)
+                    sourceComponent: AxisWaveformChart {
+                        theme: root.theme; controller: root.controller; names: root.names
+                    }
+                }
+            }
+        }
         Item { Layout.preferredHeight: 4 }
     }
 }

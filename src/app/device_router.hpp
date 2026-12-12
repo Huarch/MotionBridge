@@ -34,6 +34,7 @@ public:
     [[nodiscard]] Mode mode() const noexcept;
     [[nodiscard]] bool armed() const noexcept;
     [[nodiscard]] bool arming() const noexcept;
+    [[nodiscard]] QString last_sent_command() const;
     void send(const motion_bridge::Axes& axes, std::chrono::milliseconds interval);
     void emergency_stop();
 
@@ -55,7 +56,7 @@ private:
     void ensure_transport();
     bool send_output(const motion_bridge::Axes& axes, std::chrono::milliseconds interval, bool force_full = false);
     void request_intiface_devices();
-    void send_intiface_message(const QJsonObject& message);
+    bool send_intiface_message(const QJsonObject& message);
     void stop_intiface_output();
     void begin_reconnect(const QString& reason);
     void cancel_reconnect();
@@ -97,6 +98,9 @@ private:
     motion_bridge::Axes pending_intiface_axes_;
     bool pending_intiface_axes_valid_{};
     motion_bridge::Axes return_positions_;
+    // Retain shared payloads, formatting summaries only on demand.
+    QByteArray last_tcode_;
+    QJsonObject last_intiface_output_;
     motion_bridge::Axes last_sent_axes_;
     std::array<bool, 6> last_sent_valid_{};
 };

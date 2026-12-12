@@ -16,6 +16,12 @@ Pane {
     QtObject {
         id: stub
         property bool streamConnected: false
+        property bool armed: false
+        property bool monitoring: false
+        property var runtimeDiagnostics: ({inputRateHz: 50, inputGapMs: 12, timelineDelayMs: 10,
+            axialCm: 13.8, radialCm: 1.2, twistDeg: 8, rollDeg: 7, pitchDeg: -12,
+            rotationValid: true, contactValid: true, contactReason: "ok", lastCommand: "L05000I020"})
+        function set_runtime_diagnostics_enabled(enabled) { monitoring = enabled }
         property string motionState: "idle"
         property string actionName: ""
         property string outputStatus: "Output disarmed"
@@ -246,6 +252,42 @@ Pane {
                 }
                 dropdown.popup.close();tryCompare(dropdown.popup,"visible",false)
             }
+        }
+        function test_09_signal_monitor() {
+            const toggle = findChild(overview, "signalMonitorToggle")
+            verify(!toggle.expanded && !stub.monitoring)
+            verify(!findChild(overview, "axisWaveformChart"))
+            toggle.clicked()
+            tryCompare(stub, "monitoring", true)
+            const chart = findChild(overview, "axisWaveformChart")
+            verify(chart !== null)
+            overview.contentItem.contentY = overview.contentHeight - overview.availableHeight
+            const plot = findChild(chart, "signalPlot")
+            tryVerify(() => plot.available && plot.width > 0 && plot.height > 0 && chart.height > plot.height)
+            tryVerify(() => chart.count > 2)
+            compare(findChild(chart, "monitorCommand").text, "Output disabled")
+            stub.armed = true
+            compare(findChild(chart, "monitorCommand").text, "L05000I020")
+            stub.armed = false
+            const freeze = findChild(chart, "monitorFreeze")
+            freeze.clicked()
+            const count = chart.count
+            findChild(chart, "monitorAxis5").clicked()
+            compare(chart.axis, 5)
+            wait(80);compare(chart.count, count)
+            findChild(chart, "monitorClear").clicked()
+            compare(chart.count, 0)
+            palette.dark = false;surface.width = 460
+            freeze.clicked()
+            tryVerify(() => chart.count > 1)
+            verify(chart.width <= overview.availableWidth)
+            pages.currentIndex = 1
+            tryCompare(stub, "monitoring", false)
+            pages.currentIndex = 0
+            tryCompare(stub, "monitoring", true)
+            toggle.clicked()
+            tryCompare(stub, "monitoring", false)
+            tryVerify(() => !findChild(overview, "axisWaveformChart"))
         }
     }
 }

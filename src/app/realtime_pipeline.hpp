@@ -24,6 +24,7 @@ public:
 public slots:
     void start();
     void stop();
+    void set_runtime_diagnostics_enabled(bool enabled);
     void set_armed(bool armed);
     void emergency_stop();
     void set_output_mode(const QString& mode);
@@ -64,6 +65,7 @@ public slots:
 
 signals:
     void development_capture_changed(bool enabled, const QString& name, const QString& status);
+    void runtime_diagnostics_changed(const QVariantMap& diagnostics);
     void snapshot_ready(const QString& state, const QString& action, const QString& reference_plane,
                         const QVariantList& raw, const QVariantList& smart_limit_inputs,
                         const QVariantList& device, const QVariantList& preferred_travel_statuses);
@@ -95,6 +97,8 @@ private:
     void load_settings();
     void save_settings();
     void publish_snapshot();
+    void publish_runtime_diagnostics(std::chrono::microseconds current);
+    void observe_input_rate(std::chrono::microseconds current);
     void publish_connection_settings();
     void publish_axis_gains();
     void publish_axis_ranges();
@@ -123,6 +127,11 @@ private:
     std::chrono::microseconds last_input_time_{};
     std::chrono::microseconds missing_after_{50'000};
     std::chrono::microseconds last_output_time_{};
+    bool diagnostics_enabled_{};
+    std::optional<std::chrono::microseconds> rate_window_start_, last_diagnostics_time_;
+    int rate_intervals_{};
+    double input_rate_hz_{};
+    QVariantMap last_diagnostics_;
     bool device_output_active_{};
     int output_rate_hz_{50};
     QString spool_path_;

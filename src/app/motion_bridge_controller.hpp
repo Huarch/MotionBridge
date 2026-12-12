@@ -18,6 +18,7 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QString motionState READ motion_state NOTIFY snapshotChanged)
     Q_PROPERTY(QString actionName READ action_name NOTIFY snapshotChanged)
     Q_PROPERTY(QString referencePlane READ reference_plane NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantMap runtimeDiagnostics READ runtime_diagnostics NOTIFY runtimeDiagnosticsChanged)
     Q_PROPERTY(QVariantList rawAxes READ raw_axes NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList smartLimitInputAxes READ smart_limit_input_axes NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList deviceAxes READ device_axes NOTIFY snapshotChanged)
@@ -76,6 +77,7 @@ public:
     [[nodiscard]] QString motion_state() const;
     [[nodiscard]] QString action_name() const;
     [[nodiscard]] QString reference_plane() const;
+    [[nodiscard]] QVariantMap runtime_diagnostics() const { return runtime_diagnostics_; }
     [[nodiscard]] QVariantList raw_axes() const;
     [[nodiscard]] QVariantList smart_limit_input_axes() const;
     [[nodiscard]] QVariantList device_axes() const;
@@ -117,6 +119,7 @@ public:
     [[nodiscard]] QString update_status() const;
     [[nodiscard]] QString update_url() const;
 
+    Q_INVOKABLE void set_runtime_diagnostics_enabled(bool enabled);
     Q_INVOKABLE void set_armed(bool armed);
     Q_INVOKABLE void emergency_stop();
     Q_INVOKABLE void set_output_mode(const QString& mode);
@@ -160,6 +163,7 @@ public:
     Q_INVOKABLE QVariantMap primary_screen_available_geometry() const;
 
 signals:
+    void runtimeDiagnosticsChanged();
     void snapshotChanged();
     void statusChanged();
     void settingsChanged();
@@ -205,6 +209,7 @@ private:
     QVariantList axis_output_settings_;
     QVariantList reference_participants_;
     QString reference_participant_;
+    QVariantMap runtime_diagnostics_;
     QVariantMap contact_routing_, contact_routing_status_;
     QStringList usb_ports_;
     QTimer usb_scan_timer_;

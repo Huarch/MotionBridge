@@ -10,6 +10,7 @@ namespace motion_bridge {
 class MotionTimeline {
 public:
     void reset();
+    [[nodiscard]] std::int64_t delay_us() const noexcept { return points_.empty() ? 0 : delay_us_; }
     [[nodiscard]] bool clock_regressed(const std::string& clock_id, std::int64_t source_us) const;
     void push(const EngineSnapshot& snapshot, std::optional<std::int64_t> source_us,
         std::chrono::microseconds received_at, const std::string& clock_id,

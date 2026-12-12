@@ -273,6 +273,36 @@
         <source>Output disarmed safely</source>
         <translation>输出已安全停止</translation>
     </message>
+    <message>
+        <location filename="../src/app/device_router.cpp" line="274"/>
+        <source>Output disarmed; return write incomplete</source>
+        <translation>输出已停用；回位指令未完整写入</translation>
+    </message>
+    <message>
+        <location filename="../src/app/device_router.cpp" line="390"/>
+        <source>Intiface error; output disarmed: %1</source>
+        <translation>Intiface 错误，输出已停用：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/device_router.cpp" line="397"/>
+        <source>Invalid Intiface v4 handshake</source>
+        <translation>Intiface v4 握手无效</translation>
+    </message>
+    <message>
+        <location filename="../src/app/device_router.cpp" line="436"/>
+        <source>Ambiguous Intiface identity; assign distinct display names and rearm</source>
+        <translation>无法区分 Intiface 设备；请设置不同的显示名称后重新启用输出</translation>
+    </message>
+    <message>
+        <location filename="../src/app/device_router.cpp" line="447"/>
+        <source>Intiface device disconnected or changed</source>
+        <translation>Intiface 设备已断开或发生变化</translation>
+    </message>
+    <message>
+        <location filename="../src/app/device_router.cpp" line="451"/>
+        <source>Intiface device changed; waiting for automatic reconnect</source>
+        <translation>Intiface 设备发生变化，正在等待自动重连</translation>
+    </message>
 </context>
 <context>
     <name>FallenDollInput</name>
@@ -296,6 +326,37 @@
         <location filename="../src/app/fallen_doll_input.cpp" line="169"/>
         <source>Cannot read bone stream</source>
         <translation>无法读取骨骼数据流</translation>
+    </message>
+    <message>
+        <location filename="../src/app/fallen_doll_input.cpp" line="735"/>
+        <source>Motion frame exceeds input size limit</source>
+        <translation>运动帧超出输入大小限制</translation>
+    </message>
+    <message>
+        <location filename="../src/app/fallen_doll_input.cpp" line="798"/>
+        <location filename="../src/app/fallen_doll_input.cpp" line="809"/>
+        <source>Unsupported motion schema: </source>
+        <translation>不支持的运动数据格式：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/fallen_doll_input.cpp" line="816"/>
+        <source>Invalid capture timing</source>
+        <translation>采集时间信息无效</translation>
+    </message>
+    <message>
+        <location filename="../src/app/fallen_doll_input.cpp" line="1031"/>
+        <source>Invalid motion frame: </source>
+        <translation>运动帧无效：</translation>
+    </message>
+    <message>
+        <location filename="../src/app/fallen_doll_input.cpp" line="1039"/>
+        <source>Invalid required capability</source>
+        <translation>必需能力无效</translation>
+    </message>
+    <message>
+        <location filename="../src/app/fallen_doll_input.cpp" line="1045"/>
+        <source>Unsupported required capability: </source>
+        <translation>不支持的必需能力：</translation>
     </message>
 </context>
 <context>
@@ -1726,6 +1787,11 @@
         <source>Rotation axes</source>
         <translation>旋转轴</translation>
     </message>
+    <message>
+        <location filename="../qml/RuntimePage.qml" line="126"/>
+        <source>Signal monitor</source>
+        <translation>实时信号监视器</translation>
+    </message>
 </context>
 <context>
     <name>SmartLimitEditor</name>
@@ -2174,6 +2240,89 @@
     <message>
         <source>Unavailable</source>
         <translation>无可用选项</translation>
+    </message>
+</context>
+<context>
+    <name>AxisWaveformChart</name>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="84"/>
+        <source>Resume</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="84"/>
+        <source>Freeze</source>
+        <translation>冻结</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="89"/>
+        <source>Clear</source>
+        <translation>清空</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="100"/>
+        <source>Raw signal</source>
+        <translation>原始信号</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="102"/>
+        <source>Device target</source>
+        <translation>设备目标</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="180"/>
+        <source>Input rate</source>
+        <translation>输入帧率</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="181"/>
+        <source>Time since input</source>
+        <translation>距上次输入</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="182"/>
+        <source>Buffer delay</source>
+        <translation>缓冲延迟</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="183"/>
+        <source>Axial distance</source>
+        <translation>轴向距离</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="184"/>
+        <source>Radial distance</source>
+        <translation>径向距离</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="186"/>
+        <source>Contact</source>
+        <translation>接触状态</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="195"/>
+        <source>Rotation valid</source>
+        <translation>旋转有效</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="195"/>
+        <source>Rotation invalid</source>
+        <translation>旋转无效</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="206"/>
+        <source>Last command</source>
+        <translation>最近发送的指令</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="211"/>
+        <source>Output disabled</source>
+        <translation>未启用输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/AxisWaveformChart.qml" line="211"/>
+        <source>Waiting for command</source>
+        <translation>等待发送指令</translation>
     </message>
 </context>
 </TS>

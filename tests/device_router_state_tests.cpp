@@ -214,12 +214,14 @@ int main(int argc, char** argv) {
     motion_bridge::Axes axes;
     axes[0] = 0.75;
     router.send(axes, std::chrono::milliseconds{20});
-    if (!timer || !timer->isActive() || timer->timerType() != Qt::PreciseTimer ||
+    if (!router.last_sent_command().isEmpty() || !timer || !timer->isActive() || timer->timerType() != Qt::PreciseTimer ||
         !list({other, supported}) || !wait_for([&] { return outputs == 1; }) ||
         last_output["DeviceIndex"].toInt() != 7 || stops != 0) {
         std::cerr << "Unrelated list update interrupted or redirected pending timed output\n";
         return EXIT_FAILURE;
     }
+    const auto timed = last_output["Command"].toObject()["HwPositionWithDuration"].toObject();
+    if (router.last_sent_command() != QString("Intiface L0=75 / %1 ms").arg(timed["Duration"].toInt())) return EXIT_FAILURE;
     auto plain = supported;
     plain.insert("DeviceFeatures", QJsonObject{{"0", QJsonObject{{"FeatureIndex", 0},
         {"Output", QJsonObject{{"Position", QJsonObject{{"Value", QJsonArray{10, 90}}}}}}}}});
@@ -229,6 +231,7 @@ int main(int argc, char** argv) {
     }
     router.send(axes, std::chrono::milliseconds{20});
     if (!wait_for([&] { return outputs == 2 && stops == 1; }) ||
+        router.last_sent_command() != "Intiface L0=70" ||
         last_output["Command"].toObject()["Position"].toObject()["Value"].toInt() != 70 ||
         !list({unsupported, other}) || router.armed() || !router.arming() ||
         !wait_for([&] { return stops == 2; }) || !list({supported}) || !timer->isActive()) {
@@ -265,7 +268,7 @@ int main(int argc, char** argv) {
     router.emergency_stop();
     if (!wait_for([&] { return stops == 3 && peer->state() == QAbstractSocket::UnconnectedState; }) ||
         last_stop["DeviceIndex"].toInt() != 9 || !last_stop["Outputs"].toBool() || last_stop["Inputs"].toBool() ||
-        outputs != 3 || timer->isActive() || !list({supported}) || router.armed() || router.arming()) {
+        !router.last_sent_command().isEmpty() || outputs != 3 || timer->isActive() || !list({supported}) || router.armed() || router.arming()) {
         std::cerr << "Emergency stop must issue only StopCmd and discard pending output\n";
         return EXIT_FAILURE;
     }
