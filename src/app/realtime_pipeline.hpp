@@ -57,11 +57,13 @@ public slots:
     void set_axis_smart_limit_curve(int axis, double lower_input, double lower_factor,
                                     double upper_input, double upper_factor);
     void set_stream_path(const QString& path);
+    void set_development_capture(bool enabled, const QString& name);
     void set_theme(const QString& theme);
     void set_reference_participant(const QString& reference);
     void set_contact_routing(const QVariantMap& changes);
 
 signals:
+    void development_capture_changed(bool enabled, const QString& name, const QString& status);
     void snapshot_ready(const QString& state, const QString& action, const QString& reference_plane,
                         const QVariantList& raw, const QVariantList& smart_limit_inputs,
                         const QVariantList& device, const QVariantList& preferred_travel_statuses);
@@ -132,6 +134,8 @@ private:
     bool intiface_target_time_automatic_{true};
     int intiface_target_time_ms_{50};
     QString theme_{"dark"};
+    bool development_capture_enabled_{};
+    QString development_experiment_name_;
     QString reference_plane_label_;
     QVariantList reference_participants_;
     QString participant_cache_action_id_;

@@ -21,6 +21,7 @@ Item {
         GridLayout {
             Layout.fillWidth: true
             columns: width < 540 ? 3 : 6
+            uniformCellWidths: true
             columnSpacing: 8; rowSpacing: 8
             Repeater {
                 model: 6
@@ -29,12 +30,12 @@ Item {
                     required property int index
                     objectName: "selectAxis"+index
                     theme: root.theme; selected: root.selectedAxis===index; quiet: true
-                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 1
                     Layout.preferredHeight: root.shortWindow ? 44 : 68
                     background: Rectangle {
                         radius: 6
                         color: axisButton.selected ? root.theme.paper : axisButton.hovered ? root.theme.hover : "transparent"
-                        border.color: axisButton.activeFocus ? root.theme.accent : axisButton.selected ? root.theme.cardBorder : "transparent"
+                        border.color: axisButton.selected ? root.theme.cardBorder : "transparent"
                         Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: 24; height: 3; radius: 1.5; color: root.theme.accent; visible: axisButton.selected }
                     }
                     contentItem: ColumnLayout {

@@ -11,6 +11,17 @@ using namespace motion_bridge;
 
 namespace {
 
+QString participant_label(const Participant& participant) {
+    const auto key = QString::fromStdString(participant.stable_key);
+    const auto name = QString::fromStdString(participant.participant_tag.empty()
+        ? participant.catalog_id : participant.participant_tag);
+    if (name.isEmpty()) return key;
+    // The adapter's tag identifies a rig, while its slot identifies an actor.
+    // Keep that actor identity visible even when two instances share the rig.
+    const auto slot = QString::fromStdString(participant.participant_slot);
+    return slot.isEmpty() ? name : name + " [" + slot + "]";
+}
+
 QVariantList axes_to_variant(const Axes& axes) {
     QVariantList result;
     for (const auto value : axes.values) result.push_back(value);
@@ -49,6 +60,9 @@ RealtimePipeline::RealtimePipeline(QObject* parent) : QObject(parent) {
 
 void RealtimePipeline::start() {
     clock_.start();
+    connect(input_, &FallenDollInput::development_capture_status, this, [this](const QString& status) {
+        emit development_capture_changed(development_capture_enabled_, development_experiment_name_, status);
+    });
     load_settings();
     // Signal processing also drives the axis cards and 3D preview. Keep it
     // live independently of whether hardware output is currently armed.
@@ -85,7 +99,7 @@ void RealtimePipeline::start() {
     emit output_status_changed(device_->armed() ? tr("Output armed") : tr("Output disarmed"), device_->armed(), device_->arming(), mode_name(device_->mode()));
 }
 
-void RealtimePipeline::stop() { output_timer_->stop(); output_processor_.disarm(); device_->emergency_stop(); }
+void RealtimePipeline::stop() { input_->finish_development_capture(); output_timer_->stop(); output_processor_.disarm(); device_->emergency_stop(); }
 void RealtimePipeline::set_armed(const bool armed) {
     if (armed) {
         const auto current = now();
@@ -440,6 +454,17 @@ void RealtimePipeline::set_stream_path(const QString& path) {
     emit spool_path_changed(path);
 }
 
+void RealtimePipeline::set_development_capture(bool enabled, const QString& name) {
+    development_capture_enabled_ = enabled;
+    development_experiment_name_ = name.trimmed().left(120);
+    auto settings = motion_bridge_settings();
+    settings.setValue("development/captureEnabled", enabled);
+    settings.setValue("development/experimentName", development_experiment_name_);
+    settings.sync();
+    auto root = QFileInfo(settings.fileName()).absoluteDir(); root.cdUp();
+    input_->set_development_capture(enabled, development_experiment_name_, root.filePath("captures"), settings.fileName());
+}
+
 void RealtimePipeline::set_theme(const QString& theme) {
     const auto normalized = theme.compare("light", Qt::CaseInsensitive) == 0 ? QStringLiteral("light") : QStringLiteral("dark");
     if (theme_ == normalized) return;
@@ -505,17 +530,19 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
         else if(!frame.action_active) target_snapshot_=engine_.process(frame);
         else target_snapshot_=engine_.process_missing(frame.monotonic_time);
         const auto& status=contact_router_.status();
-        QVariantList driven_targets;
-        for(const auto& participant:frame.participants) if(participant.driven_pose) {
+        QVariantList driven_targets, participants;
+        for(const auto& participant:frame.participants) {
             const auto key=QString::fromStdString(participant.stable_key);
-            driven_targets.push_back(QVariantMap{{"key",key},{"label",participant.participant_tag.empty()
-                ?key:QString::fromStdString(participant.participant_tag)}});
+            const QVariantMap choice{{"key",key},{"label",participant_label(participant)}};
+            participants.push_back(choice);
+            if(participant.driven_pose) driven_targets.push_back(choice);
         }
         emit contact_routing_status_changed(QVariantMap{{"mode",QString::fromStdString(status.mode)},
             {"reason",QString::fromStdString(status.reason)},{"reference",QString::fromStdString(status.reference)},
             {"target",QString::fromStdString(status.target)},{"part",QString::fromStdString(status.part)},
             {"contact",status.contact},{"distanceCm",status.distance_meters*100},
-            {"noContactSeconds",status.no_contact_seconds},{"drivenTargets",driven_targets}});
+            {"noContactSeconds",status.no_contact_seconds},{"drivenTargets",driven_targets},
+            {"participants",participants}});
     } else {
         contact_router_.reset();
         target_snapshot_ = engine_.process(frame);
@@ -604,6 +631,8 @@ void RealtimePipeline::save_settings() {
 
 void RealtimePipeline::load_settings() {
     auto settings = motion_bridge_settings();
+    set_development_capture(settings.value("development/captureEnabled", false).toBool(),
+        settings.value("development/experimentName").toString());
     set_contact_routing(settings.value("contactRouting/config").toMap());
     theme_ = settings.value("ui/theme", "dark").toString().toLower() == u"light" ? QStringLiteral("light") : QStringLiteral("dark");
     const auto games_root = QDir::homePath() + "/.f8/studio/games";
@@ -932,10 +961,7 @@ void RealtimePipeline::review_driven_selection(const MotionFrame& frame) {
     if(keys.empty()) return;
     std::sort(keys.begin(),keys.end());keys.erase(std::unique(keys.begin(),keys.end()),keys.end());
     const auto& selected=contact_router_.driven_config().target_participant;
-    const bool replacement=std::any_of(keys.begin(),keys.end(),[this](const auto& key) {
-        return std::find(current_driven_target_keys_.begin(),current_driven_target_keys_.end(),key)==current_driven_target_keys_.end();
-    });
-    if((driven_scope_pending_||replacement)&&!selected.empty()&&std::find(keys.begin(),keys.end(),selected)==keys.end())
+    if(driven_scope_pending_&&!selected.empty()&&std::find(keys.begin(),keys.end(),selected)==keys.end())
         set_contact_routing({{"drivenTargetParticipant",""}});
     driven_scope_pending_=false;current_driven_target_keys_=std::move(keys);
 }
@@ -954,10 +980,7 @@ void RealtimePipeline::review_reference_selection(const MotionFrame& frame) {
     if (keys.empty()) return;
     std::sort(keys.begin(),keys.end());
     keys.erase(std::unique(keys.begin(),keys.end()),keys.end());
-    const bool replacement=std::any_of(keys.begin(),keys.end(),[this](const auto& key) {
-        return std::find(current_reference_keys_.begin(),current_reference_keys_.end(),key)==current_reference_keys_.end();
-    });
-    if ((reference_scope_pending_ || replacement) && !selected.empty()
+    if (reference_scope_pending_ && !selected.empty()
         && std::find(keys.begin(),keys.end(),selected)==keys.end()) set_reference_participant({});
     reference_scope_pending_=false;
     if (keys!=current_reference_keys_) {
@@ -978,7 +1001,7 @@ void RealtimePipeline::publish_participant_choices(const MotionFrame& frame) {
     for (const auto& participant : frame.participants) {
         const auto key = QString::fromStdString(participant.stable_key);
         if (key.isEmpty()) continue;
-        const auto label = QString::fromStdString(participant.participant_tag);
+        const auto label = participant_label(participant);
         if (participant.bones.contains(contact.origin_bone)||!participant.reference_frames.empty()) changed = cache_reference_participant(key, label) || changed;
     }
     if (changed) emit reference_participants_changed(reference_participants_);
@@ -991,7 +1014,7 @@ void RealtimePipeline::publish_reference_participant() {
 
 void RealtimePipeline::reset_participant_cache() {
     participant_cache_action_id_.clear();
-    reference_participants_ = {QVariantMap{{"key", ""}, {"label", tr("Automatic")}}};
+    reference_participants_ = {QVariantMap{{"key", ""}, {"label", tr("Automatic lock")}}};
 }
 
 bool RealtimePipeline::cache_reference_participant(const QString& key, const QString& label) {

@@ -3,6 +3,7 @@
 #include <QAbstractNativeEventFilter>
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QWindow>
 
 class WindowMaterial : public QObject, public QAbstractNativeEventFilter {
@@ -32,6 +33,8 @@ signals:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 private:
+    void schedule_rebind();
+    void schedule_refresh();
     void refresh();
     void update_state(bool active, bool allowed);
     QPointer<QWindow> target_;
@@ -40,4 +43,7 @@ private:
     bool active_ = false;
     bool transparency_allowed_ = false;
     bool owns_frame_ = false;
+    bool rebind_backdrop_ = true;
+    bool refresh_after_frame_ = false;
+    QTimer refresh_timer_;
 };

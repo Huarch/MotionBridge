@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.FluentWinUI3 as Fluent
 import QtQuick.Templates as T
 import QtQuick.Layouts
 
@@ -50,8 +49,8 @@ QtObject {
             radius: button.theme.radius
             color: button.primary ? (button.down ? Qt.darker(button.theme.primary,1.12) : button.hovered ? Qt.lighter(button.theme.primary,1.08) : button.theme.primary) : button.down || button.hovered ? button.theme.hover : button.selected ? button.theme.selected : button.quiet ? "transparent" : button.theme.field
             Behavior on color { ColorAnimation { duration: 100 } }
-            border.width: button.visualFocus || (!button.quiet && !button.primary && !button.selected) ? 1 : 0
-            border.color: button.visualFocus ? button.theme.accent : button.theme.border
+            border.width: !button.quiet && !button.primary && !button.selected ? 1 : 0
+            border.color: button.theme.border
         }
         contentItem: Item {
             implicitWidth: label.implicitWidth + (button.glyph ? button.glyphSize + (button.text ? button.iconSpacing : 0) : 0)
@@ -95,8 +94,7 @@ QtObject {
             color: caption.hovered || caption.down ? (caption.closeAction ? "#C42B1C" : caption.theme.hover)
                 : caption.selected ? caption.theme.selected : "transparent"
             topRightRadius: caption.closeAction && caption.roundedCorner ? 8 : 0
-            border.width: caption.visualFocus ? 1 : 0
-            border.color: caption.theme.accent
+            border.width: 0
         }
         contentItem: Item {
             implicitWidth: 16; implicitHeight: 16
@@ -108,7 +106,7 @@ QtObject {
         }
     }
 
-    component InputField: Fluent.TextField {
+    component InputField: T.TextField {
         id: field
         required property var theme
         property real wheelStepSize: 0
@@ -138,7 +136,6 @@ QtObject {
             radius: field.theme.radius
             color: field.theme.field
             border.color: field.theme.border
-            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1; height: 2; radius: 1; color: field.theme.accent; visible: field.activeFocus }
         }
     }
 
@@ -167,18 +164,18 @@ QtObject {
         }
         background: Rectangle {
             radius: number.theme.radius; color: number.theme.field; border.color: number.theme.border
-            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1; height: 2; radius: 1; color: number.theme.accent; visible: edit.activeFocus }
         }
         contentItem: RowLayout {
             spacing: 0
             ActionButton { theme: number.theme; quiet: true; text: "−"; Layout.preferredWidth: 30; leftPadding: 0; rightPadding: 0; enabled: number.value > number.from; onClicked: number.submit(number.value - number.stepSize) }
-            TextField {
+            T.TextField {
                 id: edit
                 objectName: "numberInput"
                 Layout.fillWidth: true; Layout.minimumWidth: 26
                 leftPadding: 0; rightPadding: 0
                 text: number.value.toFixed(number.decimals)
                 color: number.theme.text; font.pixelSize: 14
+                selectionColor: number.theme.primary; selectedTextColor: "#FFFFFF"
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 selectByMouse: true
@@ -196,17 +193,23 @@ QtObject {
 
     component ChoiceBox: WorkbenchChoiceBox {}
 
-    component Check: Fluent.CheckBox {
+    component Check: T.CheckBox {
         id: check
         required property var theme
-        implicitHeight: theme.controlHeight
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
+        implicitWidth: text.length > 0 ? implicitContentWidth : theme.controlHeight
+        implicitHeight: Math.max(theme.controlHeight, implicitContentHeight)
         spacing: 9
-        leftPadding: 0; rightPadding: 0
+        leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
+        leftInset: 0; rightInset: 0; topInset: 0; bottomInset: 0
         opacity: enabled ? 1 : .5
         indicator: Rectangle {
-            x: 0; y: (check.height-height)/2; width: 18; height: 18; radius: 4
+            implicitWidth: 18; implicitHeight: 18
+            x: check.text.length > 0 ? (check.mirrored ? check.width-width : 0) : (check.width-width)/2
+            y: (check.height-height)/2; width: 18; height: 18; radius: 4
             color: check.checked ? check.theme.primary : check.theme.field
-            border.color: check.activeFocus ? check.theme.accent : check.checked ? check.theme.primary : check.theme.border
+            border.color: check.checked ? check.theme.primary : check.theme.border
             Canvas {
                 anchors.fill: parent; visible: check.checked
                 property color markColor: check.theme.primaryText
@@ -215,17 +218,26 @@ QtObject {
                 onPaint: {
                     const c=getContext("2d");c.clearRect(0,0,width,height)
                     c.strokeStyle=markColor;c.lineWidth=1.7;c.lineCap="round";c.lineJoin="round"
-                    c.beginPath();c.moveTo(4,8);c.lineTo(7,11);c.lineTo(13,5);c.stroke()
+                    c.beginPath();c.moveTo(4,9);c.lineTo(7.5,12.5);c.lineTo(14,5.5);c.stroke()
                 }
             }
         }
-        contentItem: Label { text: check.text; leftPadding: 26; color: check.theme.text; font.pixelSize: 14; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap }
+        contentItem: Label {
+            text: check.text
+            leftPadding: check.text.length > 0 && !check.mirrored ? check.indicator.width+check.spacing : 0
+            rightPadding: check.text.length > 0 && check.mirrored ? check.indicator.width+check.spacing : 0
+            color: check.theme.text; font.pixelSize: 14
+            horizontalAlignment: check.mirrored ? Text.AlignRight : Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap
+        }
         background: Item {}
     }
 
-    component ValueSlider: Fluent.Slider {
+    component ValueSlider: T.Slider {
         id: slider
         required property var theme
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
         wheelEnabled: true
         implicitHeight: theme.controlHeight
         implicitWidth: 180
@@ -260,7 +272,7 @@ QtObject {
                 width: 24; height: 3; radius: 1.5
                 color: tab.theme.accent; visible: tab.selected
             }
-            border.color: tab.visualFocus ? tab.theme.accent : "transparent"
+            border.width: 0
         }
     }
 
@@ -287,7 +299,7 @@ QtObject {
             RowLayout {
                 id: controls
                 spacing: 8
-                Layout.alignment: Qt.AlignRight
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.fillWidth: setting.stacked
             }
         }
@@ -301,8 +313,7 @@ QtObject {
         background: Rectangle {
             radius: expander.theme.radius
             color: "transparent"
-            border.width: expander.visualFocus ? 1 : 0
-            border.color: expander.theme.accent
+            border.width: 0
         }
         contentItem: RowLayout {
             spacing: 12

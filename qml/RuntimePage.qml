@@ -18,7 +18,7 @@ ScrollView {
     readonly property var names: ["L0","L1","L2","R0","R1","R2"]
     readonly property var descriptions: Texts.axisLabels()
     function participantLabel(key) {
-        const choices=(controller.referenceParticipants||[]).concat(route.drivenTargets||[])
+        const choices=(route.participants||[]).concat(controller.referenceParticipants||[],route.drivenTargets||[])
         const found=choices.find(item=>item.key===key && key)
         return found ? found.label : key ? qsTr("Detected participant") : qsTr("Waiting for data")
     }

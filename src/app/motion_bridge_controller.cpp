@@ -31,6 +31,11 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
     display_scale_percent_ = normalize_ui_scale_percent(ui_settings.value("ui/displayScalePercent", 0).toInt());
     startup_display_scale_percent_ = display_scale_percent_;
     pipeline_->moveToThread(&realtime_thread_);
+    connect(pipeline_, &RealtimePipeline::development_capture_changed, this,
+        [this](bool enabled, const QString& name, const QString& status) {
+            development_capture_enabled_ = enabled; development_experiment_name_ = name;
+            development_capture_status_ = status; emit settingsChanged();
+        });
     connect(&realtime_thread_, &QThread::finished, pipeline_, &QObject::deleteLater);
     connect(pipeline_, &RealtimePipeline::snapshot_ready, this, [this](const QString& state, const QString& action, const QString& reference_plane, const QVariantList& raw, const QVariantList& smart_limit_inputs, const QVariantList& device, const QVariantList& preferred_travel_statuses) {
         motion_state_ = state; action_name_ = action; reference_plane_ = reference_plane; raw_axes_ = raw; smart_limit_input_axes_ = smart_limit_inputs; device_axes_ = device;
@@ -191,6 +196,10 @@ void MotionBridgeController::set_axis_smart_limit_curve(const int axis, const do
                               Q_ARG(double, upper_input), Q_ARG(double, upper_factor));
 }
 void MotionBridgeController::set_stream_path(const QString& path) { QMetaObject::invokeMethod(pipeline_, "set_stream_path", Qt::QueuedConnection, Q_ARG(QString, path)); }
+void MotionBridgeController::set_development_capture(bool enabled, const QString& name) {
+    QMetaObject::invokeMethod(pipeline_, "set_development_capture", Qt::QueuedConnection,
+        Q_ARG(bool, enabled), Q_ARG(QString, name));
+}
 void MotionBridgeController::set_reference_participant(const QString& reference) { QMetaObject::invokeMethod(pipeline_, "set_reference_participant", Qt::QueuedConnection, Q_ARG(QString, reference)); }
 
 QVariantMap MotionBridgeController::primary_screen_available_geometry() const {

@@ -114,8 +114,8 @@ int main(int argc, char** argv) {
         std::cerr<<"A missing participant triggered an unsafe automatic fallback\n";return EXIT_FAILURE;
     }
     sample("demo-vr",{"replacement-reference","second-reference"});
-    if(!selected_reference.isEmpty() || reference_choices.size()!=3) {
-        std::cerr<<"Replacement source group retained stale choices or manual reference\n";return EXIT_FAILURE;
+    if(selected_reference!=u"demo-reference" || reference_choices.size()!=3) {
+        std::cerr<<"Changing actors silently released a manual reference lock\n";return EXIT_FAILURE;
     }
     pipeline.set_reference_participant("second-reference");sample("new-session",{"second-reference"});
     if(selected_reference!=u"second-reference") {
@@ -124,6 +124,26 @@ int main(int argc, char** argv) {
     sample("new-session",{},false,"inactive");sample("new-session",{"replacement-reference"});
     if(!selected_reference.isEmpty()) {
         std::cerr<<"A new experiment retained an absent reference\n";return EXIT_FAILURE;
+    }
+    // Real Playtest frames may contain multiple instances of the same rig.
+    // Display their adapter slots while preserving the unique selection keys.
+    motion_bridge::MotionFrame same_rig;
+    same_rig.session_id="same-rig";same_rig.action_id="local-experiment";
+    same_rig.action_active=true;same_rig.all_contacts=true;same_rig.state="active";
+    for(const auto& slot:{"actor:2","actor:3"}) {
+        motion_bridge::Participant p;p.stable_key=slot;p.participant_tag="male-b-humanoid";
+        p.participant_slot=slot;p.reference_frames.push_back({});same_rig.participants.push_back(p);
+    }
+    QVariantMap actor_status;
+    QObject::connect(&pipeline,&RealtimePipeline::contact_routing_status_changed,
+        [&](const QVariantMap& value){actor_status=value;});
+    QMetaObject::invokeMethod(&pipeline,"on_frame",Qt::DirectConnection,Q_ARG(motion_bridge::MotionFrame,same_rig));
+    const auto first_choice=reference_choices.value(1).toMap(),second_choice=reference_choices.value(2).toMap();
+    if(first_choice.value("key").toString()!=u"actor:2"||second_choice.value("key").toString()!=u"actor:3"
+        ||first_choice.value("label").toString()!=u"male-b-humanoid [actor:2]"
+        ||second_choice.value("label").toString()!=u"male-b-humanoid [actor:3]"
+        ||actor_status.value("participants").toList().size()!=2) {
+        std::cerr<<"Same-rig actor identities were lost in participant labels\n";return EXIT_FAILURE;
     }
     auto* router = pipeline.findChild<DeviceRouter*>();
     if (router == nullptr) {
@@ -182,8 +202,8 @@ int main(int argc, char** argv) {
         std::cerr<<"Incomplete or removed body silently transferred manual selection\n";return EXIT_FAILURE;
     }
     body_sample("body-session",{"woman-b","woman-c"});
-    if(!routing["drivenTargetParticipant"].toString().isEmpty()) {
-        std::cerr<<"Positively replaced body group retained an absent manual target\n";return EXIT_FAILURE;
+    if(routing["drivenTargetParticipant"].toString()!=u"woman-a") {
+        std::cerr<<"Changing actors silently released a manual body lock\n";return EXIT_FAILURE;
     }
 
     std::cout << "Realtime participant-routing tests passed\n";

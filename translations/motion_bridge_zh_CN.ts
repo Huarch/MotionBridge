@@ -1027,8 +1027,8 @@
     </message>
     <message>
         <location filename="../src/app/realtime_pipeline.cpp" line="782"/>
-        <source>Automatic</source>
-        <translation>自动</translation>
+        <source>Automatic lock</source>
+        <translation>自动锁定</translation>
     </message>
 </context>
 <context>
@@ -1218,8 +1218,8 @@
         <translation>不可用</translation>
     </message>
     <message>
-        <source>Automatic</source>
-        <translation>自动选择</translation>
+        <source>Automatic lock</source>
+        <translation>自动锁定</translation>
     </message>
     <message>
         <location filename="../qml/ContactControl.qml" line="12" />
@@ -1975,6 +1975,12 @@
 </context>
 <context>
     <name>SettingsPage</name>
+    <message><source>Development</source><translation>开发</translation></message>
+    <message><source>Record experiments</source><translation>录制实验</translation></message>
+    <message><source>Keep original motion frames for offline testing. Saved beside the configuration in captures.</source><translation>保留原始动作帧供离线测试，保存在配置所在目录旁的 captures 文件夹。</translation></message>
+    <message><source>Experiment name</source><translation>实验名称</translation></message>
+    <message><source>Leave blank to use the Mod's action name. Changing it starts a new recording.</source><translation>留空使用 Mod 返回的动作名称，修改名称会开始新的录制。</translation></message>
+    <message><source>Example: Anya + Ghast + Skorpios</source><translation>例如：Anya + Ghast + Skorpios</translation></message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="18" />
         <source>Personalization</source>

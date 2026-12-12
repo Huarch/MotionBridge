@@ -36,6 +36,7 @@ ApplicationWindow {
         y=area.y+Math.round((area.height-height)/2)
     }
     Component.onCompleted: Qt.callLater(fitToScreen)
+    onClosing: Qt.quit()
 
     component NavButton: WorkbenchControls.ActionButton {
         id: nav
@@ -48,7 +49,7 @@ ApplicationWindow {
         background: Rectangle {
             radius: 4; color: nav.selected?palette.selected:nav.hovered?palette.hover:"transparent"
             Rectangle { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 16; radius: 1.5; color: palette.accent; visible: nav.selected }
-            border.color: nav.visualFocus?palette.accent:"transparent"
+            border.width: 0
             Behavior on color { ColorAnimation { duration: 120 } }
         }
         contentItem: RowLayout {
@@ -156,7 +157,7 @@ ApplicationWindow {
             }
         }
     }
-    PreviewWindow { id: preview; theme: palette; controller: companion }
+    PreviewWindow { id: preview; controller: companion }
     MouseArea { z: 20; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; cursorShape: Qt.SizeHorCursor; onPressed: window.startSystemResize(Qt.LeftEdge) }
     MouseArea { z: 20; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; cursorShape: Qt.SizeHorCursor; onPressed: window.startSystemResize(Qt.RightEdge) }
     MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: window.startSystemResize(Qt.TopEdge) }

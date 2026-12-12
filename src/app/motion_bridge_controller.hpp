@@ -25,6 +25,9 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(bool outputConnecting READ output_connecting NOTIFY statusChanged)
     Q_PROPERTY(QString outputMode READ output_mode NOTIFY statusChanged)
     Q_PROPERTY(QString spoolPath READ spool_path NOTIFY statusChanged)
+    Q_PROPERTY(bool developmentCaptureEnabled READ development_capture_enabled NOTIFY settingsChanged)
+    Q_PROPERTY(QString developmentExperimentName READ development_experiment_name NOTIFY settingsChanged)
+    Q_PROPERTY(QString developmentCaptureStatus READ development_capture_status NOTIFY settingsChanged)
     Q_PROPERTY(QString usbPort READ usb_port NOTIFY settingsChanged)
     Q_PROPERTY(QString wifiHost READ wifi_host NOTIFY settingsChanged)
     Q_PROPERTY(int wifiPort READ wifi_port NOTIFY settingsChanged)
@@ -60,6 +63,10 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QString updateUrl READ update_url NOTIFY updateStatusChanged)
 
 public:
+    bool development_capture_enabled() const { return development_capture_enabled_; }
+    QString development_experiment_name() const { return development_experiment_name_; }
+    QString development_capture_status() const { return development_capture_status_; }
+    Q_INVOKABLE void set_development_capture(bool enabled, const QString& name);
     explicit MotionBridgeController(QObject* parent = nullptr);
     ~MotionBridgeController() override;
 
@@ -202,6 +209,8 @@ private:
     QStringList usb_ports_;
     QTimer usb_scan_timer_;
     QString theme_{"dark"};
+    bool development_capture_enabled_{};
+    QString development_experiment_name_, development_capture_status_;
     QString window_material_{"acrylic"};
     int display_scale_percent_{};
     int startup_display_scale_percent_{};

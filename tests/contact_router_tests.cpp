@@ -337,7 +337,41 @@ void entrance_surface_ranking_tests() {
     }
 }
 }
+void participant_lock_tests() {
+    ContactRouter router;auto sample=frame();
+    auto other=sample.participants[0];other.stable_key="other-reference";
+    for(auto& [_,b]:other.bones)b.position.x+=2;
+    sample.participants.push_back(other);
+    auto selected=router.route(sample,{});assert(selected);
+    assert(selected->resolved_reference_participant_key=="reference");
+    // A closer second source cannot take over, even across a stream gap.
+    for(auto& [_,b]:sample.participants[0].bones)b.position.x+=2;
+    for(auto& [_,b]:sample.participants[2].bones)b.position.x-=2;
+    for(int i=1;i<=20;++i) {
+        sample.capture_monotonic_us=20'000+i*20'000;
+        assert(!router.route(sample,{}));
+    }
+    sample.capture_monotonic_us=2'000'000;assert(!router.route(sample,{}));
+    // Removing the target and adding a new actor also must not transfer.
+    for(auto& [_,b]:sample.participants[0].bones)b.position.x-=2;
+    sample.participants[1].stable_key="other-target";
+    sample.capture_monotonic_us=2'020'000;assert(!router.route(sample,{}));
+    sample.participants[1].stable_key="target";
+    sample.capture_monotonic_us=2'040'000;assert(router.route(sample,{}));
+    // Body parts within the same locked pair remain selectable.
+    move_surface(sample.participants[1],"foot",{.3,.1,0});
+    move_surface(sample.participants[1],"hand",{0,.1,0});
+    for(int i=1;i<=20;++i) {sample.capture_monotonic_us=2'040'000+i*20'000;selected=router.route(sample,{});}
+    assert(selected&&router.status().part=="right_hand");
+    assert(selected->resolved_reference_participant_key=="reference"&&selected->target_participant_key=="target");
+    // A real action end releases the automatic lock for the next action.
+    sample.action_active=false;sample.state="inactive";assert(!router.route(sample,{}));
+    sample.action_active=true;sample.state="active";sample.capture_monotonic_us=3'000'000;
+    for(auto& [_,b]:sample.participants[0].bones)b.position.x+=2;
+    selected=router.route(sample,{});assert(selected&&selected->resolved_reference_participant_key=="other-reference");
+}
 int main() {
+    participant_lock_tests();
     finite_foot_surface_tests();
     finite_hand_surface_tests();
     anatomical_entrance_origin_tests();

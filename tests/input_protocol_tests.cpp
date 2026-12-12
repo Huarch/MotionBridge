@@ -698,6 +698,28 @@ void action_phase_tests(const QString& root) {
     }
     require(mixed.frames.empty(),"One sampled frame must not combine participants from different action stages");
 }
+void mesh_tip_protocol_tests(const QString& root) {
+    auto packet=QJsonDocument::fromJson(lines(root+"/adapters/motion-frame-v1.all-contacts.example.ndjson").front()).object();
+    auto actors=packet["participants"].toArray();auto reference=actors[0].toObject(),target=actors[1].toObject();
+    auto refs=reference["referenceFrames"].toArray();auto spec=refs[0].toObject();
+    spec["referenceDirectionBone"]="tip";spec["outputAxes"]=QJsonArray{"L0"};
+    auto bones=reference["bones"].toArray();auto tip=bones[2].toObject();tip["pos"]=QJsonArray{0,.08,0};bones[2]=tip;
+    reference["bones"]=bones;refs[0]=spec;reference["referenceFrames"]=refs;actors[0]=reference;
+    auto surfaces=target["bones"].toArray();for(auto value:surfaces){auto b=value.toObject();auto p=b["pos"].toArray();p[1]=p[1].toDouble()+.13;b["pos"]=p;value=b;}
+    target["bones"]=surfaces;actors[1]=target;packet["participants"]=actors;
+    Reader old;old.packet(packet);require(old.frames.size()==1,"Joint-only sample must parse");
+    ContactRouter short_axis;require(!short_axis.route(old.frames[0],{}),"Old short joint segment must reproduce missing distal contact");
+    spec["referenceTipOffsetMeters"]=QJsonArray{0,.185586348,0};
+    spec["referenceTipPositionMeters"]=QJsonArray{0,.265586348,0};
+    refs[0]=spec;reference["referenceFrames"]=refs;actors[0]=reference;packet["participants"]=actors;
+    Reader corrected;corrected.packet(packet);require(corrected.frames.size()==1,"Mesh endpoint must survive protocol parsing");
+    ContactRouter router;const auto selected=router.route(corrected.frames[0],{});
+    require(selected&&router.status().contact,"Measured mesh endpoint must admit distal contact");
+    MotionEngine engine;const auto output=engine.process(*selected);
+    require(output.state==MotionState::Active&&std::abs(output.raw_axes[0]-.23/.265586348)<1e-6,"Mesh endpoint must determine physical L0 length");
+    spec.remove("referenceTipPositionMeters");refs[0]=spec;reference["referenceFrames"]=refs;actors[0]=reference;packet["participants"]=actors;
+    Reader missing;missing.packet(packet);require(missing.frames.empty(),"Missing live mesh endpoint must not silently use the joint");
+}
 void all_contact_tests(const QString& root) {
     for(const auto* edition:{"fallen-doll-demo","fallen-doll-playtest"}) {
         Reader reader;
@@ -891,6 +913,7 @@ int main(int argc, char** argv) {
         discovery_tests(root);
         action_phase_tests(root);
         all_contact_tests(root);
+        mesh_tip_protocol_tests(root);
         recorded_demo_contact_tests(root);
         recorded_demo_transition_tests(root);
         recorded_erika_grazing_tests(root);

@@ -233,8 +233,11 @@
             "referenceOriginBone": { "$ref": "#/$defs/nonempty" },
             "referenceDirectionBone": { "$ref": "#/$defs/nonempty" },
             "referenceTipBone": { "$ref": "#/$defs/nonempty" },
-            "referenceSupportBone": { "$ref": "#/$defs/nonempty" }
-          }
+            "referenceSupportBone": { "$ref": "#/$defs/nonempty" },
+            "referenceTipOffsetMeters": { "$ref": "#/$defs/vec3", "description": "Mesh-derived local endpoint on referenceTipBone; evaluated by the adapter with the current bone scale." },
+            "referenceTipPositionMeters": { "$ref": "#/$defs/vec3", "description": "Current world position of the mesh endpoint. Also supplies direction when direction and tip bones are the same." }
+          },
+          "dependentRequired": { "referenceTipOffsetMeters": ["referenceTipPositionMeters"] }
         }
       ]
     },

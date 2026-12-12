@@ -86,6 +86,9 @@ struct ReferenceContactFrame {
     std::array<bool, 6> active_axes{true,true,true,true,true,true};
     bool activity_window{};
     std::optional<double> fallback_length_meters;
+    // Adapter-evaluated mesh tip from the declared tip bone's current world
+    // transform, scale and a mesh-weight-derived local endpoint.
+    std::optional<Vec3> tip_position_meters;
 };
 
 // Adapter-declared real bones for an independent computational reference.

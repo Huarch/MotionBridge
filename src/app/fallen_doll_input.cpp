@@ -388,6 +388,11 @@ bool valid_reference_frames(const QJsonValue& value) {
     for (const auto& raw:value.toArray()) {
         if (!raw.isObject()) return false;
         const auto object=raw.toObject();
+        if(object.contains("referenceTipOffsetMeters")
+            && (!vec3(object.value("referenceTipOffsetMeters"))
+                || !vec3(object.value("referenceTipPositionMeters")))) return false;
+        if(object.contains("referenceTipPositionMeters")
+            && !vec3(object.value("referenceTipPositionMeters"))) return false;
         for (const auto* field:{"referenceOriginBone","referenceDirectionBone","referenceTipBone","referenceSupportBone"})
             if (object.value(field).toString().trimmed().isEmpty()) return false;
         if (object.contains("outputAxes")) {
@@ -416,6 +421,7 @@ std::vector<ReferenceContactFrame> reference_contact_frames(const QJsonValue& va
         spec.direction_bone=object.value("referenceDirectionBone").toString().toStdString();
         spec.tip_bone=object.value("referenceTipBone").toString().toStdString();
         spec.support_bone=object.value("referenceSupportBone").toString().toStdString();
+        spec.tip_position_meters=vec3(object.value("referenceTipPositionMeters"));
         MotionFrame geometry;apply_geometry(geometry,object);
         spec.plane=geometry.reference_plane;spec.active_axes=geometry.active_axes;spec.activity_window=geometry.l0_activity_window;
         const auto fallback=object.value("axisFallback").toObject();
@@ -771,6 +777,9 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     const auto document = QJsonDocument::fromJson(line);
     if (!document.isObject()) return;
     const auto packet = document.object();
+    const auto previous_capture_status = capture_.status();
+    capture_.consume(line, packet);
+    if (previous_capture_status != capture_.status()) emit development_capture_status(capture_.status());
     if (packet.value("schema").toString() == u"motion-frame/v1") {
         consume_motion_frame(packet);
         return;

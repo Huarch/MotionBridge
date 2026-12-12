@@ -11,6 +11,7 @@ dist/
 
 # Portable/user configuration
 config/
+captures/
 
 # Editor and language caches
 .vs/

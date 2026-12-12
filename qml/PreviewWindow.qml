@@ -8,8 +8,10 @@ import MotionBridge.Native 1.0
 
 Window {
     id: root
-    required property var theme
     required property var controller
+    objectName: "previewWindow"
+    // A nested QML Window otherwise becomes owned by the main native window.
+    transientParent: null
     width: 720; height: 700
     minimumWidth: 480; minimumHeight: 500
     visible: false; color: "transparent"
@@ -39,8 +41,8 @@ Window {
     onWidthChanged: if(visible)keepOnScreen(false)
     onHeightChanged: if(visible)keepOnScreen(false)
     onScreenChanged: if(visible)keepOnScreen(false)
-    WindowMaterial { id: material; target: root; dark: root.theme.dark; material: root.controller.windowMaterial }
-    WorkbenchTheme { id: previewTheme; dark: root.theme.dark; materialsActive: material.active; solidPanels: root.theme.solidPanels; transparencyAllowed: material.transparencyAllowed; acrylicSource: frame }
+    WindowMaterial { id: material; objectName: "previewMaterial"; target: root; dark: previewTheme.dark; material: root.controller.windowMaterial }
+    WorkbenchTheme { id: previewTheme; objectName: "previewTheme"; dark: root.controller.theme!=="light"; materialsActive: material.active; solidPanels: root.controller.windowMaterial==="none"; transparencyAllowed: material.transparencyAllowed; acrylicSource: frame }
     Rectangle {
         id: frame
         anchors.fill: parent; radius: 8; color: previewTheme.windowSurface; border.color: previewTheme.cardBorder; clip: true

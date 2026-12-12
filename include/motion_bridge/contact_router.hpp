@@ -37,11 +37,13 @@ public:
     [[nodiscard]] const ContactRoutingConfig& config() const { return config_; }
     [[nodiscard]] const DrivenConfig& driven_config() const { return driven_config_; }
 private:
+    void reset_tracking();
     struct History { double axial{}; double activity{}; std::chrono::microseconds time{}; };
     ContactRoutingConfig config_;
     DrivenConfig driven_config_;
     ContactRoutingStatus status_;
     std::string session_, participant_scope_, selected_, challenger_;
+    std::string lock_session_, lock_action_, requested_reference_, locked_reference_, locked_target_;
     std::optional<std::chrono::microseconds> previous_, no_contact_, confirmed_, switched_, challenge_since_;
     std::unordered_map<std::string,History> history_;
     DrivenPoseSolver solver_;

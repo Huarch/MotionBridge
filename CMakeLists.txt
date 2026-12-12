@@ -171,6 +171,20 @@ if(MOTION_BRIDGE_BUILD_GUI)
             assets/icons/fluent/LICENSE.txt
     )
     target_include_directories(MotionBridge PRIVATE include)
+    # Developer-only offline analysis. No DeviceRouter or hardware transport.
+    add_executable(motion_capture_replay EXCLUDE_FROM_ALL
+        tools/motion_capture_replay.cpp
+        src/app/fallen_doll_input.cpp src/app/fallen_doll_input.hpp)
+    set_target_properties(motion_capture_replay PROPERTIES AUTOMOC ON)
+    target_include_directories(motion_capture_replay PRIVATE include src/app)
+    target_link_libraries(motion_capture_replay PRIVATE motion_bridge_core Qt6::Core)
+    if(MOTION_BRIDGE_BUILD_TESTS)
+        add_executable(development_capture_tests tests/development_capture_tests.cpp)
+        target_include_directories(development_capture_tests PRIVATE src/app)
+        target_link_libraries(development_capture_tests PRIVATE Qt6::Core)
+        add_test(NAME development_capture_tests COMMAND development_capture_tests)
+        list(APPEND MOTION_BRIDGE_TEST_NAMES development_capture_tests)
+    endif()
     target_link_libraries(MotionBridge PRIVATE
         motion_bridge_core Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Quick3D Qt6::SerialPort Qt6::WebSockets
     )

@@ -26,7 +26,7 @@ T.ComboBox {
     }
     background: Rectangle {
         radius: choice.theme.radius; color: choice.theme.field; border.color: choice.theme.border
-        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1; height: 2; radius: 1; color: choice.theme.accent; visible: choice.visualFocus || choice.popup.visible }
+        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1; height: 2; radius: 1; color: choice.theme.accent; visible: choice.popup.visible }
     }
     delegate: T.ItemDelegate {
         id: option

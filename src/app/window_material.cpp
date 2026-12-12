@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QPlatformSurfaceEvent>
+#include <QQuickWindow>
 #include <QSettings>
 #include <QTimer>
 
@@ -12,6 +13,9 @@
 #endif
 
 WindowMaterial::WindowMaterial(QObject* parent) : QObject(parent) {
+    refresh_timer_.setSingleShot(true);
+    refresh_timer_.setInterval(0);
+    connect(&refresh_timer_, &QTimer::timeout, this, &WindowMaterial::refresh);
     QCoreApplication::instance()->installNativeEventFilter(this);
 }
 
@@ -27,10 +31,27 @@ void WindowMaterial::set_target(QWindow* window) {
     }
     target_ = window;
     owns_frame_ = false;
+    rebind_backdrop_ = true;
+    refresh_after_frame_ = false;
+    refresh_timer_.stop();
     update_state(false, false);
     if (target_) {
         target_->installEventFilter(this);
-        connect(target_, &QWindow::visibleChanged, this, &WindowMaterial::refresh);
+        connect(target_, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (visible) schedule_rebind();
+        });
+        if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) {
+            connect(quick, &QQuickWindow::sceneGraphInitialized, this,
+                    &WindowMaterial::schedule_rebind, Qt::QueuedConnection);
+            connect(quick, &QQuickWindow::frameSwapped, this, [this] {
+                // A reopen can reset composition after the Show event. Rebind
+                // once after its first rendered frame, never on every frame.
+                if (!refresh_after_frame_) return;
+                refresh_after_frame_ = false;
+                rebind_backdrop_ = true;
+                schedule_refresh();
+            }, Qt::QueuedConnection);
+        }
     }
     emit targetChanged();
     refresh();
@@ -58,6 +79,17 @@ void WindowMaterial::set_material(const QString& value) {
     refresh();
 }
 
+void WindowMaterial::schedule_rebind() {
+    rebind_backdrop_ = true;
+    refresh_after_frame_ = true;
+    schedule_refresh();
+}
+
+void WindowMaterial::schedule_refresh() {
+    // Apply after Qt has finished restoring/recreating the native surface.
+    if (!refresh_timer_.isActive()) refresh_timer_.start();
+}
+
 void WindowMaterial::refresh() {
 #ifdef Q_OS_WIN
     // Never create a native window for offscreen tests or before Qt owns its surface.
@@ -77,6 +109,17 @@ void WindowMaterial::refresh() {
     const bool allowed = material_ != "none" && SUCCEEDED(DwmIsCompositionEnabled(&composition)) && composition
         && settings.value("EnableTransparency", 1).toBool() && !high_contrast && !energy_saver;
     const auto hwnd = reinterpret_cast<HWND>(target_->winId());
+    if (allowed && rebind_backdrop_) {
+        // The cached attribute can survive hide/show while its composition
+        // attachment does not. Clear it before binding to the current surface.
+        const int none = 1; // DWMSBT_NONE
+        DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(38), &none, sizeof(none));
+        if (owns_frame_) {
+            const MARGINS frame{};
+            DwmExtendFrameIntoClientArea(hwnd, &frame);
+            owns_frame_ = false;
+        }
+    }
     const BOOL dark = dark_ ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(20), &dark, sizeof(dark));
     // Public Windows 11 22H2 system-backdrop API. Unsupported systems return an
@@ -98,6 +141,7 @@ void WindowMaterial::refresh() {
         owns_frame_ = false;
     }
     update_state(applied && frame_applied, allowed);
+    rebind_backdrop_ = false;
 #else
     update_state(false, false);
 #endif
@@ -108,10 +152,19 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
         const auto* surface = static_cast<QPlatformSurfaceEvent*>(event);
         if (surface->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
             owns_frame_ = false;
+            rebind_backdrop_ = true;
+            refresh_after_frame_ = false;
+            refresh_timer_.stop();
             update_state(false, false);
         } else {
-            QTimer::singleShot(0, this, &WindowMaterial::refresh);
+            schedule_rebind();
         }
+    } else if (watched == target_ && event->type() == QEvent::Hide) {
+        rebind_backdrop_ = true;
+        refresh_after_frame_ = true;
+    } else if (watched == target_ && (event->type() == QEvent::Show
+               || event->type() == QEvent::WindowStateChange || event->type() == QEvent::WinIdChange)) {
+        schedule_rebind();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -121,9 +174,15 @@ bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qi
 #ifdef Q_OS_WIN
     if (type == "windows_generic_MSG" || type == "windows_dispatcher_MSG") {
         const auto* msg = static_cast<const MSG*>(message);
-        if (msg->message == WM_SETTINGCHANGE || msg->message == WM_THEMECHANGED
-            || msg->message == WM_DWMCOMPOSITIONCHANGED || msg->message == WM_POWERBROADCAST)
-            QTimer::singleShot(0, this, &WindowMaterial::refresh);
+        const bool system_change = msg->message == WM_SETTINGCHANGE || msg->message == WM_THEMECHANGED
+            || msg->message == WM_DWMCOMPOSITIONCHANGED || msg->message == WM_POWERBROADCAST;
+        const bool own_window = target_ && target_->handle()
+            && msg->hwnd == reinterpret_cast<HWND>(target_->winId());
+        const bool restored = own_window && ((msg->message == WM_SIZE && msg->wParam != SIZE_MINIMIZED)
+            || (msg->message == WM_SHOWWINDOW && msg->wParam)
+            || (msg->message == WM_ACTIVATE && LOWORD(msg->wParam) != WA_INACTIVE)
+            || msg->message == WM_DWMNCRENDERINGCHANGED);
+        if (system_change || restored) schedule_refresh();
     }
 #else
     Q_UNUSED(type)

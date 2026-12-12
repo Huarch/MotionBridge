@@ -40,6 +40,11 @@ def build_package(build: Path, qt: Path, compiler_bin: Path, output: Path) -> di
     executable = runtime / "MotionBridge.App.exe"
     shutil.copy2(build / "MotionBridge.exe", executable)
     run([compiler_bin / "strip.exe", "--strip-unneeded", executable], env=env)
+    offline_replay = build / "motion_capture_replay.exe"
+    if offline_replay.is_file():
+        replay_target = runtime / offline_replay.name
+        shutil.copy2(offline_replay, replay_target)
+        run([compiler_bin / "strip.exe", "--strip-unneeded", replay_target], env=env)
     deploy_log = run([qt / "bin/windeployqt.exe", "--release", "--no-quick-import", "--no-translations",
                       "--no-system-d3d-compiler", "--skip-plugin-types", "qmltooling,generic",
                       "--dir", runtime, "--plugindir", runtime / "plugins", executable], env=env)
@@ -109,6 +114,7 @@ def build_package(build: Path, qt: Path, compiler_bin: Path, output: Path) -> di
     docs.mkdir()
     for relative in ("README.md", "README-ZH.md", "THIRD_PARTY_NOTICES.md"):
         shutil.copy2(repo / relative, docs / relative)
+    shutil.copy2(repo / "docs/DEVELOPMENT_CAPTURE.md", docs / "DEVELOPMENT_CAPTURE.md")
     shutil.copy2(repo / "assets/models/sr6/LICENSE-osr-emu.txt", docs / "LICENSE-osr-emu.txt")
     shutil.copy2(repo / "assets/icons/fluent/LICENSE.txt", docs / "LICENSE-fluent-system-icons.txt")
     for license_file in sorted((repo / "assets/licenses").glob("*")):

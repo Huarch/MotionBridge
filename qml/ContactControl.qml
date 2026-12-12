@@ -15,8 +15,8 @@ ColumnLayout {
     readonly property string mode: config.mode || "standard"
     readonly property bool physicalVisible: mode !== "driven"
     readonly property bool drivenVisible: mode !== "standard"
-    readonly property var drivenTargets: [{key:"",label:qsTr("Automatic")}].concat(status.drivenTargets || [])
-    readonly property var references: controller.referenceParticipants || [{key:"",label:qsTr("Automatic")}]
+    readonly property var drivenTargets: [{key:"",label:qsTr("Automatic lock")}].concat(status.drivenTargets || [])
+    readonly property var references: controller.referenceParticipants || [{key:"",label:qsTr("Automatic lock")}]
     property bool advancedExpanded: false
     property bool responseExpanded: false
     property int responseAxis: 0
@@ -107,14 +107,17 @@ ColumnLayout {
                         id: partGroup
                         required property var modelData
                         Layout.fillWidth: true; columns: width>=380?2:1; columnSpacing: 18; rowSpacing: 0
-                        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: partGroup.modelData.label; Layout.preferredWidth: 68 }
-                        Flow {
-                            Layout.fillWidth: true; Layout.preferredHeight: childrenRect.height; spacing: 20
+                        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: partGroup.modelData.label; Layout.minimumWidth: 68; Layout.preferredWidth: 68; Layout.maximumWidth: 68 }
+                        GridLayout {
+                            id: partChecks
+                            Layout.fillWidth: true; columns: width>=420?3:width>=260?2:1
+                            uniformCellWidths: true; columnSpacing: 20; rowSpacing: 0
                             Repeater {
                                 model: partGroup.modelData.parts
                                 WorkbenchControls.Check {
                                     required property var modelData
                                     objectName: "contactPart"+modelData.part
+                                    Layout.fillWidth: true
                                     theme: root.theme; text: modelData.label
                                     checked: root.config.enabledParts ? root.config.enabledParts[modelData.part] : true
                                     onToggled: {
@@ -122,6 +125,10 @@ ColumnLayout {
                                         parts[modelData.part]=checked;root.update("enabledParts",parts)
                                     }
                                 }
+                            }
+                            Item {
+                                visible: partChecks.columns===3 && partGroup.modelData.parts.length===2
+                                Layout.fillWidth: true
                             }
                         }
                     }

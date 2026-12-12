@@ -2,6 +2,7 @@
 
 #include "motion_bridge/functional_target_selector.hpp"
 #include "motion_bridge/types.hpp"
+#include "development_capture.hpp"
 
 #include <QFileSystemWatcher>
 #include <QFile>
@@ -28,8 +29,13 @@ public:
     void set_reference_participant(const QString& reference);
     [[nodiscard]] QString spool_path() const;
     void start();
+    void set_development_capture(bool enabled, const QString& name, const QString& root, const QString& settings) {
+        capture_.configure(enabled, name, root, settings); emit development_capture_status(capture_.status());
+    }
+    void finish_development_capture() { capture_.finish(); }
 
 signals:
+    void development_capture_status(const QString& status);
     void frame_ready(motion_bridge::MotionFrame frame);
     void connection_changed(bool connected, const QString& detail);
     void active_spool_path_changed(const QString& path);
@@ -40,6 +46,7 @@ private slots:
     void discover_streams();
 
 private:
+    DevelopmentCapture capture_;
     void watch_current_path();
     void consume_line(const QByteArray& line);
     void consume_motion_frame(const QJsonObject& packet);
