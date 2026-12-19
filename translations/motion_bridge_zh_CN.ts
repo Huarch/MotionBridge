@@ -1831,6 +1831,14 @@
         <translation>双脚</translation>
     </message>
     <message>
+        <source>Both hands</source>
+        <translation>双手</translation>
+    </message>
+    <message>
+        <source>Both breasts</source>
+        <translation>双胸</translation>
+    </message>
+    <message>
         <location filename="../qml/WorkbenchText.js" line="21" />
         <source>Standard</source>
         <translation>标准</translation>

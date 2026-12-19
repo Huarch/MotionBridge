@@ -12,8 +12,8 @@ function motionLabel(state) {
     }
 }
 function partLabel(part) {
-    const keys = ["vaginal_origin","anal_origin","mouth_origin","right_hand","left_hand","right_foot","left_foot","right_breast_contact","left_breast_contact","body_motion","both_feet"]
-    const labels = [qsTr("Vaginal"),qsTr("Anal"),qsTr("Mouth"),qsTr("Right hand"),qsTr("Left hand"),qsTr("Right foot"),qsTr("Left foot"),qsTr("Right breast"),qsTr("Left breast"),qsTr("Body motion"),qsTr("Both feet")]
+    const keys = ["vaginal_origin","anal_origin","mouth_origin","right_hand","left_hand","right_foot","left_foot","right_breast_contact","left_breast_contact","body_motion","both_feet","both_hands","both_breasts"]
+    const labels = [qsTr("Vaginal"),qsTr("Anal"),qsTr("Mouth"),qsTr("Right hand"),qsTr("Left hand"),qsTr("Right foot"),qsTr("Left foot"),qsTr("Right breast"),qsTr("Left breast"),qsTr("Body motion"),qsTr("Both feet"),qsTr("Both hands"),qsTr("Both breasts")]
     const index = keys.indexOf(part)
     return index < 0 ? "" : labels[index]
 }

@@ -266,36 +266,88 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
             for(const auto& owner:source.participants) {
                 if(owner.stable_key==ref.stable_key) continue;
                 if(!locked_target_.empty()&&owner.stable_key!=locked_target_) continue;
-                const TargetContactFrame* composite=nullptr;
-                if(config_.enabled[5]&&config_.enabled[6]) {
-                    const TargetContactFrame* left_foot=nullptr;const TargetContactFrame* right_foot=nullptr;
-                    for(const auto& surface:owner.target_frames) {
-                        if(surface.contact_semantic=="left_foot") left_foot=&surface;
-                        if(surface.contact_semantic=="right_foot") right_foot=&surface;
+                std::vector<const TargetContactFrame*> owner_composites;
+                const auto project_ref = [&](Vec3 p) -> std::pair<Vec3, Vec3> {
+                    if (reference.curve) {
+                        const auto proj = reference.curve->project_point(p, effective_radius);
+                        return {proj.frame.point, proj.frame.tangent};
                     }
-                    // A composite stores one secondary bone, without a second
-                    // origin offset. Keep calibrated offset feet individual.
-                    if(left_foot&&right_foot&&left_foot->mode!="foot_surface"&&right_foot->mode!="foot_surface"
-                        &&left_foot->origin_mode.empty()&&right_foot->origin_mode.empty()
-                        &&length(left_foot->origin_offset_meters)<1e-8&&length(right_foot->origin_offset_meters)<1e-8) {
-                        const auto left=owner.bones.find(left_foot->origin_bone),right=owner.bones.find(right_foot->origin_bone);
-                        const auto within=[&](Vec3 p) {
-                            const auto delta=sub(p,origin);const double t=std::clamp(dot(delta,*axis),0.0,span);
-                            return length(sub(delta,mul(*axis,t)))<=std::min(config_.maximum_distance_meters,effective_radius*1.3);
-                        };
-                        if(left!=owner.bones.end()&&right!=owner.bones.end()&&length(sub(left->second.position,right->second.position))<=0.35
-                            &&within(left->second.position)&&within(right->second.position)) {
-                            auto& paired=composites.emplace_back(*right_foot);
-                            paired.secondary_origin_bone=left_foot->origin_bone;
-                            composite=&paired;
+                    const auto delta = sub(p, origin);
+                    const double t = std::clamp(dot(delta, *axis), 0.0, span);
+                    return {add(origin, mul(*axis, t)), *axis};
+                };
+                struct BilateralPair {
+                    std::size_t right_index;
+                    std::size_t left_index;
+                    const char* right_semantic;
+                    const char* left_semantic;
+                    double max_spacing;
+                };
+                constexpr std::array<BilateralPair, 3> kBilateralPairs{{
+                    {7, 8, "right_breast_contact", "left_breast_contact", 0.24},
+                    {3, 4, "right_hand", "left_hand", 0.20},
+                    {5, 6, "right_foot", "left_foot", 0.30},
+                }};
+                for (const auto& bp : kBilateralPairs) {
+                    if (!config_.enabled[bp.right_index] || !config_.enabled[bp.left_index]) continue;
+                    const TargetContactFrame* left_tf = nullptr;
+                    const TargetContactFrame* right_tf = nullptr;
+                    for (const auto& surface : owner.target_frames) {
+                        if (surface.contact_semantic == bp.left_semantic) left_tf = &surface;
+                        if (surface.contact_semantic == bp.right_semantic) right_tf = &surface;
+                    }
+                    if (!left_tf || !right_tf) continue;
+                    // Preserve legacy calibrated-offset single-foot exclusion.
+                    if (bp.right_index == 5 && (length(left_tf->origin_offset_meters) >= 1e-8
+                        || length(right_tf->origin_offset_meters) >= 1e-8)) continue;
+                    const auto left_it = owner.bones.find(left_tf->origin_bone);
+                    const auto right_it = owner.bones.find(right_tf->origin_bone);
+                    if (left_it == owner.bones.end() || right_it == owner.bones.end()) continue;
+                    const Vec3 pl = left_it->second.position;
+                    const Vec3 pr = right_it->second.position;
+                    const double spacing = length(sub(pr, pl));
+                    if (spacing < 0.02 || spacing > bp.max_spacing) continue;
+
+                    const Vec3 mid = mul(add(pl, pr), 0.5);
+                    const auto [ql, tl] = project_ref(pl);
+                    const auto [qr, tr] = project_ref(pr);
+                    const auto [qm, tm] = project_ref(mid);
+                    const double dl = length(sub(pl, ql));
+                    const double dr = length(sub(pr, qr));
+                    const double dm = length(sub(mid, qm));
+                    const double max_mid_dist = std::min(config_.maximum_distance_meters, effective_radius * 1.25);
+
+                    // Left and right points must straddle opposite sides of the reference axis
+                    // and their midpoint must be closer to the axis than either side alone.
+                    const Vec3 vl = sub(pl, qm);
+                    const Vec3 vr = sub(pr, qm);
+                    const Vec3 perp_l = sub(vl, mul(tm, dot(vl, tm)));
+                    const Vec3 perp_r = sub(vr, mul(tm, dot(vr, tm)));
+                    const bool straddles = dot(perp_l, perp_r) < 0.0;
+                    const bool balanced = std::abs(dl - dr) <= std::max(0.06, 0.5 * spacing);
+                    const bool legacy_feet_within = bp.right_index == 5
+                        && left_tf->mode != "foot_surface" && right_tf->mode != "foot_surface"
+                        && dl <= std::min(config_.maximum_distance_meters, effective_radius * 1.3)
+                        && dr <= std::min(config_.maximum_distance_meters, effective_radius * 1.3);
+
+                    if ((dm <= max_mid_dist && dm < std::min(dl, dr) && straddles && balanced) || legacy_feet_within) {
+                        auto& paired = composites.emplace_back(*right_tf);
+                        paired.secondary_origin_bone = left_tf->origin_bone;
+                        if (paired.mode == "hand_surface" || paired.mode == "foot_surface") {
+                            paired.mode = "plane_normal";
+                            paired.contact_segments.clear();
                         }
+                        paired.origin_mode.clear();
+                        owner_composites.push_back(&paired);
                     }
                 }
-                const auto count=owner.target_frames.size()+(composite?1:0);
+                const auto count = owner.target_frames.size() + owner_composites.size();
                 if(count==0) continue;
                 const auto pair_key=chain_key+owner.stable_key+"|";
                 for(std::size_t index=0;index<count;++index) {
-                    const auto& surface=index<owner.target_frames.size()?owner.target_frames[index]:*composite;
+                    const auto& surface=index<owner.target_frames.size()
+                        ? owner.target_frames[index]
+                        : *owner_composites[index - owner.target_frames.size()];
                     const auto part=std::find(kContactParts.begin(),kContactParts.end(),surface.contact_semantic);
                     if(part==kContactParts.end()||!config_.enabled[static_cast<std::size_t>(part-kContactParts.begin())]) continue;
                     Candidate c{&ref,&spec,&owner,&surface,*segment,span,
@@ -396,7 +448,10 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
     status_.no_contact_seconds=lost;
     if(chosen) {
         status_.reference=chosen->reference->stable_key;status_.target=chosen->owner->stable_key;
-        status_.part=chosen->surface->secondary_origin_bone.empty()?chosen->surface->contact_semantic:"both_feet";
+        status_.part=chosen->surface->secondary_origin_bone.empty()
+            ? chosen->surface->contact_semantic
+            : (chosen->surface->contact_semantic == "right_breast_contact" ? "both_breasts"
+               : chosen->surface->contact_semantic == "right_hand" ? "both_hands" : "both_feet");
         status_.distance_meters=chosen->distance;
     }
     status_.contact=hit;
