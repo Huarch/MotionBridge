@@ -1,6 +1,7 @@
 #pragma once
 
 #include "motion_bridge/types.hpp"
+#include "motion_bridge/reference_curve.hpp"
 #include "motion_bridge/stroke_phase_tracker.hpp"
 #include "motion_bridge/auxiliary_axis_hold.hpp"
 #include "motion_bridge/activity_window.hpp"
@@ -35,6 +36,10 @@ struct ContactReferenceGeometry {
     Vec3 origin, axis;
     double length;
     ContactReferenceBasis basis;
+    std::optional<double> contact_radius_meters{};
+    std::optional<double> axial_span_meters{};
+    std::optional<double> lateral_span_meters{};
+    std::optional<ReferenceCurve> curve{};
 };
 
 struct ContactProbe {
@@ -42,6 +47,7 @@ struct ContactProbe {
     double axial{}, distance{}, ranking_distance{}, alignment{1.0};
     bool contact_valid{}, semantic_contact{};
     std::array<double, 3> degrees{};
+    ContactObservation observation{};
 };
 
 // Only the physical orientation branch survives between candidate probes.
@@ -74,7 +80,8 @@ public:
     // Driven requests continuous rotation measurements via history.
     [[nodiscard]] static std::optional<ContactProbe> probe_contact(const ContactReferenceGeometry& reference,
         const Participant& owner, const TargetContactFrame& surface, const ContactConfig& config,
-        const std::string& target_right_axis, std::chrono::microseconds now, ContactAngleHistory* history = nullptr);
+        const std::string& target_right_axis, std::chrono::microseconds now, ContactAngleHistory* history = nullptr,
+        std::optional<double> previous_arc = std::nullopt, std::optional<Vec3> previous_tangent = std::nullopt);
     // Pure geometry shared by selection and signal generation. These calls
     // do not tune, learn, retain a target or update the device safety state.
     [[nodiscard]] static std::optional<ContactTargetGeometry> target_geometry(

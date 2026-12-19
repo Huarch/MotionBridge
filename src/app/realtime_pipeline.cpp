@@ -548,8 +548,11 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
     }
     if (!frame.action_active && (frame.state.empty() || frame.state == "inactive" || frame.state == "stopped")) timeline_.reset();
     if (target_snapshot_.state == MotionState::Active && target_snapshot_.contact.valid) {
+        // MotionEngine already encodes action_phase into motion_binding_key for
+        // legacy streams while keeping all-contact streams continuous across
+        // presentation-only stage/label changes.
         timeline_.push(target_snapshot_, frame.capture_monotonic_us, frame.monotonic_time,
-            clock_id, target_snapshot_.motion_binding_key + "|stage:" + frame.action_phase, frame.nominal_interval_us);
+            clock_id, target_snapshot_.motion_binding_key, frame.nominal_interval_us);
     }
 }
 
@@ -579,7 +582,7 @@ void RealtimePipeline::on_output_tick() {
     }
     const auto live_motion = snapshot_.state == MotionState::Active || snapshot_.state == MotionState::Holding;
     snapshot_.device_axes = output_processor_.process(snapshot_.device_axes, current, live_motion,
-        active_session_id_ + "|" + snapshot_.motion_binding_key + "|stage:" + snapshot_.action_phase,
+        active_session_id_ + "|" + snapshot_.motion_binding_key,
         snapshot_.safety_return_progress);
     if (device_->armed() || device_->arming()) {
         const auto nominal_ms = std::max(1, static_cast<int>(std::lround(1000.0 / output_rate_hz_)));

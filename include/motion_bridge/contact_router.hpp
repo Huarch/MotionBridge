@@ -43,6 +43,8 @@ private:
         double axial{}, activity{};
         std::chrono::microseconds time{};
         ContactAngleHistory orientation;
+        std::optional<double> arc;
+        std::optional<Vec3> tangent;
     };
     ContactRoutingConfig config_;
     DrivenConfig driven_config_;

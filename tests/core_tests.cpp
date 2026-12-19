@@ -1591,7 +1591,59 @@ void test_dynamic_variation_keeps_extra_travel_and_uses_source_phase() {
     }
 }
 
+void test_boundary_adaptation_recovers_tip_saturated_l0() {
+    MotionEngine engine;
+    auto frame = orthogonal_frame();
+    frame.all_contacts = true;
+    frame.l0_reference_length = true;
+    frame.participants[0].bones["Penis02"].position = {0.0, 0.186, 0.0};
+    frame.participants[0].bones["Penis09"].position = {0.0, 0.186, 0.0};
+    // Unclipped stroke inside [0, 0.186] must stay at exact 1:1 physical ratio.
+    const auto natural = process_l0(engine, frame, 0.093, 0);
+    require_close(natural.raw_axes[0], 0.5);
+    assert(natural.preferred_travel[0].state == PreferredTravelState::Disabled);
+
+    // Tip-saturated stroke (17.6 cm to 21.4 cm on an 18.6 cm shaft) must shift
+    // inward at 1:1 natural scale without enabling Preferred Travel gain.
+    MotionEngine saturated;
+    double low = 1.0, high = 0.0;
+    EngineSnapshot last;
+    for (int i = 0; i < 300; ++i) {
+        const double axial = 0.195 + 0.019 * std::sin(i * 0.02 * 2.0 * std::numbers::pi);
+        last = process_l0(saturated, frame, axial, i * 20);
+        if (i >= 200) {
+            low = std::min(low, last.raw_axes[0]);
+            high = std::max(high, last.raw_axes[0]);
+        }
+    }
+    const double expected_travel = 0.038 / 0.186;
+    assert(std::abs((high - low) - expected_travel) < 0.02);
+    assert(last.preferred_travel[0].state == PreferredTravelState::Disabled);
+}
+
+void test_decoupled_reference_scales_prevent_tentacle_inflation() {
+    MotionEngine engine;
+    auto frame = orthogonal_frame();
+    frame.all_contacts = true;
+    frame.l0_reference_length = true;
+    frame.participants[0].bones["Penis02"].position = {0.0, 0.80, 0.0};
+    frame.participants[0].bones["Penis09"].position = {0.0, 0.80, 0.0};
+    frame.reference_radius_meters = 0.045;
+    frame.reference_lateral_span_meters = 0.10;
+    // 6 cm off-axis: outside explicit 4.5 cm radius (even though 0.80 * 0.22 = 17.6 cm).
+    frame.participants[1].bones["M_Gen"].position = {0.06, 0.40, 0.0};
+    const auto outside = engine.process(frame);
+    assert(!outside.contact.contact_valid);
+    // 2 cm lateral offset on explicit 10 cm lateral span -> 0.5 +/- 0.10 (not 0.025).
+    frame.participants[1].bones["M_Gen"].position = {0.02, 0.40, 0.0};
+    const auto inside = engine.process(frame);
+    assert(inside.contact.contact_valid);
+    assert(std::abs(std::abs(inside.raw_axes[2] - 0.5) - 0.10) < 0.005);
+}
+
 int main() {
+    test_boundary_adaptation_recovers_tip_saturated_l0();
+    test_decoupled_reference_scales_prevent_tentacle_inflation();
     test_dynamic_variation_keeps_extra_travel_and_uses_source_phase();
     test_adaptive_travel_uses_unclipped_measurements_without_repetition_gate();
     test_preferred_interval_is_only_a_small_repeated_motion_goal();

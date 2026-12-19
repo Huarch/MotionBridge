@@ -58,10 +58,13 @@ public:
         const auto [center, span] = mapping(now);
         // Source normalization is independent of preferred device travel.
         // Rotation-dominant motion still blends back to physical scale.
+        // When adaptive boundary-shift runs without Preferred Travel enabled,
+        // gain stays 1:1 so boundary unclipping does not require expansion_weight.
+        const double effective_weight = (adaptive_ && !normalize_observed_ && !config.enabled) ? 1.0 : expansion_weight;
         const auto natural_center = adaptive_ && !normalize_observed_ ? initial_center_ : center;
         const auto natural = 0.5 + (value - natural_center) / (normalize_observed_ ? initial_span_ : natural_span(now));
         const auto preferred = output_center(now) + (value - center) / span;
-        return clamp(natural + (preferred - natural) * expansion_weight);
+        return clamp(natural + (preferred - natural) * effective_weight);
     }
 
     double output_center(std::chrono::microseconds now, double expansion_weight = 1.0) const {
@@ -169,6 +172,23 @@ private:
         return from_natural_span_ + (natural_span_ - from_natural_span_) * t;
     }
     void learn(std::chrono::microseconds now, const PreferredTravelConfig& config) {
+        if (adaptive_ && !normalize_observed_ && !config.enabled && half_strokes_.size() >= 2) {
+            const auto& a = half_strokes_[half_strokes_.size() - 2];
+            const auto& b = half_strokes_.back();
+            const auto low = std::min(a.first, b.first);
+            const auto high = std::max(a.second, b.second);
+            const auto lower_bound = initial_center_ - initial_span_ * 0.5;
+            const auto upper_bound = initial_center_ + initial_span_ * 0.5;
+            const bool clipped = low < lower_bound - 1e-4 || high > upper_bound + 1e-4;
+            const auto smaller = std::min(a.second - a.first, b.second - b.first);
+            const auto larger = std::max(a.second - a.first, b.second - b.first);
+            if (clipped && larger <= std::max(smaller * 1.5, minimum_travel() * 2.0)
+                && std::abs((a.first + a.second) - (b.first + b.second)) <= std::max(smaller, minimum_travel())) {
+                set_window((a.first + a.second + b.first + b.second) * 0.25,
+                    (smaller + larger) * 0.5, now, config);
+                half_strokes_.clear(); return;
+            }
+        }
         if (adaptive_ && learned_ && half_strokes_.size() >= 2) {
             const auto& a = half_strokes_[half_strokes_.size() - 2];
             const auto& b = half_strokes_.back();
@@ -218,11 +238,16 @@ private:
         const auto desired_travel = adaptive_ && config.enabled
             ? std::max({preferred_travel, expanded_goal_, normalize_observed_ ? 0.0 : std::min(1.0, travel / initial_span_)})
             : preferred_travel;
-        const auto desired_span = travel / std::max(desired_travel, 0.1);
+        const bool boundary_only = adaptive_ && !normalize_observed_ && !config.enabled;
+        const auto desired_span = boundary_only
+            ? std::max(initial_span_, travel)
+            : travel / std::max(desired_travel, 0.1);
         const auto next_natural_span = normalize_observed_ ? travel / 0.8 : adaptive_ ? initial_span_
             : std::max(travel / 0.8, initial_span_);
-        const auto next_span = std::max({desired_span, (normalize_observed_ ? next_natural_span : initial_span_)
-            / (config.enabled ? config.maximum_gain : 1.0), adaptive_ && !config.enabled ? noise_travel_ / .015 : 0.0});
+        const auto next_span = boundary_only
+            ? std::max(initial_span_, travel)
+            : std::max({desired_span, (normalize_observed_ ? next_natural_span : initial_span_)
+                / (config.enabled ? config.maximum_gain : 1.0), adaptive_ && !config.enabled ? noise_travel_ / .015 : 0.0});
         const auto natural_center = .5 + (next_center - initial_center_) / initial_span_;
         const auto desired_center = config.enabled ? (config.preferred_minimum + config.preferred_maximum) * .5 : .5;
         const auto output_travel = std::min(1.0, travel / next_span);

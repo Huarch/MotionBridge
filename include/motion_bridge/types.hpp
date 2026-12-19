@@ -95,6 +95,15 @@ struct ReferenceContactFrame {
     std::optional<bool> l0_inverted;
     std::string target_up_axis;
     std::string target_right_axis;
+    // Independent physical geometry/mapping scales so long appendages do not
+    // inflate contact radius or dull lateral sensitivity.
+    std::optional<double> radius_meters;
+    std::optional<double> axial_span_meters;
+    std::optional<double> lateral_span_meters;
+    // Ordered centerline bones (root -> tip, 2..8 points) for curved appendages.
+    // Empty keeps the legacy 2-point straight line.
+    std::vector<std::string> chain_bones;
+    std::string reference_id;
 };
 
 // Adapter-declared real bones for an independent computational reference.
@@ -119,6 +128,35 @@ struct Participant {
     std::string participant_slot;
     std::vector<ReferenceContactFrame> reference_frames;
     std::optional<DrivenPoseFrame> driven_pose;
+};
+
+// Unified single-solve geometry observation shared by ContactRouter and
+// MotionEngine so routing and 6-DOF signal generation always use the exact
+// same centerline segment, local basis, arc length and contact decision.
+struct ContactObservation {
+    Vec3 reference_origin{};
+    Vec3 local_tangent{};
+    Vec3 local_right{};
+    Vec3 local_forward{};
+    double reference_length{};
+    double axial_meters{};
+    double contact_arc_meters{};
+    double distance_meters{};
+    double radial_meters{};
+    double contact_radius_meters{};
+    Vec3 translation_delta{};
+    bool contact_valid{};
+    bool semantic_contact{};
+    bool plane_requested{};
+    bool plane_used{};
+    bool plane_blended{};
+    std::string target_mode{"single_bone"};
+    std::string geometry_mode{"line"};
+    std::size_t active_segment{};
+    double confidence{1.0};
+    std::optional<Vec3> target_origin;
+    std::optional<Vec3> target_up;
+    std::optional<Vec3> target_right;
 };
 
 // A game adapter may provide a verified body plane with native bone names.
@@ -172,6 +210,12 @@ struct MotionFrame {
     // Internal solver result; never accepted directly from a wire packet.
     std::optional<std::array<double,6>> driven_axes;
     std::optional<double> driven_reference_length_meters;
+    // Independent physical geometry/mapping scales forwarded from ReferenceContactFrame.
+    std::optional<double> reference_radius_meters;
+    std::optional<double> reference_axial_span_meters;
+    std::optional<double> reference_lateral_span_meters;
+    // Pre-solved contact observation from ContactRouter (internal, never parsed from wire).
+    std::optional<ContactObservation> contact_observation;
 };
 
 struct Axes {

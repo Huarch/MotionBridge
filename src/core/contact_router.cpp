@@ -48,6 +48,7 @@ struct Candidate {
     double span;
     std::string key;
     Axes input;
+    ContactObservation observation{};
     double score{}, distance{};
     bool hit{};
 };
@@ -107,6 +108,10 @@ MotionFrame physical_frame(const MotionFrame& source,const Candidate& winner) {
     if(!spec.target_up_axis.empty()) frame.target_up_axis=spec.target_up_axis;
     if(!spec.target_right_axis.empty()) frame.target_right_axis=spec.target_right_axis;
     frame.driven_reference_length_meters=winner.span;
+    frame.reference_radius_meters=spec.radius_meters;
+    frame.reference_axial_span_meters=spec.axial_span_meters;
+    frame.reference_lateral_span_meters=spec.lateral_span_meters;
+    frame.contact_observation=winner.observation;
     return frame;
 }
 double bounded(double v,double lo,double hi,double fallback) {return std::isfinite(v)?std::clamp(v,lo,hi):fallback;}
@@ -121,8 +126,12 @@ std::string participant_scope(const MotionFrame& frame) {
         append(participant.skeleton_id);
         append(participant.catalog_id);
         std::vector<std::string> geometry;
-        for (const auto& reference : participant.reference_frames)
-            geometry.push_back("r:" + reference.origin_bone + "|" + reference.direction_bone + "|" + reference.tip_bone + "|" + reference.support_bone);
+        for (const auto& reference : participant.reference_frames) {
+            std::string ref_key = "r:" + reference.reference_id + "|" + reference.origin_bone + "|"
+                + reference.direction_bone + "|" + reference.tip_bone + "|" + reference.support_bone;
+            for (const auto& cb : reference.chain_bones) ref_key += "|" + cb;
+            geometry.push_back(std::move(ref_key));
+        }
         for (const auto& target : participant.target_frames) {
             geometry.push_back("t:" + target.mode + "|" + target.contact_semantic + "|" + target.source_bone + "|" + target.origin_bone + "|" + target.secondary_origin_bone + "|" + target.contact_interior_bone);
             for(const auto& pair:target.contact_segments) geometry.push_back("s:"+target.source_bone+"|"+pair[0]+"|"+pair[1]);
@@ -210,14 +219,50 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
             const auto segment=resolve_segment(ref,spec);
             if(!segment) {incomplete=true;continue;}
             const auto origin=segment->origin;
-            const auto axis=unit(sub(segment->direction,origin));
-            const double span=length(sub(segment->tip,origin));
+            auto axis=unit(sub(segment->direction,origin));
+            double span=length(sub(segment->tip,origin));
             if(!axis||!std::isfinite(span)||span<=1e-5) {incomplete=true;continue;}
-            const auto basis=MotionEngine::reference_basis(source,ref,*axis,contact,&spec);
+            std::vector<Vec3> chain_points;
+            if (!spec.fallback_length_meters && spec.chain_bones.size() >= 2) {
+                bool chain_ok = true;
+                chain_points.reserve(spec.chain_bones.size());
+                for (std::size_t idx = 0; idx < spec.chain_bones.size(); ++idx) {
+                    const auto it = ref.bones.find(spec.chain_bones[idx]);
+                    if (it == ref.bones.end()) { chain_ok = false; break; }
+                    Vec3 pos = it->second.position;
+                    if (idx + 1 == spec.chain_bones.size() && spec.tip_position_meters
+                        && spec.chain_bones[idx] == spec.tip_bone) {
+                        pos = *spec.tip_position_meters;
+                    }
+                    chain_points.push_back(pos);
+                }
+                if (!chain_ok) chain_points.clear();
+            }
+            // Root tangent for RMF initialization: first polyline segment when available.
+            const auto root_tangent = chain_points.size() >= 2
+                ? unit(sub(chain_points[1], chain_points[0])).value_or(*axis) : *axis;
+            const auto basis=MotionEngine::reference_basis(source,ref,root_tangent,contact,&spec);
             if(!basis) {incomplete=true;continue;}
-            const ContactReferenceGeometry reference{origin,*axis,span,*basis};
+            std::optional<ReferenceCurve> curve;
+            if (chain_points.size() >= 2) {
+                curve = ReferenceCurve::build(chain_points, basis->right);
+                if (curve && curve->is_polyline()) {
+                    span = curve->total_length();
+                    axis = root_tangent;
+                } else {
+                    curve.reset();
+                }
+            }
+            const double effective_radius=(spec.radius_meters&&std::isfinite(*spec.radius_meters)&&*spec.radius_meters>1e-4)
+                ?*spec.radius_meters:span*contact.radius_scale;
+            const double effective_axial_span=(spec.axial_span_meters&&std::isfinite(*spec.axial_span_meters)&&*spec.axial_span_meters>1e-4)
+                ?*spec.axial_span_meters:span;
+            const double effective_lateral_span=(spec.lateral_span_meters&&std::isfinite(*spec.lateral_span_meters)&&*spec.lateral_span_meters>1e-4)
+                ?*spec.lateral_span_meters:span*0.5;
+            const ContactReferenceGeometry reference{origin,*axis,span,*basis,
+                spec.radius_meters,spec.axial_span_meters,spec.lateral_span_meters,std::move(curve)};
             const auto& target_right=spec.target_right_axis.empty()?source.target_right_axis:spec.target_right_axis;
-            const auto chain_key=ref.stable_key+"|"+spec.origin_bone+"|"+spec.direction_bone+"|"+spec.tip_bone+"|"+spec.support_bone+"|";
+            const auto chain_key=ref.stable_key+"|"+(spec.reference_id.empty()?"":spec.reference_id+"|")+spec.origin_bone+"|"+spec.direction_bone+"|"+spec.tip_bone+"|"+spec.support_bone+"|";
             for(const auto& owner:source.participants) {
                 if(owner.stable_key==ref.stable_key) continue;
                 if(!locked_target_.empty()&&owner.stable_key!=locked_target_) continue;
@@ -236,7 +281,7 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                         const auto left=owner.bones.find(left_foot->origin_bone),right=owner.bones.find(right_foot->origin_bone);
                         const auto within=[&](Vec3 p) {
                             const auto delta=sub(p,origin);const double t=std::clamp(dot(delta,*axis),0.0,span);
-                            return length(sub(delta,mul(*axis,t)))<=std::min(config_.maximum_distance_meters,span*contact.radius_scale*1.3);
+                            return length(sub(delta,mul(*axis,t)))<=std::min(config_.maximum_distance_meters,effective_radius*1.3);
                         };
                         if(left!=owner.bones.end()&&right!=owner.bones.end()&&length(sub(left->second.position,right->second.position))<=0.35
                             &&within(left->second.position)&&within(right->second.position)) {
@@ -258,23 +303,23 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     auto [entry,inserted]=history_.try_emplace(c.key);
                     auto& h=entry->second;
                     const auto probe=MotionEngine::probe_contact(reference,owner,surface,contact,target_right,
-                        source.monotonic_time,legacy?&h.orientation:nullptr);
+                        source.monotonic_time,legacy?&h.orientation:nullptr,h.arc,h.tangent);
                     if(!probe) {
                         if(inserted) history_.erase(entry);
                         incomplete=true;continue;
                     }
                     if(candidates.size()>=256) {reset_tracking();status_.reason="candidate_limit";return std::nullopt;}
+                    c.observation=probe->observation;
                     c.distance=probe->distance;
                     c.hit=probe->contact_valid&&c.distance<=config_.maximum_distance_meters;
-                    const auto delta=probe->delta;
-                    const double axial=dot(delta,*axis);
+                    const double axial=probe->axial;
                     if(legacy) {
-                        const double lateral_range=probe->semantic_contact?span*.5:contact.lateral_range_meters;
-                        double depth=probe->axial/span;
+                        const double lateral_range=probe->semantic_contact?effective_lateral_span:contact.lateral_range_meters;
+                        double depth=probe->axial/effective_axial_span;
                         if(contact.invert_l0!=spec.l0_inverted.value_or(source.direct_l0_inverted)) depth=1-depth;
                         // Preserve unclipped physical velocity and the continuous angle branch.
-                        c.input.values={depth,0.5+dot(delta,basis->forward)/(2*std::max(1e-5,lateral_range)),
-                            0.5+dot(delta,basis->right)/(2*std::max(1e-5,lateral_range)),
+                        c.input.values={depth,0.5+dot(probe->observation.translation_delta,probe->observation.local_forward)/(2*std::max(1e-5,lateral_range)),
+                            0.5+dot(probe->observation.translation_delta,probe->observation.local_right)/(2*std::max(1e-5,lateral_range)),
                             0.5+probe->degrees[0]/(2*std::max(1e-5,contact.twist_range_degrees)),
                             0.5+probe->degrees[1]/(2*std::max(1e-5,contact.tilt_range_degrees)),
                             0.5+probe->degrees[2]/(2*std::max(1e-5,contact.tilt_range_degrees))};
@@ -282,10 +327,17 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
                     const double age=seconds(time-h.time);
                     if(h.time.count()>0&&age>0&&age<0.25) {
                         const double weight=1-std::exp(-age/0.3);
-                        h.activity+=(std::min(1.0,std::abs(axial-h.axial)/age/span)-h.activity)*weight;
+                        h.activity+=(std::min(1.0,std::abs(axial-h.axial)/age/effective_axial_span)-h.activity)*weight;
                     }
                     h.axial=axial;h.time=time;
-                    c.score=1-std::min(1.0,probe->ranking_distance/std::max(0.001,span*contact.radius_scale))
+                    if (c.hit) {
+                        h.arc = probe->observation.contact_arc_meters;
+                        h.tangent = probe->observation.local_tangent;
+                    } else {
+                        h.arc.reset();
+                        h.tangent.reset();
+                    }
+                    c.score=1-std::min(1.0,probe->ranking_distance/std::max(0.001,effective_radius))
                         +0.15*h.activity+0.1*probe->alignment;
                     if(!surface.secondary_origin_bone.empty()) c.score+=0.03;
                     if(config_.prefer_entrances&&(surface.contact_semantic=="vaginal_origin"||surface.contact_semantic=="anal_origin")) c.score+=0.05;

@@ -391,6 +391,24 @@ bool valid_reference_frames(const QJsonValue& value, bool native = false) {
                 || !vec3(object.value("referenceTipPositionMeters")))) return false;
         if(object.contains("referenceTipPositionMeters")
             && !vec3(object.value("referenceTipPositionMeters"))) return false;
+        for (const auto* scale_field : {"referenceRadiusMeters", "referenceAxialSpanMeters", "referenceLateralSpanMeters"}) {
+            if (object.contains(scale_field)) {
+                const auto v = number(object.value(scale_field));
+                if (!v || *v <= 0.0) return false;
+            }
+        }
+        if (object.contains("referenceId") && !object.value("referenceId").isString()) return false;
+        if (object.contains("referenceChainBones")) {
+            if (!object.value("referenceChainBones").isArray()) return false;
+            const auto arr = object.value("referenceChainBones").toArray();
+            if (arr.size() < 2 || arr.size() > 8) return false;
+            QString prev;
+            for (const auto& item : arr) {
+                const auto name = item.toString().trimmed();
+                if (name.isEmpty() || name == prev) return false;
+                prev = name;
+            }
+        }
         for (const auto* field:{"referenceOriginBone","referenceDirectionBone","referenceTipBone","referenceSupportBone"})
             if (object.value(field).toString().trimmed().isEmpty()) return false;
         auto geometry = object;
@@ -425,6 +443,15 @@ std::vector<ReferenceContactFrame> reference_contact_frames(const QJsonValue& va
         spec.tip_bone=object.value("referenceTipBone").toString().toStdString();
         spec.support_bone=object.value("referenceSupportBone").toString().toStdString();
         spec.tip_position_meters=vec3(object.value("referenceTipPositionMeters"));
+        if (const auto v = number(object.value("referenceRadiusMeters")); v && *v > 0.0) spec.radius_meters = *v;
+        if (const auto v = number(object.value("referenceAxialSpanMeters")); v && *v > 0.0) spec.axial_span_meters = *v;
+        if (const auto v = number(object.value("referenceLateralSpanMeters")); v && *v > 0.0) spec.lateral_span_meters = *v;
+        if (object.value("referenceId").isString()) spec.reference_id = object.value("referenceId").toString().trimmed().toStdString();
+        if (object.value("referenceChainBones").isArray()) {
+            const auto arr = object.value("referenceChainBones").toArray();
+            spec.chain_bones.reserve(static_cast<std::size_t>(arr.size()));
+            for (const auto& item : arr) spec.chain_bones.push_back(item.toString().trimmed().toStdString());
+        }
         MotionFrame geometry;apply_geometry(geometry,object);
         spec.plane=geometry.reference_plane;spec.active_axes=geometry.active_axes;spec.activity_window=geometry.l0_activity_window;
         if (object.contains("l0Normalization")) spec.reference_length=geometry.l0_reference_length;
@@ -1033,7 +1060,7 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
         return;
     }
     const auto required = packet.value("requiredCapabilities").toArray();
-    constexpr std::array<const char*, 6> supported{"contact-pairs/v1", "target-frames/v1", "direct-geometry/v1", "lifecycle/v1", "contact-mapping/v1", "all-contacts/v1"};
+    constexpr std::array<const char*, 7> supported{"contact-pairs/v1", "target-frames/v1", "direct-geometry/v1", "lifecycle/v1", "contact-mapping/v1", "all-contacts/v1", "reference-chain/v1"};
     for (const auto& capability : required) {
         if (!capability.isString()) {
             validation_error_ = tr("Invalid required capability");

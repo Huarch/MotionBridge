@@ -590,5 +590,64 @@ int main() {
     selected=router.route(point,{});assert(selected&&!selected->active_axes[3]);
     MotionEngine point_engine;const auto point_result=point_engine.process(*selected);
     assert(point_result.contact.valid&&!point_result.contact.rotation_valid&&std::abs(point_result.raw_axes[3]-.5)<1e-9);
+    // Phase 3 & 4: Curved polyline arc-length projection, zero false lateral
+    // sway on curved shaft, branch continuity, and RMF zero spurious twist.
+    {
+        ContactRouter poly_router;
+        MotionEngine poly_engine;
+        MotionFrame pf;
+        pf.all_contacts = true; pf.action_active = true; pf.state = "active";
+        pf.session_id = "polyline-test"; pf.action_id = "curve-action";
+        pf.capture_clock_kind = "ue_world_real_seconds";
+        Participant ref; ref.stable_key = "tentacle";
+        ref.bones["M_Hips"] = {"M_Hips", {0, 0, 0}, {}};
+        ref.bones["C0"] = {"C0", {0.0, 0.0, 0.0}, {}};
+        ref.bones["C1"] = {"C1", {0.0, 0.10, 0.10}, {}};
+        ref.bones["C2"] = {"C2", {0.0, 0.20, 0.14}, {}};
+        ref.bones["C3"] = {"C3", {0.0, 0.30, 0.10}, {}};
+        ref.bones["C4"] = {"C4", {0.0, 0.40, 0.0}, {}};
+        ReferenceContactFrame spec;
+        spec.origin_bone = "C0"; spec.direction_bone = "C4"; spec.tip_bone = "C4"; spec.support_bone = "M_Hips";
+        spec.chain_bones = {"C0", "C1", "C2", "C3", "C4"};
+        spec.radius_meters = 0.04;
+        spec.lateral_span_meters = 0.10;
+        spec.reference_id = "main_tentacle";
+        spec.activity_window = false; spec.reference_length = true;
+        ref.reference_frames.push_back(spec);
+        Participant target; target.stable_key = "body";
+        target.bones["ring"] = {"ring", {0.0, 0.20, 0.14}, {}};
+        TargetContactFrame tcf;
+        tcf.mode = "point"; tcf.source_bone = tcf.origin_bone = "ring"; tcf.contact_semantic = "vaginal_origin";
+        target.target_frames.push_back(tcf);
+        pf.participants = {ref, target};
+        pf.monotonic_time = std::chrono::milliseconds{20}; pf.capture_monotonic_us = 20000;
+        const auto routed = poly_router.route(pf, {});
+        assert(routed && routed->contact_observation);
+        assert(routed->contact_observation->geometry_mode == "polyline");
+        assert(routed->contact_observation->distance_meters < 1e-6);
+        assert(std::abs(routed->contact_observation->axial_meters - routed->contact_observation->reference_length * 0.5) < 1e-3);
+        const auto snap = poly_engine.process(*routed);
+        assert(snap.contact.valid && snap.contact.contact_valid);
+        // Hugging the curved centerline must keep L1/L2 centered at 0.5.
+        assert(std::abs(snap.raw_axes[1] - 0.5) < 1e-3 && std::abs(snap.raw_axes[2] - 0.5) < 1e-3);
+        // Planar YZ bend with root right = (-1,0,0) (M_Hips default -local_x) must
+        // preserve RMF right along X without manufacturing spurious roll/twist.
+        assert(std::abs(std::abs(routed->contact_observation->local_right.x) - 1.0) < 1e-5);
+        assert(std::abs(routed->contact_observation->local_right.y) < 1e-5);
+        assert(std::abs(routed->contact_observation->local_right.z) < 1e-5);
+
+        // Self-curving U-loop branch continuity: target near segment 0 stays on
+        // segment 0 even when segment 2 passes slightly closer on a noisy frame.
+        const auto u_curve = ReferenceCurve::build({
+            {0.0, 0.0, 0.0}, {0.0, 0.20, 0.0}, {0.04, 0.20, 0.0}, {0.04, 0.0, 0.0}
+        }, {1.0, 0.0, 0.0});
+        assert(u_curve && u_curve->is_polyline());
+        const auto first = u_curve->project_point({0.005, 0.10, 0.0}, 0.04);
+        assert(first.segment == 0);
+        // Target drifts to x=0.022 (slightly closer to seg 2 at x=0.04 than seg 0 at x=0.0),
+        // but arc continuity keeps it on segment 0 instead of jumping +0.24 m!
+        const auto next = u_curve->project_point({0.022, 0.10, 0.0}, 0.04, first.contact_arc, first.frame.tangent);
+        assert(next.segment == 0 && std::abs(next.contact_arc - first.contact_arc) < 0.02);
+    }
     std::cout<<"All-contact selection, distance, exclusions, Auto timing and Driven pose tests passed\n";
 }
