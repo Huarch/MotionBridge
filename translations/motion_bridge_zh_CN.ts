@@ -28,7 +28,7 @@
         <location filename="../src/app/device_router.cpp" line="164"/>
         <location filename="../src/app/device_router.cpp" line="312"/>
         <source>Wi-Fi UDP armed: %1:%2 (device connection cannot be verified)</source>
-        <translation>Wi-Fi UDP 已启用：%1:%2（无法验证设备是否连接）</translation>
+        <translation>Wi-Fi UDP 已启用：%1:%2</translation>
     </message>
     <message>
         <location filename="../src/app/device_router.cpp" line="88"/>
@@ -68,7 +68,7 @@
     <message>
         <location filename="../src/app/device_router.cpp" line="406"/>
         <source>Position-with-duration</source>
-        <translation>带时长的位置</translation>
+        <translation>定时位置</translation>
     </message>
     <message>
         <location filename="../src/app/device_router.cpp" line="406"/>
@@ -78,7 +78,7 @@
     <message>
         <location filename="../src/app/device_router.cpp" line="408"/>
         <source>Intiface armed: %1 (L0 → %2)</source>
-        <translation>Intiface 已解锁：%1（L0 → %2）</translation>
+        <translation>Intiface 已启用：%1（L0 → %2）</translation>
     </message>
     <message>
         <location filename="../src/app/device_router.cpp" line="486"/>
@@ -93,7 +93,7 @@
     <message>
         <location filename="../src/app/device_router.cpp" line="248"/>
         <source>Output disarmed safely</source>
-        <translation>输出已安全停止</translation>
+        <translation>输出已停止</translation>
     </message>
     <message>
         <location filename="../src/app/device_router.cpp" line="274"/>
@@ -942,7 +942,7 @@
     <name>ContactControl</name>
     <message>
         <source>Waiting for local participants</source>
-        <translation>等待本次实验的角色实例</translation>
+        <translation>等待实验角色</translation>
     </message>
     <message>
         <source>Contact selection and driving</source>
@@ -990,7 +990,7 @@
     </message>
     <message>
         <source>Action-mapped stream</source>
-        <translation>按动作映射的数据流</translation>
+        <translation>动作映射模式</translation>
     </message>
     <message>
         <source>Contact data incomplete</source>
@@ -1014,7 +1014,7 @@
     </message>
     <message>
         <source>Driven</source>
-        <translation>跟随驱动</translation>
+        <translation>跟随</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -1026,23 +1026,23 @@
     </message>
     <message>
         <source>Contact distance (cm)</source>
-        <translation>接触距离（厘米）</translation>
+        <translation>接触距离（cm）</translation>
     </message>
     <message>
         <source>Driven range (cm)</source>
-        <translation>跟随距离（厘米）</translation>
+        <translation>跟随距离（cm）</translation>
     </message>
     <message>
         <source>No contact before Driven (s)</source>
-        <translation>无接触后进入跟随（秒）</translation>
+        <translation>无接触后进入跟随（s）</translation>
     </message>
     <message>
         <source>Contact confirmation (s)</source>
-        <translation>接触确认时间（秒）</translation>
+        <translation>接触确认时间（s）</translation>
     </message>
     <message>
         <source>Minimum mode duration (s)</source>
-        <translation>模式最短保持（秒）</translation>
+        <translation>模式最短保持（s）</translation>
     </message>
     <message>
         <source>Prefer entrance contacts</source>
@@ -1050,7 +1050,7 @@
     </message>
     <message>
         <source>Driven response settings</source>
-        <translation>跟随驱动响应设置</translation>
+        <translation>跟随响应设置</translation>
     </message>
     <message>
         <source>Axis</source>
@@ -1110,11 +1110,11 @@
     </message>
     <message>
         <source>Driven character</source>
-        <translation>Driven 角色</translation>
+        <translation>跟随角色</translation>
     </message>
     <message>
         <source>Virtual reference length (cm)</source>
-        <translation>虚拟参考长度（厘米）</translation>
+        <translation>虚拟参考长度（cm）</translation>
     </message>
     <message>
         <source>Driven follows body motion using a virtual reference. It does not indicate physical contact.</source>
@@ -1131,7 +1131,7 @@
     <message>
         <location filename="../qml/ContactControl.qml" line="12" />
         <source>Driving strategy</source>
-        <translation>驱动策略</translation>
+        <translation>驱动模式</translation>
     </message>
     <message>
         <location filename="../qml/ContactControl.qml" line="55" />
@@ -1156,7 +1156,7 @@
     <message>
         <location filename="../qml/ContactControl.qml" line="87" />
         <source>Current route</source>
-        <translation>当前通路</translation>
+        <translation>当前状态</translation>
     </message>
     <message>
         <location filename="../qml/ContactControl.qml" line="98" />
@@ -1430,7 +1430,7 @@
     <message>
         <location filename="../qml/DevicePage.qml" line="83" />
         <source>Reconnect after an unexpected disconnect</source>
-        <translation>意外断开后自动重连</translation>
+        <translation>断开后自动重连</translation>
     </message>
     <message>
         <location filename="../qml/DevicePage.qml" line="84" />
@@ -1581,7 +1581,7 @@
     <message>
         <location filename="../qml/RuntimePage.qml" line="95" />
         <source>Current route</source>
-        <translation>当前通路</translation>
+        <translation>当前状态</translation>
     </message>
     <message>
         <location filename="../qml/RuntimePage.qml" line="96" />
@@ -1600,8 +1600,8 @@
     </message>
     <message>
         <location filename="../qml/RuntimePage.qml" line="103" />
-        <source>Body following · no contact implied</source>
-        <translation>身体跟随 · 不表示实际接触</translation>
+        <source>Body following</source>
+        <translation>身体跟随</translation>
     </message>
     <message>
         <location filename="../qml/RuntimePage.qml" line="104" />
@@ -1636,7 +1636,7 @@
     <message>
         <location filename="../qml/RuntimePage.qml" line="126"/>
         <source>Signal monitor</source>
-        <translation>实时信号监视器</translation>
+        <translation>实时信号</translation>
     </message>
 </context>
 <context>
@@ -1684,7 +1684,7 @@
     <message>
         <location filename="../qml/SmartLimitEditor.qml" line="98" />
         <source>Start allowance (%)</source>
-        <translation>起点允许运动（%）</translation>
+        <translation>起点允许幅度（%）</translation>
     </message>
     <message>
         <location filename="../qml/SmartLimitEditor.qml" line="98" />
@@ -1694,7 +1694,7 @@
     <message>
         <location filename="../qml/SmartLimitEditor.qml" line="98" />
         <source>End allowance (%)</source>
-        <translation>终点允许运动（%）</translation>
+        <translation>终点允许幅度（%）</translation>
     </message>
 </context>
 <context>
@@ -1830,7 +1830,7 @@
     <message>
         <location filename="../qml/WorkbenchText.js" line="22" />
         <source>Driven</source>
-        <translation>跟随驱动</translation>
+        <translation>跟随</translation>
     </message>
     <message>
         <location filename="../qml/WorkbenchText.js" line="23" />
@@ -1841,7 +1841,7 @@
         <location filename="../qml/WorkbenchText.js" line="24" />
         <location filename="../qml/WorkbenchText.js" line="30" />
         <source>Action-mapped stream</source>
-        <translation>按动作映射的数据流</translation>
+        <translation>动作映射模式</translation>
     </message>
     <message>
         <location filename="../qml/WorkbenchText.js" line="25" />
@@ -1852,7 +1852,7 @@
     <message>
         <location filename="../qml/WorkbenchText.js" line="28" />
         <source>Waiting for local participants</source>
-        <translation>等待本次实验的角色实例</translation>
+        <translation>等待实验角色</translation>
     </message>
     <message>
         <location filename="../qml/WorkbenchText.js" line="31" />

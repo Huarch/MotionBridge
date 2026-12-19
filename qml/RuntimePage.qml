@@ -86,7 +86,14 @@ ScrollView {
                     Layout.fillWidth: true
                     WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("Current route") }
                     Item { Layout.fillWidth: true }
-                    WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: Texts.modeLabel(root.controller.contactRouting.mode)+" · "+Texts.modeLabel(root.route.mode) }
+                    WorkbenchControls.TextLabel {
+                        theme: root.theme; kind: "caption"
+                        text: {
+                            const cfg = Texts.modeLabel(root.controller.contactRouting.mode)
+                            const cur = Texts.modeLabel(root.route.mode)
+                            return cfg === cur ? cfg : (cfg + " · " + cur)
+                        }
+                    }
                 }
                 GridLayout {
                     Layout.fillWidth: true; columns: width<520?1:3
@@ -104,7 +111,7 @@ ScrollView {
                     ColumnLayout {
                         Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 6
                         WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Contact status") }
-                        WorkbenchControls.TextLabel { theme: root.theme; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: root.route.mode==="DRIVEN"?qsTr("Body following · no contact implied"):root.route.contact===true?(Texts.partLabel(root.route.part)||qsTr("Contact detected")):Texts.reasonLabel(root.route.reason); color: root.route.contact===true?root.theme.good:root.theme.text }
+                        WorkbenchControls.TextLabel { theme: root.theme; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: root.route.mode==="DRIVEN"?qsTr("Body following"):root.route.contact===true?(Texts.partLabel(root.route.part)||qsTr("Contact detected")):Texts.reasonLabel(root.route.reason); color: root.route.contact===true?root.theme.good:root.theme.text }
                     }
                 }
             }
