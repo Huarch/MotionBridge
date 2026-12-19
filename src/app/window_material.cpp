@@ -40,6 +40,7 @@ void WindowMaterial::set_target(QWindow* window) {
         connect(target_, &QWindow::visibleChanged, this, [this](bool visible) {
             if (visible) schedule_refresh();
         });
+        connect(target_, &QWindow::activeChanged, this, &WindowMaterial::update_caption_color);
         if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) {
             connect(quick, &QQuickWindow::sceneGraphInitialized, this,
                     &WindowMaterial::schedule_refresh, Qt::QueuedConnection);
@@ -169,9 +170,23 @@ void WindowMaterial::refresh() {
         if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) quick->update();
     }
     update_state(applied && frame_applied, allowed);
+    update_caption_color();
     rebind_backdrop_ = false;
 #else
     update_state(false, false);
+#endif
+}
+
+void WindowMaterial::update_caption_color() {
+#ifdef Q_OS_WIN
+    if (!target_ || !target_->handle() || QGuiApplication::platformName() != "windows") return;
+    const auto hwnd = reinterpret_cast<HWND>(target_->winId());
+    const bool use_solid_caption = !active_ || material_ == "none"
+        || (material_ == "acrylic" && !target_->isActive());
+    const COLORREF color = use_solid_caption
+        ? (dark_ ? RGB(0x20, 0x20, 0x20) : RGB(0xF3, 0xF3, 0xF3))
+        : static_cast<COLORREF>(0xFFFFFFFF); // DWMWA_COLOR_DEFAULT
+    DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(35), &color, sizeof(color));
 #endif
 }
 

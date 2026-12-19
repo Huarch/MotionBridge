@@ -49,7 +49,6 @@ ApplicationWindow {
     Rectangle {
         id: frame
         anchors.fill: parent; color: previewTheme.windowSurface; clip: true
-        Behavior on color { ColorAnimation { duration: 150 } }
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 16; spacing: 10
             RowLayout {

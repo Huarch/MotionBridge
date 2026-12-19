@@ -37,6 +37,7 @@ private:
     void schedule_rebind();
     void schedule_refresh();
     void refresh();
+    void update_caption_color();
     void update_state(bool active, bool allowed);
     QPointer<QWindow> target_;
     bool dark_ = true;

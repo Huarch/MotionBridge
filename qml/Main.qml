@@ -77,7 +77,6 @@ ApplicationWindow {
     Rectangle {
         id: shellSurface
         anchors.fill: parent; color: palette.windowSurface
-        Behavior on color { ColorAnimation { duration: 150 } }
         clip: true
         ColumnLayout {
             anchors.fill: parent; spacing: 0
