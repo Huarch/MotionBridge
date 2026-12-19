@@ -29,10 +29,12 @@ QJsonArray axes_json(const Axes& axes) {
 struct Summary {
     qint64 frames{}, active{}, holding{}, returning{}, idle{}, fault{}, transitions{}, rotation_invalid{};
     std::string previous_mode;
+    std::string action_id;
     Axes previous_axes;
     std::array<double, 6> max_step{};
 
     void observe(const EngineSnapshot& snapshot, const std::string& mode) {
+        if (!snapshot.action_id.empty()) action_id = snapshot.action_id;
         if (frames > 0) {
             if (mode != previous_mode) ++transitions;
             for (std::size_t i = 0; i < max_step.size(); ++i) {
@@ -55,7 +57,8 @@ struct Summary {
     }
 
     void print() const {
-        std::cerr << "frames=" << frames << " active=" << active << " holding=" << holding
+        std::cerr << "actionId=" << (action_id.empty() ? "-" : action_id)
+                  << " frames=" << frames << " active=" << active << " holding=" << holding
                   << " returning=" << returning << " idle=" << idle << " fault=" << fault
                   << " routeTransitions=" << transitions << " rotationInvalid=" << rotation_invalid
                   << " maxStepL0=" << max_step[0] << " maxStepR1=" << max_step[4]
@@ -147,6 +150,7 @@ int main(int argc, char** argv) {
         const auto& status = router.status();
         const auto& contact = snapshot.contact;
         QJsonObject result{{"sequence", static_cast<qint64>(frame.sequence)},
+            {"actionId", QString::fromStdString(frame.action_id)},
             {"captureMonotonicUs", frame.capture_monotonic_us ? static_cast<qint64>(*frame.capture_monotonic_us) : -1},
             {"state", QString::fromLatin1(to_string(snapshot.state))}, {"reason", QString::fromStdString(status.reason)},
             {"reference", QString::fromStdString(status.reference)}, {"target", QString::fromStdString(status.target)},
