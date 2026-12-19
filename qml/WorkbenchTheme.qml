@@ -14,13 +14,11 @@ QtObject {
     readonly property color background: dark ? "#222326" : "#ECEEF1"
     readonly property color windowSurface: !layered || (acrylic && !windowActive)
         ? background
-        : acrylic
-            ? (dark ? "#52242529" : "#52EAECEF")
-            : "transparent"
+        : "transparent"
     readonly property color paper: solidPanels ? (dark ? "#2B2C30" : "#F6F7F9")
-        : dark ? (acrylic ? "#12FFFFFF" : "#0DFFFFFF") : (acrylic ? "#A8F7F8FA" : "#B3FFFFFF")
+        : dark ? (acrylic ? "#7A242529" : "#0DFFFFFF") : (acrylic ? "#B8F4F5F7" : "#B3FFFFFF")
     readonly property color field: solidPanels ? (dark ? "#34363B" : "#FFFFFF")
-        : dark ? (acrylic ? "#16FFFFFF" : "#0FFFFFFF") : (acrylic ? "#B8FFFFFF" : "#B3FFFFFF")
+        : dark ? (acrylic ? "#8C2E3036" : "#0FFFFFFF") : (acrylic ? "#CCFFFFFF" : "#B3FFFFFF")
     readonly property color hover: dark ? "#1EFFFFFF" : "#0E000000"
     readonly property color selected: dark ? "#14FFFFFF" : "#0A000000"
     readonly property color border: dark ? "#1FFFFFFF" : "#1A000000"
