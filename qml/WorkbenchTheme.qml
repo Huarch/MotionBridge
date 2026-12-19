@@ -14,19 +14,19 @@ QtObject {
     readonly property color background: dark ? "#202020" : "#F3F3F3"
     readonly property color windowSurface: layered && (!acrylic || windowActive) ? "transparent" : background
     readonly property color paper: solidPanels ? (dark ? "#2B2B2B" : "#FBFBFB")
-        : dark ? (acrylic ? "#12FFFFFF" : "#0DFFFFFF") : "#B3FFFFFF"
+        : dark ? (acrylic ? "#B8252525" : "#0DFFFFFF") : (acrylic ? "#D9FFFFFF" : "#B3FFFFFF")
     readonly property color field: solidPanels ? (dark ? "#373737" : "#FFFFFF")
-        : dark ? "#0FFFFFFF" : "#B3FFFFFF"
-    readonly property color hover: dark ? "#15FFFFFF" : "#0D000000"
-    readonly property color selected: dark ? "#0FFFFFFF" : "#09000000"
-    readonly property color border: dark ? "#1FFFFFFF" : "#1C000000"
+        : dark ? (acrylic ? "#C4323232" : "#0FFFFFFF") : (acrylic ? "#E6FFFFFF" : "#B3FFFFFF")
+    readonly property color hover: dark ? "#1AFFFFFF" : "#0F000000"
+    readonly property color selected: dark ? (acrylic ? "#99323232" : "#0FFFFFFF") : (acrylic ? "#B8FFFFFF" : "#09000000")
+    readonly property color border: dark ? "#24FFFFFF" : "#1E000000"
     readonly property color strongBorder: dark ? "#8BFFFFFF" : "#72000000"
-    readonly property color divider: dark ? "#15FFFFFF" : "#14000000"
-    readonly property color cardBorder: dark ? "#1A000000" : (acrylic ? "#14000000" : "#0F000000")
+    readonly property color divider: dark ? "#1AFFFFFF" : "#16000000"
+    readonly property color cardBorder: dark ? (acrylic ? "#16FFFFFF" : "#1A000000") : (acrylic ? "#18000000" : "#0F000000")
 
     readonly property color text: dark ? "#FFFFFF" : "#1A1A1A"
-    readonly property color secondary: dark ? (acrylic ? "#D6D6D6" : "#CFCFCF") : "#5C5C5C"
-    readonly property color muted: dark ? (acrylic ? "#B8B8B8" : "#ABABAB") : "#6B6B6B"
+    readonly property color secondary: dark ? (acrylic ? "#E0E0E0" : "#CFCFCF") : (acrylic ? "#4A4A4A" : "#5C5C5C")
+    readonly property color muted: dark ? (acrylic ? "#C2C2C2" : "#ABABAB") : (acrylic ? "#5E5E5E" : "#6B6B6B")
     readonly property color accent: dark ? "#60CDFF" : "#005FB8"
     readonly property color primary: accent
     readonly property color primaryText: dark ? "#000000" : "#FFFFFF"
