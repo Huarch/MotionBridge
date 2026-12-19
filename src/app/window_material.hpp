@@ -37,6 +37,8 @@ private:
     void schedule_rebind();
     void schedule_refresh();
     void refresh();
+    void set_cloaked(bool cloaked);
+    void uncloak_and_activate();
     void update_state(bool active, bool allowed);
     QPointer<QWindow> target_;
     bool dark_ = true;
@@ -44,8 +46,10 @@ private:
     bool active_ = false;
     bool transparency_allowed_ = false;
     bool owns_frame_ = false;
-    bool was_hidden_ = false;
-    bool rebind_backdrop_ = false;
+    bool cloaked_ = false;
+    bool rebind_backdrop_ = true;
+    int startup_frames_remaining_ = 0;
     bool refresh_after_frame_ = false;
     QTimer refresh_timer_;
+    QTimer cloak_fallback_timer_;
 };
