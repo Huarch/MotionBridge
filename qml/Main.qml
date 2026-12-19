@@ -81,7 +81,7 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent; spacing: 0
             RowLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 6; spacing: 0
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 0; spacing: 0
                 Item {
                     Layout.preferredWidth: window.navigationExpanded?172:56; Layout.fillHeight: true
                     Behavior on Layout.preferredWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -119,14 +119,8 @@ ApplicationWindow {
                     }
                 }
                 Item {
-                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.rightMargin: -10; anchors.bottomMargin: -10
-                        radius: 8
-                        color: palette.contentSurface
-                        border.color: palette.divider; border.width: 1
-                    }
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 14; width: 1; color: palette.divider }
                     ColumnLayout {
                         anchors.fill: parent; anchors.leftMargin: window.width<850?24:36; anchors.rightMargin: window.width<850?24:36; anchors.topMargin: 24; anchors.bottomMargin: 12; spacing: 24
                         GridLayout {

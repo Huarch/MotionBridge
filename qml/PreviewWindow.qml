@@ -49,15 +49,8 @@ ApplicationWindow {
     Rectangle {
         id: frame
         anchors.fill: parent; color: previewTheme.windowSurface; clip: true
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 8
-            radius: 8
-            color: previewTheme.contentSurface
-            border.color: previewTheme.divider; border.width: 1
-        }
         ColumnLayout {
-            anchors.fill: parent; anchors.margins: 20; spacing: 10
+            anchors.fill: parent; anchors.margins: 16; spacing: 10
             RowLayout {
                 Layout.fillWidth: true; spacing: 8
                 Item { Layout.fillWidth: true }

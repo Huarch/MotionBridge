@@ -184,7 +184,7 @@ void WindowMaterial::update_caption_color() {
     const bool use_solid_caption = !active_ || material_ == "none"
         || (material_ == "acrylic" && !target_->isActive());
     const COLORREF color = use_solid_caption
-        ? (dark_ ? RGB(0x20, 0x20, 0x20) : RGB(0xF3, 0xF3, 0xF3))
+        ? (dark_ ? RGB(0x22, 0x23, 0x26) : RGB(0xEC, 0xEE, 0xF1))
         : static_cast<COLORREF>(0xFFFFFFFF); // DWMWA_COLOR_DEFAULT
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(35), &color, sizeof(color));
 #endif
