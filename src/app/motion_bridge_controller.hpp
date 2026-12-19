@@ -37,6 +37,8 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QVariantList axisTravelStatuses READ axis_travel_statuses NOTIFY snapshotChanged)
     Q_PROPERTY(bool safetyDistanceEnabled READ safety_distance_enabled NOTIFY settingsChanged)
     Q_PROPERTY(double safetyDistanceCm READ safety_distance_cm NOTIFY settingsChanged)
+    Q_PROPERTY(bool rotationFlipGuardEnabled READ rotation_flip_guard_enabled NOTIFY settingsChanged)
+    Q_PROPERTY(double rotationFlipGuardThresholdDeg READ rotation_flip_guard_threshold_deg NOTIFY settingsChanged)
     Q_PROPERTY(int outputRateHz READ output_rate_hz NOTIFY settingsChanged)
     Q_PROPERTY(bool intifaceTargetTimeAutomatic READ intiface_target_time_automatic NOTIFY settingsChanged)
     Q_PROPERTY(int intifaceTargetTimeMs READ intiface_target_time_ms NOTIFY settingsChanged)
@@ -88,6 +90,8 @@ public:
     [[nodiscard]] QVariantList axis_travel_statuses() const;
     [[nodiscard]] bool safety_distance_enabled() const;
     [[nodiscard]] double safety_distance_cm() const;
+    [[nodiscard]] bool rotation_flip_guard_enabled() const { return rotation_flip_guard_enabled_; }
+    [[nodiscard]] double rotation_flip_guard_threshold_deg() const { return rotation_flip_guard_threshold_deg_; }
     [[nodiscard]] int output_rate_hz() const;
     [[nodiscard]] bool intiface_target_time_automatic() const;
     [[nodiscard]] int intiface_target_time_ms() const;
@@ -129,6 +133,8 @@ public:
     Q_INVOKABLE void reset_axis_travel_learning(int axis);
     Q_INVOKABLE void set_safety_distance_enabled(bool enabled);
     Q_INVOKABLE void set_safety_distance_cm(double centimeters);
+    Q_INVOKABLE void set_rotation_flip_guard_enabled(bool enabled);
+    Q_INVOKABLE void set_rotation_flip_guard_threshold_deg(double degrees);
     Q_INVOKABLE void set_output_rate_hz(int value);
     Q_INVOKABLE void set_soft_start_enabled(bool enabled);
     Q_INVOKABLE void set_soft_start_duration_ms(int value);
@@ -188,6 +194,8 @@ private:
     QVariantList axis_travel_statuses_;
     bool safety_distance_enabled_{};
     double safety_distance_cm_{10.0};
+    bool rotation_flip_guard_enabled_{true};
+    double rotation_flip_guard_threshold_deg_{60.0};
     int output_rate_hz_{50};
     bool intiface_target_time_automatic_{true};
     int intiface_target_time_ms_{50};

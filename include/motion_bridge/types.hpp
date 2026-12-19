@@ -242,13 +242,15 @@ struct ContactConfig {
     double l0_min_meters{0.08};
     double l0_max_meters{0.27};
     double lateral_range_meters{0.15};
-    double twist_range_degrees{90.0};
+    double twist_range_degrees{60.0};
     double tilt_range_degrees{30.0};
     double radius_scale{0.22};
     double safety_distance_meters{0.10};
     bool invert_l0{};
     bool require_contact{};
     bool safety_distance_enabled{};
+    bool rotation_flip_guard_enabled{true};
+    double rotation_flip_guard_threshold_degrees{60.0};
 };
 
 enum class MotionCurve { Linear, Smoothstep, Smootherstep };

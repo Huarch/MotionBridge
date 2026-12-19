@@ -1355,6 +1355,14 @@
         <translation>启用速度限制</translation>
     </message>
     <message>
+        <source>Rotation flip protection</source>
+        <translation>旋转翻转保护</translation>
+    </message>
+    <message>
+        <source>Flip jump threshold (°)</source>
+        <translation>单帧跳变阈值（°）</translation>
+    </message>
+    <message>
         <location filename="../qml/AxisEditor.qml" line="158" />
         <source>Maximum travel per second</source>
         <translation>每秒最大行程</translation>

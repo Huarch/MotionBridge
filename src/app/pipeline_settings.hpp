@@ -118,6 +118,10 @@ inline void apply_engine(const QSettings& settings, MotionEngine& engine, const 
     contact.lateral_range_meters = contact_number("lateralRangeMeters", contact.lateral_range_meters); contact.twist_range_degrees = contact_number("twistRangeDegrees", contact.twist_range_degrees);
     contact.tilt_range_degrees = contact_number("tiltRangeDegrees", contact.tilt_range_degrees); contact.radius_scale = contact_number("radiusScale", contact.radius_scale);
     contact.invert_l0 = settings.value("contact/invertL0", contact.invert_l0).toBool(); contact.require_contact = settings.value("contact/requireContact", contact.require_contact).toBool();
+    contact.rotation_flip_guard_enabled = settings.value("contact/rotationFlipGuardEnabled", contact.rotation_flip_guard_enabled).toBool();
+    contact.rotation_flip_guard_threshold_degrees = std::clamp(
+        settings.value("contact/rotationFlipGuardThresholdDeg", contact.rotation_flip_guard_threshold_degrees).toDouble(),
+        15.0, 120.0);
     contact.safety_distance_enabled = settings.value(
         "contact/safetyDistanceEnabled", settings.value("contact/workingDistanceEnabled", false)).toBool();
     contact.safety_distance_meters = std::clamp(settings.value(

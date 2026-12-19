@@ -272,6 +272,44 @@ void test_slow_auxiliary_motion_is_continuous_in_both_directions(){
     }
 }
 
+void test_rotation_flip_guard_rejects_singularity_spike(){
+    MotionEngine guarded;
+    auto f=frame("anal_origin");
+    f.monotonic_time=std::chrono::microseconds{20000};
+    entrance(f,orientation(10,5,-5));
+    const auto base=guarded.process(f);
+    close(base.contact.twist_degrees,10,"Baseline twist before flip differs");
+    require(base.contact.rotation_valid,"Baseline rotation must be valid");
+
+    // Sudden 80-degree single-frame twist spike (> 45 deg default threshold) must be held.
+    f.monotonic_time=std::chrono::microseconds{40000};
+    entrance(f,orientation(90,5,-5));
+    const auto spiked=guarded.process(f);
+    require(!spiked.contact.rotation_valid,"Flip guard must flag single-frame singularity spike");
+    close(spiked.contact.twist_degrees,10,"Flip guard must hold pre-flip twist angle");
+
+    // Returning near baseline resumes tracking cleanly.
+    f.monotonic_time=std::chrono::microseconds{60000};
+    entrance(f,orientation(14,6,-4));
+    const auto recovered=guarded.process(f);
+    require(recovered.contact.rotation_valid,"Rotation must recover after transient spike");
+    close(recovered.contact.twist_degrees,14,"Recovered twist angle differs");
+
+    // Disabling flip guard allows the large single-frame jump through.
+    MotionEngine unguarded;
+    auto cfg=unguarded.contact_config();
+    cfg.rotation_flip_guard_enabled=false;
+    unguarded.set_contact_config(cfg);
+    f.monotonic_time=std::chrono::microseconds{20000};
+    entrance(f,orientation(10,5,-5));
+    (void)unguarded.process(f);
+    f.monotonic_time=std::chrono::microseconds{40000};
+    entrance(f,orientation(90,5,-5));
+    const auto allowed=unguarded.process(f);
+    require(allowed.contact.rotation_valid,"Disabled flip guard must accept large rotation jump");
+    close(allowed.contact.twist_degrees,90,"Disabled flip guard twist differs");
+}
+
 }
 int main(){try{
     test_anal_geometry_without_entry_phase_zero();test_mouth_uses_rigid_head_independently_of_jaw();
@@ -285,5 +323,6 @@ int main(){try{
     test_action_phase_isolates_continuity_and_tracks_sampled_turns();
     test_auxiliary_hold_preserves_offsets_and_slow_motion();
     test_slow_auxiliary_motion_is_continuous_in_both_directions();
+    test_rotation_flip_guard_rejects_singularity_spike();
     std::cout<<"Contact model geometry checks passed: "<<checks<<'\n';
 }catch(const std::exception& e){std::cerr<<"Contact model test failed after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

@@ -139,6 +139,18 @@ WorkbenchControls.Section {
                 title: qsTr("Maximum travel per second")
                 WorkbenchControls.NumberBox { objectName: "axisSpeedLimit"; theme: root.theme; value: root.settings.maxSpeed ?? 4; from: .25; to: 10; stepSize: .25; decimals: 2; Layout.preferredWidth: 132; onValueModified: nextValue => root.controller.set_axis_speed_limit(root.axisIndex, nextValue) }
             }
+            WorkbenchControls.SettingRow {
+                visible: root.axisIndex >= 3
+                theme: root.theme; Layout.fillWidth: true
+                title: qsTr("Rotation flip protection")
+                WorkbenchControls.Switch { objectName: "rotationFlipGuardEnabled"; theme: root.theme; checked: root.controller.rotationFlipGuardEnabled !== false; onToggled: root.controller.set_rotation_flip_guard_enabled(checked); Accessible.name: qsTr("Rotation flip protection") }
+            }
+            WorkbenchControls.SettingRow {
+                visible: root.axisIndex >= 3
+                theme: root.theme; Layout.fillWidth: true; enabled: root.controller.rotationFlipGuardEnabled !== false
+                title: qsTr("Flip jump threshold (°)")
+                WorkbenchControls.NumberBox { objectName: "rotationFlipGuardThreshold"; theme: root.theme; value: root.controller.rotationFlipGuardThresholdDeg ?? 60; from: 15; to: 120; stepSize: 5; decimals: 0; Layout.preferredWidth: 132; onValueModified: nextValue => root.controller.set_rotation_flip_guard_threshold_deg(nextValue) }
+            }
             WorkbenchControls.Section {
                 theme: root.theme; Layout.fillWidth: true; padding: 16
                 contentItem: SmartLimitEditor { Layout.fillWidth: true; theme: root.theme; controller: root.controller; axisIndex: root.axisIndex; settings: root.settings }

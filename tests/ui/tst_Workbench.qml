@@ -40,6 +40,8 @@ Pane {
         property var axisTravelStatuses: []
         property bool safetyDistanceEnabled: false
         property real safetyDistanceCm: 10
+        property bool rotationFlipGuardEnabled: true
+        property real rotationFlipGuardThresholdDeg: 60
         property string wifiHost: "tcode.local"
         property int wifiPort: 8000
         property string usbPort: "COM7"
@@ -76,6 +78,8 @@ Pane {
         function set_reference_participant(value) { referenceParticipant=value;record("reference",-1,value) }
         function set_safety_distance_enabled(value) { safetyDistanceEnabled=value;record("distanceEnabled",-1,value) }
         function set_safety_distance_cm(value) { safetyDistanceCm=value;record("distance",-1,value) }
+        function set_rotation_flip_guard_enabled(value) { rotationFlipGuardEnabled=value;record("flipGuardEnabled",-1,value) }
+        function set_rotation_flip_guard_threshold_deg(value) { rotationFlipGuardThresholdDeg=value;record("flipGuardThreshold",-1,value) }
         function set_output_mode(value) { outputMode=value;record("transport",-1,value) }
         function set_wifi_endpoint(host,port) { wifiHost=host;wifiPort=port;record("wifi",-1,[host,port]) }
         function set_usb_port(value) { usbPort=value;record("usb",-1,value) }

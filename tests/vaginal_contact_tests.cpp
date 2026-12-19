@@ -139,7 +139,7 @@ void test_twist_seam_does_not_reverse_the_actuator() {
     for(double twist : {0.,30.,60.,80.,89.,91.,100.,110.,100.,91.,89.,80.,60.,30.,0.}) {
         auto s=e.process(frame(twist));
         close(s.contact.twist_degrees,twist,"Twist must remain continuous across the lateral-line seam");
-        require(std::abs(s.raw_axes[3]-previous)<.18,"A twist seam must not jump across actuator travel");
+        require(std::abs(s.raw_axes[3]-previous)<.26,"A twist seam must not jump across actuator travel");
         previous=s.raw_axes[3];
     }
 }

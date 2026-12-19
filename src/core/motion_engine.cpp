@@ -586,7 +586,7 @@ struct ContactPosition {
 
 [[nodiscard]] std::array<double, 3> measure_rotation(const TargetContactFrame& spec, ContactModel model,
     std::optional<TargetBasis> basis, Vec3 axis, const ContactReferenceBasis& axes, std::chrono::microseconds now,
-    const SafetyConfig& safety, ContactAngleHistory& history, bool& valid) {
+    const SafetyConfig& safety, const ContactConfig& contact, ContactAngleHistory& history, bool& valid) {
     const auto age = std::max(std::chrono::microseconds::zero(), now - history.time);
     if (age >= safety.hold_for + safety.return_for) history.degrees.reset();
     if (basis && model != ContactModel::Entrance && spec.orientation_bone.empty())
@@ -597,9 +597,17 @@ struct ContactPosition {
         // Unwrap the physical line before normalizing by actuator range.
         if (history.degrees) (*angles)[0] = (*history.degrees)[0]
             + std::remainder((*angles)[0] - (*history.degrees)[0], 180.0);
-        history.degrees = angles;
-        history.time = now;
-        return *angles;
+        const bool flipped = contact.rotation_flip_guard_enabled && history.degrees
+            && age < safety.hold_for
+            && (std::abs((*angles)[0] - (*history.degrees)[0]) > contact.rotation_flip_guard_threshold_degrees
+                || std::abs((*angles)[1] - (*history.degrees)[1]) > contact.rotation_flip_guard_threshold_degrees
+                || std::abs((*angles)[2] - (*history.degrees)[2]) > contact.rotation_flip_guard_threshold_degrees);
+        if (!flipped) {
+            history.degrees = angles;
+            history.time = now;
+            return *angles;
+        }
+        valid = false;
     }
     if (!history.degrees) return {};
     auto held = *history.degrees;
@@ -701,7 +709,7 @@ std::optional<ContactProbe> MotionEngine::probe_contact(const ContactReferenceGe
         if (binding != history->binding) { history->binding = std::move(binding); history->degrees.reset(); }
         bool valid;
         const ContactReferenceBasis local_basis{position->local_right, position->local_forward, std::nullopt};
-        result.degrees = measure_rotation(surface, model, basis, position->local_tangent, local_basis, now, {}, *history, valid);
+        result.degrees = measure_rotation(surface, model, basis, position->local_tangent, local_basis, now, {}, config, *history, valid);
     }
     return result;
 }
@@ -1162,7 +1170,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     if (geometry_contact) {
         if (binding_changed) orientation_.degrees.reset();
         const auto angles = measure_rotation(*spec, model, contact_basis, active_axis, active_reference_axes,
-            frame.monotonic_time, safety_, orientation_, rotation_valid);
+            frame.monotonic_time, safety_, contact_, orientation_, rotation_valid);
         twist = angles[0]; roll = angles[1]; pitch = angles[2];
     } else {
         const auto target_right = bilateral

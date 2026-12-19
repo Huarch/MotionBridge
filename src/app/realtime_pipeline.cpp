@@ -291,6 +291,29 @@ void RealtimePipeline::set_safety_distance_cm(const double centimeters) {
     publish_contact_settings();
 }
 
+void RealtimePipeline::set_rotation_flip_guard_enabled(const bool enabled) {
+    auto contact = engine_.contact_config();
+    if (contact.rotation_flip_guard_enabled == enabled) return;
+    contact.rotation_flip_guard_enabled = enabled;
+    engine_.set_contact_config(contact);
+    auto settings = motion_bridge_settings();
+    settings.setValue("contact/rotationFlipGuardEnabled", enabled);
+    last_ui_snapshot_.reset();
+    publish_contact_settings();
+}
+
+void RealtimePipeline::set_rotation_flip_guard_threshold_deg(const double degrees) {
+    const auto normalized = std::clamp(degrees, 15.0, 120.0);
+    auto contact = engine_.contact_config();
+    if (std::abs(contact.rotation_flip_guard_threshold_degrees - normalized) < 0.01) return;
+    contact.rotation_flip_guard_threshold_degrees = normalized;
+    engine_.set_contact_config(contact);
+    auto settings = motion_bridge_settings();
+    settings.setValue("contact/rotationFlipGuardThresholdDeg", normalized);
+    last_ui_snapshot_.reset();
+    publish_contact_settings();
+}
+
 void RealtimePipeline::set_output_rate_hz(const int value) {
     const auto next = std::clamp(value, 20, 100);
     if (output_rate_hz_ == next) return;
@@ -813,7 +836,8 @@ void RealtimePipeline::publish_axis_travel_preferences() {
 
 void RealtimePipeline::publish_contact_settings() {
     const auto& contact = engine_.contact_config();
-    emit contact_settings_changed(contact.safety_distance_enabled, contact.safety_distance_meters * 100.0);
+    emit contact_settings_changed(contact.safety_distance_enabled, contact.safety_distance_meters * 100.0,
+                                  contact.rotation_flip_guard_enabled, contact.rotation_flip_guard_threshold_degrees);
 }
 
 void RealtimePipeline::set_contact_routing(const QVariantMap& changes) {
