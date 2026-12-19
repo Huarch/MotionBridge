@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import "WorkbenchText.js" as Texts
 
 ColumnLayout {
     id: chart
@@ -93,9 +94,13 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true; spacing: 8
-        Repeater {
-            model: 3
-            Rectangle { implicitWidth: 5; implicitHeight: 2; color: chart.theme.secondary; opacity: .75; Layout.rightMargin: -5 }
+        Row {
+            spacing: 3
+            Layout.alignment: Qt.AlignVCenter
+            Repeater {
+                model: 3
+                Rectangle { width: 5; height: 2; color: chart.theme.secondary; opacity: .75 }
+            }
         }
         WorkbenchControls.TextLabel { theme: chart.theme; kind: "secondary"; text: qsTr("Raw signal"); Layout.rightMargin: 12 }
         Rectangle { implicitWidth: 22; implicitHeight: 2; color: chart.theme.accent }
@@ -184,7 +189,7 @@ ColumnLayout {
         Metric { label: qsTr("Radial distance"); value: chart.format(chart.diagnostics.radialCm, " cm", 2) }
         Metric {
             label: qsTr("Contact")
-            value: chart.diagnostics.contactReason || "—"
+            value: chart.diagnostics.contactValid ? qsTr("Contact detected") : (chart.diagnostics.contactReason ? Texts.reasonLabel(chart.diagnostics.contactReason) : "—")
             ink: chart.diagnostics.contactValid ? chart.theme.good : chart.theme.secondary
         }
     }

@@ -18,7 +18,7 @@ ApplicationWindow {
     font.pixelSize: 14
     property int currentPage: 0
     property bool navigationExpanded: false
-    readonly property bool narrowToolbar: width < 720
+    readonly property bool narrowToolbar: (width - (navigationExpanded ? 172 : 56)) < 620
     readonly property var pageTitles: [qsTr("Overview"),qsTr("Motion source"),qsTr("Axis tuning"),qsTr("Device connection"),qsTr("Settings")]
     readonly property var pageSubtitles: [qsTr("Live motion and output status"),qsTr("Choose participants and how motion is generated"),qsTr("Tune one axis while keeping all six in view"),qsTr("Connect a device and manage output timing"),qsTr("Personalize MotionBridge")]
     WindowMaterial { id: windowMaterial; target: window; dark: palette.dark; material: companion.windowMaterial }
@@ -57,7 +57,7 @@ ApplicationWindow {
             NavigationIcon { kind: nav.page; strokeColor: palette.text; Layout.minimumWidth: 20; Layout.maximumWidth: 20; Layout.preferredWidth: 20; Layout.minimumHeight: 20; Layout.maximumHeight: 20; Layout.preferredHeight: 20; Layout.alignment: Qt.AlignVCenter }
             WorkbenchControls.TextLabel { visible: window.navigationExpanded; theme: palette; text: nav.text; Layout.fillWidth: true; elide: Text.ElideRight }
         }
-        ToolTip.visible: hovered && !window.navigationExpanded; ToolTip.text: text
+        AppToolTip { theme: palette; visible: nav.hovered && !window.navigationExpanded; text: nav.text }
         onClicked: window.navigate(page)
     }
     component CaptionButton: WorkbenchControls.CaptionButton {
@@ -89,7 +89,7 @@ ApplicationWindow {
                     WorkbenchControls.TextLabel { theme: palette; text: "MotionBridge"; font.pixelSize: 12; Layout.leftMargin: 10 }
                     Item { Layout.fillWidth: true }
                     CaptionButton { glyph: "minimize"; onClicked: window.showMinimized(); Accessible.name: qsTr("Minimize") }
-                    CaptionButton { glyph: "maximize"; onClicked: window.visibility===Window.Maximized?window.showNormal():window.showMaximized(); Accessible.name: qsTr("Maximize or restore") }
+                    CaptionButton { glyph: window.visibility===Window.Maximized?"restore":"maximize"; onClicked: window.visibility===Window.Maximized?window.showNormal():window.showMaximized(); Accessible.name: qsTr("Maximize or restore") }
                     CaptionButton { glyph: "close"; closeAction: true; onClicked: window.close(); Accessible.name: qsTr("Close") }
                 }
                 MouseArea {
@@ -102,16 +102,37 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
                 Item {
                     Layout.preferredWidth: window.navigationExpanded?172:56; Layout.fillHeight: true
+                    Behavior on Layout.preferredWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     ColumnLayout {
                         anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; anchors.bottomMargin: 14; spacing: 4
-                        WorkbenchControls.ActionButton { objectName: "toggleNavigation"; theme: palette; quiet: true; glyph: "navigation"; contentAlignment: Qt.AlignLeft; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 40; leftPadding: 10; rightPadding: 10; Accessible.name: qsTr("Toggle navigation"); onClicked: { workspace.forceActiveFocus();window.navigationExpanded=!window.navigationExpanded } }
+                        WorkbenchControls.ActionButton {
+                            objectName: "toggleNavigation"; theme: palette; quiet: true; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 40; leftPadding: 10; rightPadding: 10
+                            Accessible.name: qsTr("Toggle navigation")
+                            contentItem: RowLayout {
+                                spacing: 0
+                                FluentIcon { name: "navigation"; tint: palette.text; Layout.minimumWidth: 20; Layout.maximumWidth: 20; Layout.preferredWidth: 20; Layout.minimumHeight: 20; Layout.maximumHeight: 20; Layout.preferredHeight: 20; Layout.alignment: Qt.AlignVCenter }
+                                Item { Layout.fillWidth: true }
+                            }
+                            onClicked: { workspace.forceActiveFocus();window.navigationExpanded=!window.navigationExpanded }
+                        }
                         Item { Layout.preferredHeight: 8 }
                         NavButton { page: 0 }
                         NavButton { page: 1 }
                         NavButton { page: 2 }
                         NavButton { page: 3 }
                         Item { Layout.fillHeight: true }
-                        WorkbenchControls.ActionButton { objectName: "previewNavigationButton"; theme: palette; quiet: true; glyph: "preview"; text: window.navigationExpanded?qsTr("3D preview"):""; contentAlignment: window.navigationExpanded?Qt.AlignLeft:Qt.AlignHCenter; iconSpacing: 12; Layout.fillWidth: true; Layout.preferredHeight: 40; leftPadding: 10; rightPadding: 10; onClicked: preview.toggle(); Accessible.name: qsTr("3D preview"); ToolTip.visible: hovered&&!window.navigationExpanded; ToolTip.text: qsTr("3D preview") }
+                        WorkbenchControls.ActionButton {
+                            id: previewNavButton
+                            objectName: "previewNavigationButton"; theme: palette; quiet: true; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 40; leftPadding: 10; rightPadding: 10
+                            Accessible.name: qsTr("3D preview")
+                            contentItem: RowLayout {
+                                spacing: 12
+                                FluentIcon { name: "preview"; tint: palette.text; Layout.minimumWidth: 20; Layout.maximumWidth: 20; Layout.preferredWidth: 20; Layout.minimumHeight: 20; Layout.maximumHeight: 20; Layout.preferredHeight: 20; Layout.alignment: Qt.AlignVCenter }
+                                WorkbenchControls.TextLabel { visible: window.navigationExpanded; theme: palette; text: qsTr("3D preview"); Layout.fillWidth: true; elide: Text.ElideRight }
+                            }
+                            AppToolTip { theme: palette; visible: previewNavButton.hovered && !window.navigationExpanded; text: qsTr("3D preview") }
+                            onClicked: preview.toggle()
+                        }
                         NavButton { objectName: "displaySettingsButton"; page: 4 }
                     }
                 }
@@ -149,8 +170,8 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true; spacing: 16
                             WorkbenchControls.TextLabel { theme: palette; kind: "caption"; text: companion.streamConnected?(companion.actionName||qsTr("Game input online")):qsTr("Waiting for game input"); Layout.fillWidth: true; elide: Text.ElideRight }
-                            StatusText { visible: window.width>=720; caption: qsTr("Motion"); value: Texts.motionLabel(companion.motionState); accent: companion.motionState==="active"||companion.motionState==="holding"?palette.good:palette.muted }
-                            StatusText { caption: companion.outputMode==="none"?qsTr("Output"):companion.outputMode==="wifi"?"Wi-Fi":companion.outputMode==="usb"?"USB":"Intiface"; value: companion.armed?qsTr("Enabled"):companion.outputConnecting?qsTr("Connecting"):qsTr("Not enabled"); accent: companion.armed?palette.good:palette.muted }
+                            StatusText { visible: window.width>=720; caption: qsTr("Motion"); value: Texts.motionLabel(companion.motionState); accent: companion.motionState==="active"||companion.motionState==="holding"?palette.good:companion.motionState==="fault"?palette.danger:palette.muted }
+                            StatusText { caption: companion.outputMode==="none"?qsTr("Output"):companion.outputMode==="wifi"?"Wi-Fi":companion.outputMode==="usb"?"USB":"Intiface"; value: companion.armed?qsTr("Enabled"):companion.outputConnecting?qsTr("Connecting"):qsTr("Not enabled"); accent: companion.armed?palette.good:companion.outputConnecting?palette.warning:palette.muted }
                         }
                     }
                 }
@@ -162,4 +183,8 @@ ApplicationWindow {
     MouseArea { z: 20; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; cursorShape: Qt.SizeHorCursor; onPressed: window.startSystemResize(Qt.RightEdge) }
     MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: window.startSystemResize(Qt.TopEdge) }
     MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: window.startSystemResize(Qt.BottomEdge) }
+    MouseArea { z: 21; anchors.left: parent.left; anchors.top: parent.top; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: window.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+    MouseArea { z: 21; anchors.right: parent.right; anchors.top: parent.top; width: 8; height: 8; cursorShape: Qt.SizeBDiagCursor; onPressed: window.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+    MouseArea { z: 21; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeBDiagCursor; onPressed: window.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+    MouseArea { z: 21; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: window.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
 }

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import MotionBridge.Native 1.0
 
-Window {
+ApplicationWindow {
     id: root
     required property var controller
     objectName: "previewWindow"
@@ -18,6 +18,8 @@ Window {
     title: qsTr("3D preview")
     property bool alwaysOnTop: false
     flags: Qt.Window | Qt.FramelessWindowHint | (alwaysOnTop ? Qt.WindowStaysOnTopHint : 0)
+    font.family: typeof languageController !== "undefined" && languageController.effectiveLanguage === "zh_CN" ? "Microsoft YaHei UI" : "Segoe UI Variable"
+    font.pixelSize: 14
     function availableArea() {
         const area=controller.primary_screen_available_geometry()
         return area && area.width>0 && area.height>0 ? area : null
@@ -52,12 +54,15 @@ Window {
                 Layout.fillWidth: true; Layout.preferredHeight: 40
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 16; spacing: 0
-                    WorkbenchControls.TextLabel { theme: previewTheme; text: qsTr("3D preview"); font.pixelSize: 13 }
+                    Image { source: "qrc:/qt/qml/MotionBridge/App/assets/icons/motion-bridge.svg"; Layout.preferredWidth: 18; Layout.preferredHeight: 18; sourceSize.width: 36; sourceSize.height: 36; fillMode: Image.PreserveAspectFit }
+                    WorkbenchControls.TextLabel { theme: previewTheme; text: qsTr("3D preview"); font.pixelSize: 12; Layout.leftMargin: 10 }
                     Item { Layout.fillWidth: true }
                     WorkbenchControls.CaptionButton {
+                        id: pinButton
                         objectName: "previewPin"; theme: previewTheme; glyph: "pin"; selected: root.alwaysOnTop; quiet: !selected
-                        Layout.preferredWidth: 40; Layout.preferredHeight: 40
-                        Accessible.name: qsTr("Always on top"); ToolTip.visible: hovered; ToolTip.text: qsTr("Always on top")
+                        Layout.preferredWidth: 46; Layout.preferredHeight: 40
+                        Accessible.name: qsTr("Always on top")
+                        AppToolTip { theme: previewTheme; visible: pinButton.hovered; text: qsTr("Always on top") }
                         onClicked: {
                             const oldX=root.x, oldY=root.y
                             root.alwaysOnTop=!root.alwaysOnTop
@@ -66,7 +71,7 @@ Window {
                     }
                     WorkbenchControls.CaptionButton { theme: previewTheme; glyph: "close"; closeAction: true; roundedCorner: true; Layout.preferredWidth: 46; Layout.preferredHeight: 40; onClicked: root.hide(); Accessible.name: qsTr("Close preview") }
                 }
-                MouseArea { anchors.fill: parent; anchors.rightMargin: 86; onPressed: root.startSystemMove() }
+                MouseArea { anchors.fill: parent; anchors.rightMargin: 92; onPressed: root.startSystemMove() }
             }
             PreviewPanel {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 16
@@ -79,4 +84,8 @@ Window {
     MouseArea { z: 20; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; cursorShape: Qt.SizeHorCursor; onPressed: root.startSystemResize(Qt.RightEdge) }
     MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: root.startSystemResize(Qt.TopEdge) }
     MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: root.startSystemResize(Qt.BottomEdge) }
+    MouseArea { z: 21; anchors.left: parent.left; anchors.top: parent.top; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: root.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+    MouseArea { z: 21; anchors.right: parent.right; anchors.top: parent.top; width: 8; height: 8; cursorShape: Qt.SizeBDiagCursor; onPressed: root.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+    MouseArea { z: 21; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeBDiagCursor; onPressed: root.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+    MouseArea { z: 21; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: root.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
 }

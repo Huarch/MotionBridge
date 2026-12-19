@@ -117,7 +117,7 @@ QtObject {
         leftPadding: 11; rightPadding: 11
         color: theme.text
         placeholderTextColor: theme.muted
-        selectedTextColor: "#FFFFFF"
+        selectedTextColor: theme.primaryText
         selectionColor: theme.primary
         font.pixelSize: 14
         selectByMouse: true
@@ -135,7 +135,11 @@ QtObject {
         background: Rectangle {
             radius: field.theme.radius
             color: field.theme.field
-            border.color: field.theme.border
+            border.color: field.activeFocus ? field.theme.accent : field.theme.border
+            Rectangle {
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1
+                height: 2; radius: 1; color: field.theme.accent; visible: field.activeFocus
+            }
         }
     }
 
@@ -163,7 +167,12 @@ QtObject {
             }
         }
         background: Rectangle {
-            radius: number.theme.radius; color: number.theme.field; border.color: number.theme.border
+            radius: number.theme.radius; color: number.theme.field
+            border.color: edit.activeFocus ? number.theme.accent : number.theme.border
+            Rectangle {
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1
+                height: 2; radius: 1; color: number.theme.accent; visible: edit.activeFocus
+            }
         }
         contentItem: RowLayout {
             spacing: 0
@@ -171,11 +180,11 @@ QtObject {
             T.TextField {
                 id: edit
                 objectName: "numberInput"
-                Layout.fillWidth: true; Layout.minimumWidth: 26
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumWidth: 26
                 leftPadding: 0; rightPadding: 0
                 text: number.value.toFixed(number.decimals)
                 color: number.theme.text; font.pixelSize: 14
-                selectionColor: number.theme.primary; selectedTextColor: "#FFFFFF"
+                selectionColor: number.theme.primary; selectedTextColor: number.theme.primaryText
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 selectByMouse: true
@@ -208,8 +217,8 @@ QtObject {
             implicitWidth: 18; implicitHeight: 18
             x: check.text.length > 0 ? (check.mirrored ? check.width-width : 0) : (check.width-width)/2
             y: (check.height-height)/2; width: 18; height: 18; radius: 4
-            color: check.checked ? check.theme.primary : check.theme.field
-            border.color: check.checked ? check.theme.primary : check.theme.border
+            color: check.checked ? check.theme.primary : check.hovered ? check.theme.hover : check.theme.field
+            border.color: check.checked ? check.theme.primary : check.hovered ? check.theme.secondary : check.theme.border
             Canvas {
                 anchors.fill: parent; visible: check.checked
                 property color markColor: check.theme.primaryText

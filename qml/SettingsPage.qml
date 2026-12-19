@@ -12,9 +12,9 @@ ScrollView {
     property bool materialAvailable: false
     contentWidth: availableWidth
     clip: true
-    ScrollBar.vertical: AppScrollBar { darkTheme: root.theme.dark }
+    ScrollBar.vertical: AppScrollBar { id: pageScrollBar; darkTheme: root.theme.dark }
     ColumnLayout {
-        width: root.availableWidth; spacing: 8
+        width: root.availableWidth - (pageScrollBar.visible ? 10 : 0); spacing: 8
         WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("Personalization"); Layout.topMargin: 4; Layout.bottomMargin: 4 }
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true

@@ -50,17 +50,17 @@ Item {
                 anchors.top: root.width<540?viewButtons.bottom:parent.top
                 anchors.topMargin: root.width<540?6:0
                 spacing: 4
-                WorkbenchControls.ActionButton { theme: root.theme; quiet: true; glyph: "zoomOut"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: scene.zoom(1.15); Accessible.name: qsTr("Zoom out"); ToolTip.visible: hovered; ToolTip.text: qsTr("Zoom out") }
-                WorkbenchControls.ActionButton { theme: root.theme; quiet: true; glyph: "zoomIn"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: scene.zoom(1/1.15); Accessible.name: qsTr("Zoom in"); ToolTip.visible: hovered; ToolTip.text: qsTr("Zoom in") }
-                WorkbenchControls.ActionButton { objectName: "previewResetView"; theme: root.theme; quiet: true; glyph: "reset"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: scene.resetCamera(); Accessible.name: qsTr("Reset view"); ToolTip.visible: hovered; ToolTip.text: qsTr("Reset view") }
-                WorkbenchControls.ActionButton { objectName: "previewGrid"; theme: root.theme; quiet: !selected; selected: root.gridVisible; glyph: "grid"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: root.gridVisible=!root.gridVisible; Accessible.name: qsTr("Reference grid"); ToolTip.visible: hovered; ToolTip.text: qsTr("Reference grid") }
+                WorkbenchControls.ActionButton { id: zoomOutBtn; theme: root.theme; quiet: true; glyph: "zoomOut"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: scene.zoom(1.15); Accessible.name: qsTr("Zoom out"); AppToolTip { theme: root.theme; visible: zoomOutBtn.hovered; text: qsTr("Zoom out") } }
+                WorkbenchControls.ActionButton { id: zoomInBtn; theme: root.theme; quiet: true; glyph: "zoomIn"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: scene.zoom(1/1.15); Accessible.name: qsTr("Zoom in"); AppToolTip { theme: root.theme; visible: zoomInBtn.hovered; text: qsTr("Zoom in") } }
+                WorkbenchControls.ActionButton { id: resetViewBtn; objectName: "previewResetView"; theme: root.theme; quiet: true; glyph: "reset"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: scene.resetCamera(); Accessible.name: qsTr("Reset view"); AppToolTip { theme: root.theme; visible: resetViewBtn.hovered; text: qsTr("Reset view") } }
+                WorkbenchControls.ActionButton { id: gridBtn; objectName: "previewGrid"; theme: root.theme; quiet: !selected; selected: root.gridVisible; glyph: "grid"; Layout.preferredWidth: 34; leftPadding: 7; rightPadding: 7; onClicked: root.gridVisible=!root.gridVisible; Accessible.name: qsTr("Reference grid"); AppToolTip { theme: root.theme; visible: gridBtn.hovered; text: qsTr("Reference grid") } }
             }
         }
         OsrPreview {
             id: scene
             objectName: "previewScene"
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 100
-            darkTheme: root.theme.dark; showGrid: root.gridVisible
+            darkTheme: root.theme.dark; solidSurface: root.theme.solidPanels; showGrid: root.gridVisible
             l0: root.target(0); l1: root.target(1); l2: root.target(2)
             r0: root.target(3); r1: root.target(4); r2: root.target(5)
         }

@@ -7,24 +7,28 @@ import QtQuick.Window
 Rectangle {
     id: surface
     required property var theme
+    property int captureEpoch: 0
     readonly property bool blurred: visible && !theme.solidPanels && theme.transparencyAllowed && theme.acrylicSource
         && GraphicsInfo.api !== GraphicsInfo.Software
     radius: 12
     color: theme.dark ? "#2C2C2C" : "#F9F9F9"
     border.color: theme.border
-    layer.enabled: blurred
+    layer.enabled: visible && GraphicsInfo.api !== GraphicsInfo.Software
     layer.effect: MultiEffect {
         shadowEnabled: true
-        shadowColor: "#50000000"
+        shadowColor: surface.theme.dark ? "#58000000" : "#26000000"
         shadowBlur: .35
         shadowVerticalOffset: 4
     }
+    onVisibleChanged: if (visible) Qt.callLater(() => { surface.captureEpoch += 1 })
     ShaderEffectSource {
         id: capture
         visible: false
         sourceItem: surface.blurred ? surface.theme.acrylicSource : null
         sourceRect: {
             surface.visible
+            surface.captureEpoch
+            if (surface.parent) { surface.parent.x; surface.parent.y }
             if (surface.Window.window) { surface.Window.window.width; surface.Window.window.height }
             if (!sourceItem) return Qt.rect(0, 0, surface.width, surface.height)
             const origin = surface.mapToItem(sourceItem, 0, 0)
@@ -51,6 +55,6 @@ Rectangle {
     Rectangle {
         anchors.fill: parent; radius: surface.radius
         color: surface.blurred ? (surface.theme.dark ? "#B82C2C2C" : "#C4FCFCFC") : "transparent"
-        border.color: surface.theme.border
+        border.width: 0
     }
 }

@@ -32,7 +32,8 @@ void WindowMaterial::set_target(QWindow* window) {
     target_ = window;
     owns_frame_ = false;
     rebind_backdrop_ = true;
-    refresh_after_frame_ = false;
+    refresh_after_frame_ = true;
+    rebind_on_activate_ = true;
     refresh_timer_.stop();
     update_state(false, false);
     if (target_) {
@@ -82,6 +83,7 @@ void WindowMaterial::set_material(const QString& value) {
 void WindowMaterial::schedule_rebind() {
     rebind_backdrop_ = true;
     refresh_after_frame_ = true;
+    rebind_on_activate_ = true;
     schedule_refresh();
 }
 
@@ -109,9 +111,15 @@ void WindowMaterial::refresh() {
     const bool allowed = material_ != "none" && SUCCEEDED(DwmIsCompositionEnabled(&composition)) && composition
         && settings.value("EnableTransparency", 1).toBool() && !high_contrast && !energy_saver;
     const auto hwnd = reinterpret_cast<HWND>(target_->winId());
-    if (allowed && rebind_backdrop_) {
+    const bool rebinding = allowed && rebind_backdrop_;
+    if (rebinding) {
         // The cached attribute can survive hide/show while its composition
-        // attachment does not. Clear it before binding to the current surface.
+        // attachment does not. Clear legacy blur-behind and backdrop state
+        // before binding to the current surface.
+        DWM_BLURBEHIND disable_blur{};
+        disable_blur.dwFlags = DWM_BB_ENABLE;
+        disable_blur.fEnable = FALSE;
+        DwmEnableBlurBehindWindow(hwnd, &disable_blur);
         const int none = 1; // DWMSBT_NONE
         DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(38), &none, sizeof(none));
         if (owns_frame_) {
@@ -129,16 +137,30 @@ void WindowMaterial::refresh() {
     const bool applied = SUCCEEDED(DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(38),
                                                        &backdrop, sizeof(backdrop))) && allowed;
     bool frame_applied = false;
+    bool frame_changed = rebinding;
     if (applied) {
+        DWM_BLURBEHIND disable_blur{};
+        disable_blur.dwFlags = DWM_BB_ENABLE;
+        disable_blur.fEnable = FALSE;
+        DwmEnableBlurBehindWindow(hwnd, &disable_blur);
         const MARGINS frame{-1, -1, -1, -1};
         frame_applied = SUCCEEDED(DwmExtendFrameIntoClientArea(hwnd, &frame));
+        if (owns_frame_ != frame_applied) frame_changed = true;
         owns_frame_ = frame_applied;
-        const int rounded = 2; // DWMWCP_ROUND
-        DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(33), &rounded, sizeof(rounded));
+        const int corner = target_->visibility() == QWindow::Maximized
+            ? 1 /* DWMWCP_DONOTROUND */
+            : 2 /* DWMWCP_ROUND */;
+        DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(33), &corner, sizeof(corner));
     } else if (owns_frame_) {
         const MARGINS frame{};
         DwmExtendFrameIntoClientArea(hwnd, &frame);
         owns_frame_ = false;
+        frame_changed = true;
+    }
+    if (frame_changed) {
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
+                     | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
     update_state(applied && frame_applied, allowed);
     rebind_backdrop_ = false;
@@ -182,6 +204,14 @@ bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qi
             || (msg->message == WM_SHOWWINDOW && msg->wParam)
             || (msg->message == WM_ACTIVATE && LOWORD(msg->wParam) != WA_INACTIVE)
             || msg->message == WM_DWMNCRENDERINGCHANGED);
+        if (own_window && ((msg->message == WM_SHOWWINDOW && msg->wParam)
+                           || msg->message == WM_DWMNCRENDERINGCHANGED)) {
+            rebind_backdrop_ = true;
+        } else if (own_window && msg->message == WM_ACTIVATE
+                   && LOWORD(msg->wParam) != WA_INACTIVE && rebind_on_activate_) {
+            rebind_on_activate_ = false;
+            rebind_backdrop_ = true;
+        }
         if (system_change || restored) schedule_refresh();
     }
 #else

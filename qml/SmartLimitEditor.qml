@@ -72,9 +72,14 @@ ColumnLayout {
                     x: plot.plotLeft+(index===0?root.lowerInput:root.upperInput)*plot.plotWidth-width/2
                     y: plot.plotBottom-(index===0?root.lowerFactor:root.upperFactor)*plot.plotHeight-height/2
                     width: 16; height: 16; radius: 8
-                    color: root.theme.paper; border.color: root.theme.accent; border.width: 2
+                    color: pointMouse.pressed ? root.theme.accent : (root.theme.dark ? "#2B2B2B" : "#FFFFFF")
+                    border.color: root.theme.accent; border.width: 2
+                    scale: pointMouse.pressed ? 1.12 : pointMouse.containsMouse ? 1.08 : 1
+                    Behavior on scale { NumberAnimation { duration: 100 } }
                     MouseArea {
+                        id: pointMouse
                         anchors.fill: parent; anchors.margins: -7
+                        hoverEnabled: true
                         cursorShape: Qt.SizeAllCursor
                         function movePoint(mouse) {
                             const pos=mapToItem(plot,mouse.x,mouse.y)
@@ -90,7 +95,7 @@ ColumnLayout {
             WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "100%"; x: 0; y: plot.plotTop-6 }
             WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "0%"; x: 10; y: plot.plotBottom-9 }
             WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "0%"; x: plot.plotLeft; anchors.bottom: parent.bottom }
-            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "100%"; anchors.right: parent.right; anchors.bottom: parent.bottom }
+            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "100%"; x: Math.min(parent.width - width, Math.max(plot.plotLeft, plot.plotRight - width)); anchors.bottom: parent.bottom }
         }
         GridLayout {
             Layout.fillWidth: true; columns: width >= 350 ? 2 : 1; uniformCellWidths: true; columnSpacing: 18; rowSpacing: 14

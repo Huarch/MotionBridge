@@ -45,5 +45,6 @@ private:
     bool owns_frame_ = false;
     bool rebind_backdrop_ = true;
     bool refresh_after_frame_ = false;
+    bool rebind_on_activate_ = false;
     QTimer refresh_timer_;
 };

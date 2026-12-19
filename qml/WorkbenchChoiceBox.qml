@@ -40,7 +40,15 @@ T.ComboBox {
             font.pixelSize: 14; color: choice.theme.text
             verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
         }
-        background: Rectangle { radius: 6; color: option.highlighted ? choice.theme.selected : option.hovered ? choice.theme.hover : "transparent" }
+        background: Rectangle {
+            radius: 6
+            color: option.highlighted ? choice.theme.selected : option.hovered ? choice.theme.hover : "transparent"
+            Rectangle {
+                anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                width: 3; height: 16; radius: 1.5; color: choice.theme.accent
+                visible: choice.currentIndex === option.index
+            }
+        }
     }
     popup: T.Popup {
         y: choice.height+5; width: choice.width

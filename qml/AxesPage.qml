@@ -47,6 +47,7 @@ Item {
                         }
                         WorkbenchControls.TextLabel {
                             theme: root.theme; kind: "caption"; visible: !root.shortWindow
+                            Layout.fillWidth: true; elide: Text.ElideRight
                             text: (root.controller.axisOutputSettings[axisButton.index] || {}).axisEnabled===false ? qsTr("Off") : qsTr("Gain %1×").arg(Number(root.controller.axisGains[axisButton.index]??1).toFixed(2))
                         }
                     }
@@ -59,8 +60,8 @@ Item {
             objectName: "axisDetailsScroll"
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumWidth: 0; Layout.minimumHeight: 0
             contentWidth: availableWidth; clip: true
-            ScrollBar.vertical: AppScrollBar { darkTheme: root.theme.dark }
-            AxisEditor { id: editor; objectName: "axisEditor"; width: details.availableWidth; theme: root.theme; controller: root.controller; axisIndex: root.selectedAxis }
+            ScrollBar.vertical: AppScrollBar { id: detailsScrollBar; darkTheme: root.theme.dark }
+            AxisEditor { id: editor; objectName: "axisEditor"; width: details.availableWidth - (detailsScrollBar.visible ? 10 : 0); theme: root.theme; controller: root.controller; axisIndex: root.selectedAxis }
         }
     }
 }

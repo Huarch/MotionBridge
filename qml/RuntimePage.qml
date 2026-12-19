@@ -23,9 +23,9 @@ ScrollView {
         return found ? found.label : key ? qsTr("Detected participant") : qsTr("Waiting for data")
     }
     contentWidth: availableWidth; clip: true
-    ScrollBar.vertical: AppScrollBar { darkTheme: root.theme.dark }
+    ScrollBar.vertical: AppScrollBar { id: pageScrollBar; darkTheme: root.theme.dark }
     ColumnLayout {
-        width: root.availableWidth; spacing: 16
+        width: root.availableWidth - (pageScrollBar.visible ? 10 : 0); spacing: 16
         WorkbenchControls.TextLabel { visible: root.showHeading; theme: root.theme; kind: "title"; text: qsTr("Overview") }
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true; glyph: "device"
