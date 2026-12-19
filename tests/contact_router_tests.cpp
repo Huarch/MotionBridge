@@ -243,7 +243,9 @@ void calibrated_geometry_tests() {
     rotating.monotonic_time=std::chrono::milliseconds{700};rotating.capture_monotonic_us=700000;
     const auto decay_frame=router.route(rotating,{});assert(decay_frame);
     const auto decayed=retained_engine.process(*decay_frame);
-    assert(std::abs(decayed.raw_axes[5]-.5)<std::abs(before_loss.raw_axes[5]-.5));
+    assert(std::abs(before_loss.raw_axes[5]-.5)<1e-9);
+    assert(std::abs(tilted.raw_axes[5]-.5)>.1);
+    assert(std::abs(decayed.raw_axes[5]-.5)<std::abs(tilted.raw_axes[5]-.5));
 
     // Driven and Standard must use the same declared pelvis frame.
     auto config=router.config();config.mode=ContactDriveMode::Driven;router.configure(config);

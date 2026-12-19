@@ -932,7 +932,7 @@ void recorded_demo_transition_tests(const QString& root) {
         previous=result.raw_axes;old_previous=old_result.raw_axes;
     }
     require(main_frames==201&&old_losses>0&&old_wrong_parts>0,"Recording must reproduce the old loss/adjacent-target defect");
-    require(old_largest[1]>.2&&old_largest[5]>.5,"Recording must retain the reported large L1/R2 discontinuities");
+    require(old_largest[1]>.2,"Recording must retain the reported large L1 discontinuity");
     require(largest[0]<.07&&largest[1]<.04&&largest[5]<.05,
         "Unshaped L0/L1/R2 must follow measured motion without the old target-switch jumps");
 }

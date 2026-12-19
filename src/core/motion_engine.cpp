@@ -768,6 +768,7 @@ void MotionEngine::reset_live_binding_state() {
     auxiliary_axis_hold_.reset();
     learning_clock_key_.clear(); previous_learning_time_.reset();
     orientation_ = {};
+    rotation_center_ = {};
     twist_baseline_.reset();
     roll_baseline_.reset();
     pitch_baseline_.reset();
@@ -1253,11 +1254,54 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         && *frame.reference_lateral_span_meters > kEpsilon)
         ? *frame.reference_lateral_span_meters
         : (geometry_contact ? length * 0.5 : contact_.lateral_range_meters);
+    double out_twist = twist;
+    double out_roll = roll;
+    double out_pitch = pitch;
+    if (frame.all_contacts && geometry_contact) {
+        const auto age = std::max(std::chrono::microseconds::zero(),
+            frame.monotonic_time - rotation_center_.last_valid_time);
+        const bool reset_center = binding_changed || rotation_center_.binding != binding_key
+            || !rotation_center_.baseline_deg || age >= safety_.hold_for + safety_.return_for;
+        if (reset_center) {
+            rotation_center_.binding = binding_key;
+            rotation_center_.last_relative_deg = {0.0, 0.0, 0.0};
+            if (rotation_valid) {
+                rotation_center_.baseline_deg = std::array<double, 3>{twist, roll, pitch};
+                rotation_center_.last_valid_time = frame.monotonic_time;
+            } else {
+                rotation_center_.baseline_deg.reset();
+            }
+            out_twist = 0.0; out_roll = 0.0; out_pitch = 0.0;
+        } else if (rotation_valid) {
+            const double dt = std::clamp(
+                std::chrono::duration<double>(frame.monotonic_time - rotation_center_.last_valid_time).count(),
+                0.0, 0.25);
+            const std::array<double, 3> measured{twist, roll, pitch};
+            std::array<double, 3> rel{};
+            const double alpha = dt > 0.0 ? (1.0 - std::exp(-dt / 2.0)) : 0.0;
+            for (std::size_t i = 0; i < 3; ++i) {
+                rel[i] = measured[i] - (*rotation_center_.baseline_deg)[i];
+                (*rotation_center_.baseline_deg)[i] += rel[i] * alpha;
+            }
+            rotation_center_.last_relative_deg = rel;
+            rotation_center_.last_valid_time = frame.monotonic_time;
+            out_twist = rel[0]; out_roll = rel[1]; out_pitch = rel[2];
+        } else {
+            auto held = rotation_center_.last_relative_deg;
+            if (age > safety_.hold_for) {
+                const double retained = safety_.return_for.count() <= 0 ? 0.0
+                    : 1.0 - clamp01(static_cast<double>((age - safety_.hold_for).count())
+                        / (safety_.return_for.count() * 1000.0));
+                for (auto& angle : held) angle *= retained;
+            }
+            out_twist = held[0]; out_roll = held[1]; out_pitch = held[2];
+        }
+    }
     raw[1] = symmetric01(dot(translation_delta, reference_forward), lateral_range);
     raw[2] = symmetric01(dot(translation_delta, reference_right), lateral_range);
-    raw[3] = symmetric01(twist, contact_.twist_range_degrees);
-    raw[4] = symmetric01(roll, contact_.tilt_range_degrees);
-    raw[5] = symmetric01(pitch, contact_.tilt_range_degrees);
+    raw[3] = symmetric01(out_twist, contact_.twist_range_degrees);
+    raw[4] = symmetric01(out_roll, contact_.tilt_range_degrees);
+    raw[5] = symmetric01(out_pitch, contact_.tilt_range_degrees);
     // Finite source coordinates can still overflow intermediate geometry.
     // Invalid results follow the same hold/return path as missing positions.
     for (const auto value : raw.values) if (!std::isfinite(value)) return std::nullopt;

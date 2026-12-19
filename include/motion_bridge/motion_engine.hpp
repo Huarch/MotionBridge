@@ -132,6 +132,13 @@ private:
     std::optional<EngineSnapshot> last_valid_;
     std::chrono::microseconds last_valid_time_{};
     ContactAngleHistory orientation_;
+    struct RotationCenterState {
+        std::string binding;
+        std::optional<std::array<double, 3>> baseline_deg;
+        std::array<double, 3> last_relative_deg{};
+        std::chrono::microseconds last_valid_time{};
+    };
+    RotationCenterState rotation_center_;
     std::optional<double> twist_baseline_;
     std::optional<double> roll_baseline_;
     std::optional<double> pitch_baseline_;
