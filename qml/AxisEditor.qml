@@ -37,7 +37,7 @@ WorkbenchControls.Section {
             Layout.fillWidth: true
             WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: root.axisNames[root.axisIndex] + "  " + root.axisDescriptions[root.axisIndex] }
             Item { Layout.fillWidth: true }
-            WorkbenchControls.Check { objectName: "axisOutputEnabled"; theme: root.theme; text: qsTr("Output this axis"); checked: root.outputEnabled; onToggled: root.controller.set_axis_output_enabled(root.axisIndex, checked) }
+            WorkbenchControls.Switch { objectName: "axisOutputEnabled"; theme: root.theme; text: qsTr("Output this axis"); checked: root.outputEnabled; onToggled: root.controller.set_axis_output_enabled(root.axisIndex, checked) }
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 5
@@ -59,14 +59,12 @@ WorkbenchControls.Section {
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Motion gain")
-                description: qsTr("Scale motion before applying device limits.")
                 WorkbenchControls.ValueSlider { objectName: "axisGainSlider"; theme: root.theme; Layout.preferredWidth: 180; Layout.fillWidth: true; Layout.minimumWidth: 60; from: .25; to: 4; stepSize: .05; value: root.gain; onMoved: root.controller.set_axis_gain(root.axisIndex,value) }
                 WorkbenchControls.NumberBox { objectName: "axisGain"; theme: root.theme; Layout.preferredWidth: 112; value: root.gain; from: .25; to: 4; stepSize: .05; decimals: 2; onValueModified: nextValue=>root.controller.set_axis_gain(root.axisIndex,nextValue) }
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Device output range")
-                description: qsTr("Output range sets device boundaries. Preferred travel is configured separately.")
                 ColumnLayout {
                     spacing: 5
                     WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Minimum position (%)") }
@@ -80,7 +78,7 @@ WorkbenchControls.Section {
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true; title: qsTr("Reverse direction")
-                WorkbenchControls.Check { objectName: "axisInverted"; theme: root.theme; checked: root.settings.inverted===true; onToggled: root.controller.set_axis_inverted(root.axisIndex,checked); Accessible.name: qsTr("Reverse direction") }
+                WorkbenchControls.Switch { objectName: "axisInverted"; theme: root.theme; checked: root.settings.inverted===true; onToggled: root.controller.set_axis_inverted(root.axisIndex,checked); Accessible.name: qsTr("Reverse direction") }
             }
         }
         ColumnLayout {
@@ -89,8 +87,7 @@ WorkbenchControls.Section {
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Enable preferred travel")
-                description: qsTr("Small strokes expand toward this interval. Gain limits can leave them smaller; extra movement can go beyond it.")
-                WorkbenchControls.Check { objectName: "preferredTravelEnabled"; theme: root.theme; checked: root.preferredEnabled; onToggled: root.controller.set_axis_preferred_travel_enabled(root.axisIndex,checked); Accessible.name: qsTr("Enable preferred travel") }
+                WorkbenchControls.Switch { objectName: "preferredTravelEnabled"; theme: root.theme; checked: root.preferredEnabled; onToggled: root.controller.set_axis_preferred_travel_enabled(root.axisIndex,checked); Accessible.name: qsTr("Enable preferred travel") }
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true; enabled: root.preferredEnabled
@@ -110,7 +107,7 @@ WorkbenchControls.Section {
                 visible: root.axisIndex===0
                 theme: root.theme; Layout.fillWidth: true; enabled: root.preferredEnabled
                 title: qsTr("Dynamic variation")
-                WorkbenchControls.Check { objectName: "dynamicTravelEnabled"; theme: root.theme; checked: root.preference.dynamicEnabled===true; onToggled: root.controller.set_l0_dynamic_travel_enabled(checked); Accessible.name: qsTr("Dynamic variation") }
+                WorkbenchControls.Switch { objectName: "dynamicTravelEnabled"; theme: root.theme; checked: root.preference.dynamicEnabled===true; onToggled: root.controller.set_l0_dynamic_travel_enabled(checked); Accessible.name: qsTr("Dynamic variation") }
             }
             WorkbenchControls.SettingRow {
                 visible: root.axisIndex===0
@@ -120,7 +117,7 @@ WorkbenchControls.Section {
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
-                title: root.preferenceStatus(); description: qsTr("Automatic enhancement is applied before motion gain.")
+                title: root.preferenceStatus()
                 WorkbenchControls.ActionButton { objectName: "relearnTravel"; theme: root.theme; text: qsTr("Remeasure"); enabled: root.preferredEnabled; onClicked: root.controller.reset_axis_travel_learning(root.axisIndex) }
             }
         }
@@ -130,13 +127,12 @@ WorkbenchControls.Section {
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Return position (%)")
-                description: qsTr("Used during return, before live motion, and while this axis is disabled.")
                 WorkbenchControls.NumberBox { objectName: "axisReturnPosition"; theme: root.theme; value: (root.settings.returnPosition ?? .5)*100; stepSize: .5; decimals: 1; Layout.preferredWidth: 132; onValueModified: nextValue => root.controller.set_axis_return_position(root.axisIndex, nextValue/100) }
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Enable speed limit")
-                WorkbenchControls.Check { objectName: "axisSpeedEnabled"; theme: root.theme; checked: root.settings.speedEnabled === true; onToggled: root.controller.set_axis_speed_limit_enabled(root.axisIndex, checked); Accessible.name: qsTr("Enable speed limit") }
+                WorkbenchControls.Switch { objectName: "axisSpeedEnabled"; theme: root.theme; checked: root.settings.speedEnabled === true; onToggled: root.controller.set_axis_speed_limit_enabled(root.axisIndex, checked); Accessible.name: qsTr("Enable speed limit") }
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true; enabled: root.settings.speedEnabled === true

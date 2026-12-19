@@ -73,15 +73,12 @@ ScrollView {
                         }
                     }
                 }
-                WorkbenchControls.TextLabel { visible: root.mode==="wifi"; theme: root.theme; kind: "caption"; text: qsTr("UDP can send commands but cannot confirm whether the remote device is online."); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 ColumnLayout {
                     objectName: "intifaceFields"; visible: root.mode==="intiface"; Layout.fillWidth: true; spacing: 8
                     WorkbenchControls.TextLabel { theme: root.theme; kind: "secondary"; text: qsTr("Intiface server") }
                     WorkbenchControls.InputField { objectName: "intifaceUrl"; theme: root.theme; Layout.fillWidth: true; text: root.controller.intifaceUrl; onEditingFinished: root.controller.set_intiface_url(text.trim()) }
-                    WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Connect your devices in Intiface Central first, then enable output here.") }
                 }
-                WorkbenchControls.Check { objectName: "autoReconnect"; visible: root.mode!=="none"; theme: root.theme; text: qsTr("Reconnect after an unexpected disconnect"); checked: root.controller.autoReconnect; onToggled: root.controller.set_auto_reconnect(checked) }
-                WorkbenchControls.TextLabel { visible: root.mode!=="none"; theme: root.theme; kind: "caption"; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Only resumes output you already enabled. Stopping output cancels reconnection.") }
+                WorkbenchControls.Switch { objectName: "autoReconnect"; visible: root.mode!=="none"; theme: root.theme; text: qsTr("Reconnect after an unexpected disconnect"); checked: root.controller.autoReconnect; onToggled: root.controller.set_auto_reconnect(checked) }
             }
         }
         WorkbenchControls.Section {
@@ -97,7 +94,7 @@ ScrollView {
                         WorkbenchControls.NumberBox { objectName: "outputRate"; theme: root.theme; value: root.controller.outputRateHz; from: 20; to: 100; stepSize: 5; Layout.preferredWidth: 132; onValueModified: nextValue=>root.controller.set_output_rate_hz(nextValue) }
                     }
                     WorkbenchControls.Divider { theme: root.theme; Layout.fillWidth: true }
-                    WorkbenchControls.Check { objectName: "softStartEnabled"; theme: root.theme; text: qsTr("Soft start"); checked: root.controller.softStartEnabled; onToggled: root.controller.set_soft_start_enabled(checked) }
+                    WorkbenchControls.Switch { objectName: "softStartEnabled"; theme: root.theme; text: qsTr("Soft start"); checked: root.controller.softStartEnabled; onToggled: root.controller.set_soft_start_enabled(checked) }
                     RowLayout {
                         Layout.fillWidth: true; enabled: root.controller.softStartEnabled
                         WorkbenchControls.TextLabel { theme: root.theme; kind: "secondary"; text: qsTr("Soft start duration (ms)"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
@@ -106,13 +103,12 @@ ScrollView {
                     ColumnLayout {
                         visible: root.mode==="intiface"; Layout.fillWidth: true; spacing: 14
                         WorkbenchControls.Divider { theme: root.theme; Layout.fillWidth: true }
-                        WorkbenchControls.Check { objectName: "intifaceTimeAutomatic"; theme: root.theme; text: qsTr("Automatic target arrival time"); checked: root.controller.intifaceTargetTimeAutomatic; onToggled: root.controller.set_intiface_target_time_automatic(checked) }
+                        WorkbenchControls.Switch { objectName: "intifaceTimeAutomatic"; theme: root.theme; text: qsTr("Automatic target arrival time"); checked: root.controller.intifaceTargetTimeAutomatic; onToggled: root.controller.set_intiface_target_time_automatic(checked) }
                         RowLayout {
                             Layout.fillWidth: true; enabled: !root.controller.intifaceTargetTimeAutomatic
                             WorkbenchControls.TextLabel { theme: root.theme; kind: "secondary"; text: qsTr("Target arrival time (ms)"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                             WorkbenchControls.NumberBox { objectName: "intifaceTargetTime"; theme: root.theme; value: root.controller.intifaceTargetTimeMs; from: 50; to: 100; stepSize: 5; Layout.preferredWidth: 132; onValueModified: nextValue=>root.controller.set_intiface_target_time_ms(nextValue) }
                         }
-                        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("For timed-position linear devices through Intiface. Automatic follows the dedicated output clock; manual timing can soften movement but adds delay.") }
                     }
                 }
             }

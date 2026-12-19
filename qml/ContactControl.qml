@@ -34,14 +34,7 @@ ColumnLayout {
         Layout.fillWidth: true; theme: root.theme
         contentItem: GridLayout {
             columns: width>=650?2:1; columnSpacing: 24; rowSpacing: 14
-            ColumnLayout {
-                Layout.fillWidth: true; spacing: 6
-                WorkbenchControls.TextLabel { theme: root.theme; text: root.title }
-                WorkbenchControls.TextLabel {
-                    theme: root.theme; kind: "caption"; Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    text: root.mode==="standard"?qsTr("Use physical contact to produce motion."):root.mode==="driven"?qsTr("Follow body movement using a virtual reference. This does not indicate physical contact."):qsTr("Use contact motion when available, then switch to body following after the configured delay.")
-                }
-            }
+            WorkbenchControls.TextLabel { theme: root.theme; text: root.title; Layout.fillWidth: true }
             RowLayout {
                 Layout.alignment: Qt.AlignRight; spacing: 4
                 Repeater {
@@ -140,7 +133,7 @@ ColumnLayout {
                     WorkbenchControls.TextLabel { theme: root.theme; kind: "secondary"; text: qsTr("Contact distance (cm)") }
                     WorkbenchControls.NumberBox { objectName: "contactDistanceField"; Layout.preferredWidth: 180; theme: root.theme; value: root.config.maximumDistanceCm ?? 10; from: 1; to: 50; onValueModified: nextValue=>root.update("maximumDistanceCm",nextValue) }
                 }
-                WorkbenchControls.Check { Layout.fillWidth: true; Layout.alignment: Qt.AlignBottom; theme: root.theme; text: qsTr("Prefer entrance contacts"); checked: root.config.preferEntrances ?? true; onToggled: root.update("preferEntrances",checked) }
+                WorkbenchControls.Switch { Layout.fillWidth: true; Layout.alignment: Qt.AlignBottom; theme: root.theme; text: qsTr("Prefer entrance contacts"); checked: root.config.preferEntrances ?? true; onToggled: root.update("preferEntrances",checked) }
             }
         }
     }
@@ -181,13 +174,12 @@ ColumnLayout {
                 ColumnLayout {
                     visible: root.physicalVisible; Layout.fillWidth: true; spacing: 10
                     WorkbenchControls.Divider { theme: root.theme; Layout.fillWidth: true }
-                    WorkbenchControls.Check { objectName: "safetyDistanceEnabled"; theme: root.theme; text: qsTr("Additional start-distance limit"); checked: root.controller.safetyDistanceEnabled === true; onToggled: root.controller.set_safety_distance_enabled(checked) }
+                    WorkbenchControls.Switch { objectName: "safetyDistanceEnabled"; theme: root.theme; text: qsTr("Additional start-distance limit"); checked: root.controller.safetyDistanceEnabled === true; onToggled: root.controller.set_safety_distance_enabled(checked) }
                     RowLayout {
                         Layout.fillWidth: true; enabled: root.controller.safetyDistanceEnabled === true
                         WorkbenchControls.TextLabel { theme: root.theme; kind: "secondary"; text: qsTr("Start distance (cm)"); Layout.fillWidth: true }
                         WorkbenchControls.NumberBox { objectName: "safetyDistance"; theme: root.theme; Layout.preferredWidth: 132; value: root.controller.safetyDistanceCm ?? 10; from: 2; to: 50; onValueModified: nextValue=>root.controller.set_safety_distance_cm(nextValue) }
                     }
-                    WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("This extra output gate is separate from contact recognition distance."); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 }
                 WorkbenchControls.ExpanderButton { visible: root.drivenVisible; objectName: "drivenAdvanced"; Layout.fillWidth: true; theme: root.theme; expanded: root.responseExpanded; text: qsTr("Driven response settings"); onClicked: root.responseExpanded=!root.responseExpanded }
                 ColumnLayout {

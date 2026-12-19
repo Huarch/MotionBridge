@@ -24,6 +24,8 @@ Item {
             Item { Layout.fillWidth: true }
             Rectangle { Layout.preferredWidth: 5; Layout.preferredHeight: 5; radius: 3; color: root.streamConnected?root.theme.good:root.theme.muted }
             WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: root.streamConnected?qsTr("Receiving motion"):qsTr("Waiting for game input") }
+            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "·" }
+            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: root.outputEnabled?qsTr("Output enabled"):qsTr("Output not enabled") }
         }
         Item {
             objectName: "previewToolbar"
@@ -90,11 +92,5 @@ Item {
                 }
             }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Device targets · not physical position feedback"); Layout.fillWidth: true; elide: Text.ElideRight }
-            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: root.outputEnabled?qsTr("Output enabled"):qsTr("Output not enabled") }
-        }
-        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight; text: width<540?qsTr("Drag to orbit · Wheel to zoom"):qsTr("Drag to orbit · Right drag to pan · Wheel to zoom") }
     }
 }

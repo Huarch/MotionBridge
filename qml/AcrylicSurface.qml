@@ -13,13 +13,6 @@ Rectangle {
     radius: 12
     color: theme.dark ? "#2C2C2C" : "#F9F9F9"
     border.color: theme.border
-    layer.enabled: visible && GraphicsInfo.api !== GraphicsInfo.Software
-    layer.effect: MultiEffect {
-        shadowEnabled: true
-        shadowColor: surface.theme.dark ? "#58000000" : "#26000000"
-        shadowBlur: .35
-        shadowVerticalOffset: 4
-    }
     onVisibleChanged: if (visible) Qt.callLater(() => { surface.captureEpoch += 1 })
     ShaderEffectSource {
         id: capture

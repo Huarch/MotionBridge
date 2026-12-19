@@ -16,7 +16,7 @@ ColumnLayout {
     readonly property real upperFactor: settings.smartLimitUpperFactor ?? 0
     function changeCurve(li,lf,ui,uf) { controller.set_axis_smart_limit_curve(axisIndex, li,lf,ui,uf) }
     onSettingsChanged: if(graph)graph.requestPaint()
-    WorkbenchControls.Check { objectName: "smartLimitEnabled"; theme: root.theme; text: qsTr("Axis-linked limit"); checked: root.settings.smartLimitEnabled === true; onToggled: root.controller.set_axis_smart_limit_enabled(root.axisIndex, checked) }
+    WorkbenchControls.Switch { objectName: "smartLimitEnabled"; theme: root.theme; text: qsTr("Axis-linked limit"); checked: root.settings.smartLimitEnabled === true; onToggled: root.controller.set_axis_smart_limit_enabled(root.axisIndex, checked) }
     ColumnLayout {
         Layout.fillWidth: true; enabled: root.settings.smartLimitEnabled === true; spacing: 14
         GridLayout {
@@ -37,7 +37,6 @@ ColumnLayout {
             WorkbenchControls.TextLabel { theme: root.theme; kind: "secondary"; text: qsTr("Target position (%)"); Layout.fillWidth: true }
             WorkbenchControls.NumberBox { objectName: "smartLimitTarget"; theme: root.theme; value: (root.settings.smartLimitTargetValue ?? .5)*100; Layout.preferredWidth: 132; onValueModified: nextValue => root.controller.set_axis_smart_limit_target(root.axisIndex,nextValue/100) }
         }
-        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Driver position → allowed motion. Drag either point or edit its values."); Layout.fillWidth: true; wrapMode: Text.WordWrap }
         Item {
             id: plot
             Layout.fillWidth: true; Layout.preferredHeight: 165

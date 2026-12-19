@@ -220,6 +220,52 @@ QtObject {
         background: Item {}
     }
 
+    component Switch: T.Switch {
+        id: toggle
+        required property var theme
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
+        implicitWidth: text.length > 0 ? implicitContentWidth : 40
+        implicitHeight: Math.max(theme.controlHeight, implicitContentHeight)
+        spacing: 10
+        leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
+        leftInset: 0; rightInset: 0; topInset: 0; bottomInset: 0
+        opacity: enabled ? 1 : .45
+        indicator: Rectangle {
+            implicitWidth: 40; implicitHeight: 20
+            x: toggle.text.length > 0 ? (toggle.mirrored ? toggle.width - width : 0) : (toggle.width - width) / 2
+            y: (toggle.height - height) / 2
+            width: 40; height: 20; radius: 10
+            color: toggle.checked
+                ? (toggle.down ? Qt.darker(toggle.theme.primary, 1.12) : toggle.hovered ? Qt.lighter(toggle.theme.primary, 1.08) : toggle.theme.primary)
+                : (toggle.down || toggle.hovered ? toggle.theme.hover : "transparent")
+            border.width: toggle.checked ? 0 : 1
+            border.color: toggle.hovered ? toggle.theme.text : toggle.theme.strongBorder
+            Behavior on color { ColorAnimation { duration: 120 } }
+            Rectangle {
+                readonly property real thumbSize: toggle.hovered || toggle.down ? 14 : 12
+                width: toggle.down ? 16 : thumbSize
+                height: thumbSize
+                radius: height / 2
+                anchors.verticalCenter: parent.verticalCenter
+                x: toggle.checked ? parent.width - width - (20 - thumbSize) / 2 : (20 - thumbSize) / 2
+                color: toggle.checked ? toggle.theme.primaryText : (toggle.hovered ? toggle.theme.text : toggle.theme.secondary)
+                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 100 } }
+                Behavior on height { NumberAnimation { duration: 100 } }
+            }
+        }
+        contentItem: Label {
+            text: toggle.text
+            leftPadding: toggle.text.length > 0 && !toggle.mirrored ? toggle.indicator.width + toggle.spacing : 0
+            rightPadding: toggle.text.length > 0 && toggle.mirrored ? toggle.indicator.width + toggle.spacing : 0
+            color: toggle.theme.text; font.pixelSize: 14
+            horizontalAlignment: toggle.mirrored ? Text.AlignRight : Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap
+        }
+        background: Item {}
+    }
+
     component ValueSlider: T.Slider {
         id: slider
         required property var theme

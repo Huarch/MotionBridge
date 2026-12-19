@@ -5,13 +5,14 @@ QtObject {
     property bool materialsActive: false
     property bool solidPanels: false
     property bool transparencyAllowed: false
+    property bool windowActive: true
     property string material: solidPanels ? "none" : "acrylic"
     property Item acrylicSource: null
     readonly property bool layered: materialsActive && !solidPanels
     readonly property bool acrylic: layered && material === "acrylic"
 
     readonly property color background: dark ? "#202020" : "#F3F3F3"
-    readonly property color windowSurface: layered ? "transparent" : background
+    readonly property color windowSurface: layered && (!acrylic || windowActive) ? "transparent" : background
     readonly property color paper: solidPanels ? (dark ? "#2B2B2B" : "#FBFBFB")
         : dark ? (acrylic ? "#12FFFFFF" : "#0DFFFFFF") : "#B3FFFFFF"
     readonly property color field: solidPanels ? (dark ? "#373737" : "#FFFFFF")

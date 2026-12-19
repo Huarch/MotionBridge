@@ -18,7 +18,7 @@ ScrollView {
         WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("Personalization"); Layout.topMargin: 4; Layout.bottomMargin: 4 }
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true
-            title: qsTr("Appearance"); description: qsTr("Choose light or dark colors.")
+            title: qsTr("Appearance")
             WorkbenchControls.ChoiceBox {
                 objectName: "themeChoice"; theme: root.theme; Layout.preferredWidth: 216
                 model: [qsTr("Dark"),qsTr("Light")]; currentIndex: root.controller.theme==="light"?1:0
@@ -28,8 +28,7 @@ ScrollView {
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true
             title: qsTr("Window material")
-            description: root.controller.windowMaterial==="none" ? qsTr("Opaque window and panels.")
-                : root.materialAvailable ? qsTr("Choose the window background.") : qsTr("Transparency is unavailable. A solid background is being used.")
+            description: root.controller.windowMaterial!=="none" && !root.materialAvailable ? qsTr("Transparency is unavailable. A solid background is being used.") : ""
             WorkbenchControls.ChoiceBox {
                 objectName: "materialChoice"; theme: root.theme; Layout.preferredWidth: 216
                 model: [qsTr("Acrylic"),qsTr("Mica"),qsTr("None")]
@@ -40,7 +39,7 @@ ScrollView {
         WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("Language and scale"); Layout.topMargin: 18; Layout.bottomMargin: 4 }
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true
-            title: qsTr("Language"); description: qsTr("Changes take effect immediately.")
+            title: qsTr("Language")
             WorkbenchControls.ChoiceBox {
                 objectName: "languageChoice"; theme: root.theme; Layout.preferredWidth: 216
                 model: [qsTr("Follow system"),"中文","English"]
@@ -63,7 +62,7 @@ ScrollView {
             theme: root.theme; Layout.fillWidth: true
             title: qsTr("Record experiments")
             description: qsTr("Keep original motion frames for offline testing. Saved beside the configuration in captures.")
-            WorkbenchControls.Check {
+            WorkbenchControls.Switch {
                 objectName: "developmentCaptureSwitch"
                 theme: root.theme
                 checked: root.controller.developmentCaptureEnabled

@@ -20,9 +20,8 @@ ApplicationWindow {
     property bool navigationExpanded: false
     readonly property bool narrowToolbar: (width - (navigationExpanded ? 172 : 56)) < 620
     readonly property var pageTitles: [qsTr("Overview"),qsTr("Motion source"),qsTr("Axis tuning"),qsTr("Device connection"),qsTr("Settings")]
-    readonly property var pageSubtitles: [qsTr("Live motion and output status"),qsTr("Choose participants and how motion is generated"),qsTr("Tune one axis while keeping all six in view"),qsTr("Connect a device and manage output timing"),qsTr("Personalize MotionBridge")]
     WindowMaterial { id: windowMaterial; target: window; dark: palette.dark; material: companion.windowMaterial }
-    WorkbenchTheme { id: palette; dark: companion.theme!=="light"; materialsActive: windowMaterial.active; solidPanels: companion.windowMaterial==="none"; material: companion.windowMaterial; transparencyAllowed: windowMaterial.transparencyAllowed; acrylicSource: shellSurface }
+    WorkbenchTheme { id: palette; dark: companion.theme!=="light"; materialsActive: windowMaterial.active; solidPanels: companion.windowMaterial==="none"; material: companion.windowMaterial; transparencyAllowed: windowMaterial.transparencyAllowed; windowActive: window.active; acrylicSource: shellSurface }
 
     function navigate(index) { workspace.forceActiveFocus(Qt.OtherFocusReason); currentPage=index }
     function fitToScreen() {
@@ -78,6 +77,7 @@ ApplicationWindow {
     Rectangle {
         id: shellSurface
         anchors.fill: parent; color: palette.windowSurface
+        Behavior on color { ColorAnimation { duration: 150 } }
         clip: true
         ColumnLayout {
             anchors.fill: parent; spacing: 0
@@ -126,11 +126,7 @@ ApplicationWindow {
                         anchors.fill: parent; anchors.leftMargin: window.width<850?24:36; anchors.rightMargin: window.width<850?24:36; anchors.topMargin: 24; anchors.bottomMargin: 12; spacing: 24
                         GridLayout {
                             Layout.fillWidth: true; columns: window.narrowToolbar?1:2; rowSpacing: 12; columnSpacing: 20
-                            ColumnLayout {
-                                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 4
-                                WorkbenchControls.TextLabel { theme: palette; kind: "title"; text: window.pageTitles[window.currentPage]; Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight }
-                                WorkbenchControls.TextLabel { theme: palette; kind: "caption"; text: window.pageSubtitles[window.currentPage]; Layout.fillWidth: true; elide: Text.ElideRight }
-                            }
+                            WorkbenchControls.TextLabel { theme: palette; kind: "title"; text: window.pageTitles[window.currentPage]; Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight }
                             RowLayout {
                                 Layout.alignment: Qt.AlignRight; spacing: 8
                                 WorkbenchControls.ActionButton { objectName: "emergencyStopButton"; theme: palette; glyph: "reset"; text: qsTr("Center & disarm"); onClicked: companion.emergency_stop() }
