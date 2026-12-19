@@ -314,6 +314,25 @@ void RealtimePipeline::set_rotation_flip_guard_threshold_deg(const double degree
     publish_contact_settings();
 }
 
+void RealtimePipeline::refresh_translations() {
+    if (!device_) return;
+    QString status;
+    if (device_->armed()) {
+        if (device_->mode() == DeviceRouter::Mode::Usb) {
+            status = DeviceRouter::tr("USB armed: %1").arg(usb_port_);
+        } else if (device_->mode() == DeviceRouter::Mode::Wifi) {
+            status = DeviceRouter::tr("Wi-Fi UDP armed: %1:%2").arg(wifi_host_).arg(wifi_port_);
+        } else {
+            status = tr("Output armed");
+        }
+    } else if (device_->arming()) {
+        status = DeviceRouter::tr("Connecting to Intiface Desktop");
+    } else {
+        status = tr("Output disarmed");
+    }
+    emit output_status_changed(status, device_->armed(), device_->arming(), mode_name(device_->mode()));
+}
+
 void RealtimePipeline::set_output_rate_hz(const int value) {
     const auto next = std::clamp(value, 20, 100);
     if (output_rate_hz_ == next) return;

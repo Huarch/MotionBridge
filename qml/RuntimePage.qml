@@ -12,7 +12,7 @@ ScrollView {
     signal deviceRequested()
     readonly property var route: controller.contactRoutingStatus || ({})
     readonly property var names: ["L0","L1","L2","R0","R1","R2"]
-    readonly property var descriptions: Texts.axisLabels()
+    readonly property var descriptions: (qsTr(""), Texts.axisLabels())
     function participantLabel(key) {
         const choices=(route.participants||[]).concat(controller.referenceParticipants||[],route.drivenTargets||[])
         const found=choices.find(item=>item.key===key && key)
@@ -89,8 +89,8 @@ ScrollView {
                     WorkbenchControls.TextLabel {
                         theme: root.theme; kind: "caption"
                         text: {
-                            const cfg = Texts.modeLabel(root.controller.contactRouting.mode)
-                            const cur = Texts.modeLabel(root.route.mode)
+                            const cfg = qsTr("") + Texts.modeLabel(root.controller.contactRouting.mode)
+                            const cur = qsTr("") + Texts.modeLabel(root.route.mode)
                             return cfg === cur ? cfg : (cfg + " · " + cur)
                         }
                     }

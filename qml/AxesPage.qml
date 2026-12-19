@@ -11,7 +11,7 @@ Item {
     required property var controller
     property int selectedAxis: 0
     readonly property var names: ["L0","L1","L2","R0","R1","R2"]
-    readonly property var descriptions: Texts.axisLabels()
+    readonly property var descriptions: (qsTr(""), Texts.axisLabels())
     readonly property bool shortWindow: height < 440
     clip: true
     ColumnLayout {

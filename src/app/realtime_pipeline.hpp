@@ -46,6 +46,7 @@ public slots:
     void set_safety_distance_cm(double centimeters);
     void set_rotation_flip_guard_enabled(bool enabled);
     void set_rotation_flip_guard_threshold_deg(double degrees);
+    void refresh_translations();
     void set_output_rate_hz(int value);
     void set_soft_start_enabled(bool enabled);
     void set_soft_start_duration_ms(int value);

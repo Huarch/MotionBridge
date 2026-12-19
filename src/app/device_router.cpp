@@ -152,7 +152,7 @@ void DeviceRouter::ensure_transport() {
         armed_ = true;
         arming_ = false;
         cancel_reconnect();
-        emit status_changed(tr("Wi-Fi UDP armed: %1:%2 (device connection cannot be verified)").arg(wifi_host_).arg(wifi_port_), true);
+        emit status_changed(tr("Wi-Fi UDP armed: %1:%2").arg(wifi_host_).arg(wifi_port_), true);
     } else if (mode_ == Mode::Intiface) {
         if (intiface_->state() == QAbstractSocket::UnconnectedState) {
             intiface_->open(intiface_url_);
@@ -345,7 +345,7 @@ void DeviceRouter::on_wifi_connected() {
     arming_ = false;
     cancel_reconnect();
     emit status_changed(
-        tr("Wi-Fi UDP armed: %1:%2 (device connection cannot be verified)")
+        tr("Wi-Fi UDP armed: %1:%2")
             .arg(wifi_host_).arg(wifi_port_), true);
 }
 

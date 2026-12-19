@@ -189,7 +189,7 @@ ColumnLayout {
         Metric { label: qsTr("Radial distance"); value: chart.format(chart.diagnostics.radialCm, " cm", 2) }
         Metric {
             label: qsTr("Contact")
-            value: chart.diagnostics.contactValid ? qsTr("Contact detected") : (chart.diagnostics.contactReason ? Texts.reasonLabel(chart.diagnostics.contactReason) : "—")
+            value: chart.diagnostics.contactValid ? qsTr("Contact detected") : (chart.diagnostics.contactReason ? qsTr("") + Texts.reasonLabel(chart.diagnostics.contactReason) : "—")
             ink: chart.diagnostics.contactValid ? chart.theme.good : chart.theme.secondary
         }
     }

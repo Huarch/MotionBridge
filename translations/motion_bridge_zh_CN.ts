@@ -27,7 +27,7 @@
     <message>
         <location filename="../src/app/device_router.cpp" line="164"/>
         <location filename="../src/app/device_router.cpp" line="312"/>
-        <source>Wi-Fi UDP armed: %1:%2 (device connection cannot be verified)</source>
+        <source>Wi-Fi UDP armed: %1:%2</source>
         <translation>Wi-Fi UDP 已启用：%1:%2</translation>
     </message>
     <message>
@@ -2169,6 +2169,10 @@
         <location filename="../qml/AxisWaveformChart.qml" line="195"/>
         <source>Rotation valid</source>
         <translation>旋转有效</translation>
+    </message>
+    <message>
+        <source>Contact detected</source>
+        <translation>已检测到接触</translation>
     </message>
     <message>
         <location filename="../qml/AxisWaveformChart.qml" line="195"/>

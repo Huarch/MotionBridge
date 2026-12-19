@@ -286,6 +286,7 @@ void MotionBridgeController::set_auto_check_updates(const bool enabled) {
 }
 
 void MotionBridgeController::refresh_translations() {
+    QMetaObject::invokeMethod(pipeline_, "refresh_translations", Qt::QueuedConnection);
     emit updateStatusChanged();
 }
 

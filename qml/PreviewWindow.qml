@@ -19,7 +19,9 @@ ApplicationWindow {
     property bool alwaysOnTop: false
     flags: Qt.Window
     onClosing: function(close) { close.accepted = false; root.hide() }
-    font.family: typeof languageController !== "undefined" && languageController.effectiveLanguage === "zh_CN" ? "Microsoft YaHei UI" : "Segoe UI Variable"
+    font.families: typeof languageController !== "undefined" && languageController.effectiveLanguage === "zh_CN"
+        ? ["Microsoft YaHei UI", "Segoe UI Variable"]
+        : ["Segoe UI Variable", "Microsoft YaHei UI"]
     font.pixelSize: 14
     function availableArea() {
         const area=controller.primary_screen_available_geometry()

@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property bool physicalVisible: mode !== "driven"
     readonly property bool drivenVisible: mode !== "standard"
     readonly property var drivenTargets: [{key:"",label:qsTr("Automatic lock")}].concat(status.drivenTargets || [])
-    readonly property var references: controller.referenceParticipants || [{key:"",label:qsTr("Automatic lock")}]
+    readonly property var references: [{key:"",label:qsTr("Automatic lock")}].concat((controller.referenceParticipants || []).filter(item => item && item.key))
     property bool advancedExpanded: false
     property bool responseExpanded: false
     property int responseAxis: 0
@@ -75,7 +75,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Current route") }
-        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight; text: Texts.modeLabel(root.status.mode)+(Texts.partLabel(root.status.part)?" · "+Texts.partLabel(root.status.part):"") }
+        WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight; text: qsTr("") + Texts.modeLabel(root.status.mode)+(Texts.partLabel(root.status.part)?" · "+Texts.partLabel(root.status.part):"") }
         WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: root.status.distanceCm!==undefined?Number(root.status.distanceCm).toFixed(1)+" cm":"" }
     }
     WorkbenchControls.Section {

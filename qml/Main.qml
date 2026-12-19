@@ -14,7 +14,9 @@ ApplicationWindow {
     visible: false; color: "transparent"
     title: qsTr("MotionBridge")
     flags: Qt.Window
-    font.family: languageController.effectiveLanguage === "zh_CN" ? "Microsoft YaHei UI" : "Segoe UI Variable"
+    font.families: languageController.effectiveLanguage === "zh_CN"
+        ? ["Microsoft YaHei UI", "Segoe UI Variable"]
+        : ["Segoe UI Variable", "Microsoft YaHei UI"]
     font.pixelSize: 14
     property int currentPage: 0
     property bool navigationExpanded: false
@@ -161,7 +163,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true; spacing: 16
                             WorkbenchControls.TextLabel { theme: palette; kind: "caption"; text: companion.streamConnected?(companion.actionName||qsTr("Game input online")):qsTr("Waiting for game input"); Layout.fillWidth: true; elide: Text.ElideRight }
-                            StatusText { visible: window.width>=720; caption: qsTr("Motion"); value: Texts.motionLabel(companion.motionState); accent: companion.motionState==="active"||companion.motionState==="holding"?palette.good:companion.motionState==="fault"?palette.danger:palette.muted }
+                            StatusText { visible: window.width>=720; caption: qsTr("Motion"); value: qsTr("") + Texts.motionLabel(companion.motionState); accent: companion.motionState==="active"||companion.motionState==="holding"?palette.good:companion.motionState==="fault"?palette.danger:palette.muted }
                             StatusText { caption: companion.outputMode==="none"?qsTr("Output"):companion.outputMode==="wifi"?"Wi-Fi":companion.outputMode==="usb"?"USB":"Intiface"; value: companion.armed?qsTr("Enabled"):companion.outputConnecting?qsTr("Connecting"):qsTr("Not enabled"); accent: companion.armed?palette.good:companion.outputConnecting?palette.warning:palette.muted }
                         }
                     }

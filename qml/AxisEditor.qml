@@ -14,7 +14,7 @@ WorkbenchControls.Section {
     readonly property var preference: controller.axisTravelPreferences[axisIndex] || ({})
     readonly property var status: controller.axisTravelStatuses[axisIndex] || ({})
     readonly property var axisNames: ["L0", "L1", "L2", "R0", "R1", "R2"]
-    readonly property var axisDescriptions: Texts.axisLabels()
+    readonly property var axisDescriptions: (qsTr(""), Texts.axisLabels())
     readonly property bool outputEnabled: settings.axisEnabled !== false
     readonly property real gain: controller.axisGains[axisIndex] ?? 1
     readonly property real minimum: controller.axisMinimums[axisIndex] ?? 0
