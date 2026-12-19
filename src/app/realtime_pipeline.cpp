@@ -55,7 +55,7 @@ RealtimePipeline::RealtimePipeline(QObject* parent) : QObject(parent) {
     // These objects perform all of their work on the realtime thread.  Make
     // them children of the pipeline before it is moved so that Qt migrates
     // their timers, sockets and file watcher with the pipeline as one unit.
-    input_ = new FallenDollInput(this);
+    input_ = new SkeletonStreamInput(this);
     device_ = new DeviceRouter(this);
     output_timer_ = new QTimer(this);
     output_timer_->setTimerType(Qt::PreciseTimer);
@@ -79,16 +79,16 @@ RealtimePipeline::RealtimePipeline(QObject* parent) : QObject(parent) {
 
 void RealtimePipeline::start() {
     clock_.start();
-    connect(input_, &FallenDollInput::development_capture_status, this, [this](const QString& status) {
+    connect(input_, &SkeletonStreamInput::development_capture_status, this, [this](const QString& status) {
         emit development_capture_changed(development_capture_enabled_, development_experiment_name_, status);
     });
     load_settings();
     // Signal processing also drives the axis cards and 3D preview. Keep it
     // live independently of whether hardware output is currently armed.
     output_processor_.arm(now());
-    connect(input_, &FallenDollInput::frame_ready, this, &RealtimePipeline::on_frame);
-    connect(input_, &FallenDollInput::connection_changed, this, [this](const bool connected, const QString&) { emit stream_status_changed(connected); });
-    connect(input_, &FallenDollInput::active_spool_path_changed, this, [this](const QString& path) {
+    connect(input_, &SkeletonStreamInput::frame_ready, this, &RealtimePipeline::on_frame);
+    connect(input_, &SkeletonStreamInput::connection_changed, this, [this](const bool connected, const QString&) { emit stream_status_changed(connected); });
+    connect(input_, &SkeletonStreamInput::active_spool_path_changed, this, [this](const QString& path) {
         spool_path_ = path;
         active_session_id_.clear();
         rate_window_start_.reset();

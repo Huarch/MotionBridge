@@ -82,8 +82,8 @@ if(MOTION_BRIDGE_BUILD_GUI)
         src/app/intiface_protocol.cpp
         src/app/obj_geometry.hpp
         src/app/obj_geometry.cpp
-        src/app/fallen_doll_input.cpp
-        src/app/fallen_doll_input.hpp
+        src/app/skeleton_stream_input.cpp
+        src/app/skeleton_stream_input.hpp
         src/app/device_router.cpp
     )
     if(WIN32)
@@ -174,10 +174,10 @@ if(MOTION_BRIDGE_BUILD_GUI)
     # Developer-only offline analysis. No DeviceRouter or hardware transport.
     add_executable(motion_capture_replay EXCLUDE_FROM_ALL
         tools/motion_capture_replay.cpp
-        src/app/fallen_doll_input.cpp src/app/fallen_doll_input.hpp)
+        src/app/skeleton_stream_input.cpp src/app/skeleton_stream_input.hpp)
     set_target_properties(motion_capture_replay PROPERTIES AUTOMOC ON)
     target_include_directories(motion_capture_replay PRIVATE include src/app)
-    target_link_libraries(motion_capture_replay PRIVATE motion_bridge_core Qt6::Core)
+    target_link_libraries(motion_capture_replay PRIVATE motion_bridge_core Qt6::Core Qt6::Network)
     if(MOTION_BRIDGE_BUILD_TESTS)
         add_executable(development_capture_tests tests/development_capture_tests.cpp)
         target_include_directories(development_capture_tests PRIVATE src/app)
@@ -224,8 +224,8 @@ if(MOTION_BRIDGE_BUILD_GUI)
             tests/realtime_pipeline_routing_tests.cpp
             src/app/realtime_pipeline.hpp
             src/app/realtime_pipeline.cpp
-            src/app/fallen_doll_input.hpp
-            src/app/fallen_doll_input.cpp
+            src/app/skeleton_stream_input.hpp
+            src/app/skeleton_stream_input.cpp
             src/app/device_router.hpp
             src/app/device_router.cpp
             src/app/intiface_protocol.hpp
@@ -241,11 +241,11 @@ if(MOTION_BRIDGE_BUILD_GUI)
         list(APPEND MOTION_BRIDGE_TEST_NAMES realtime_pipeline_routing_tests)
         add_executable(input_protocol_tests
             tests/input_protocol_tests.cpp
-            src/app/fallen_doll_input.hpp
-            src/app/fallen_doll_input.cpp
+            src/app/skeleton_stream_input.hpp
+            src/app/skeleton_stream_input.cpp
         )
         target_include_directories(input_protocol_tests PRIVATE include src/app)
-        target_link_libraries(input_protocol_tests PRIVATE motion_bridge_core Qt6::Core)
+        target_link_libraries(input_protocol_tests PRIVATE motion_bridge_core Qt6::Core Qt6::Network)
         target_compile_definitions(input_protocol_tests PRIVATE
             MOTION_BRIDGE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
         add_test(NAME input_protocol_tests COMMAND input_protocol_tests)

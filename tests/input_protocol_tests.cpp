@@ -1,4 +1,4 @@
-#include "fallen_doll_input.hpp"
+#include "skeleton_stream_input.hpp"
 #include "motion_bridge/motion_engine.hpp"
 #include "motion_bridge/contact_router.hpp"
 
@@ -43,7 +43,7 @@ QList<QByteArray> lines(const QString& path) {
 class Reader {
 public:
     QTemporaryDir directory;
-    FallenDollInput input;
+    SkeletonStreamInput input;
     std::vector<MotionFrame> frames;
     QString detail;
     QString path;
@@ -54,9 +54,9 @@ public:
         QFile file(path);
         require(file.open(QIODevice::WriteOnly), "Cannot create spool");
         file.close();
-        QObject::connect(&input, &FallenDollInput::frame_ready, &input,
+        QObject::connect(&input, &SkeletonStreamInput::frame_ready, &input,
             [this](MotionFrame frame) { frames.push_back(std::move(frame)); });
-        QObject::connect(&input, &FallenDollInput::connection_changed, &input,
+        QObject::connect(&input, &SkeletonStreamInput::connection_changed, &input,
             [this](bool, const QString& value) { detail = value; });
         input.set_spool_path(path);
         input.start();

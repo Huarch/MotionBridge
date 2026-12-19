@@ -1,5 +1,5 @@
 #include "device_router.hpp"
-#include "fallen_doll_input.hpp"
+#include "skeleton_stream_input.hpp"
 #include "motion_bridge_settings.hpp"
 #include "realtime_pipeline.hpp"
 
@@ -241,7 +241,7 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
     older.close();
-    FallenDollInput discovery_input;
+    SkeletonStreamInput discovery_input;
     discovery_input.set_spool_path(older_path);
     discovery_input.set_discovery_root(discovery_root.path());
     discovery_input.set_auto_discovery(true);

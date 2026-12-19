@@ -8,6 +8,8 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QObject>
 #include <QTimer>
 
@@ -17,12 +19,13 @@
 #include <vector>
 #include <optional>
 
-class FallenDollInput final : public QObject {
+class SkeletonStreamInput final : public QObject {
     Q_OBJECT
 
 public:
-    explicit FallenDollInput(QObject* parent = nullptr);
+    explicit SkeletonStreamInput(QObject* parent = nullptr);
 
+    void set_pipe_name(const QString& name);
     void set_spool_path(const QString& path);
     void set_discovery_root(const QString& path);
     void set_auto_discovery(bool enabled);
@@ -44,9 +47,13 @@ private slots:
     void read_appended();
     void emit_pending_frame();
     void discover_streams();
+    void accept_pipe_client();
+    void read_pipe_data();
+    void handle_pipe_disconnected();
 
 private:
     DevelopmentCapture capture_;
+    void start_pipe_server();
     void watch_current_path();
     void consume_line(const QByteArray& line);
     void consume_motion_frame(const QJsonObject& packet);
@@ -58,6 +65,11 @@ private:
 
     QFileSystemWatcher* watcher_{};
     QFile* stream_file_{};
+    QLocalServer* pipe_server_{};
+    QLocalSocket* pipe_client_{};
+    QString pipe_name_{QStringLiteral("MotionBridge.SkeletonStream.v1")};
+    QByteArray pipe_partial_line_;
+    bool pipe_discarding_oversized_line_{};
     // QFileSystemWatcher is a prompt wake-up hint. The low-cost polling timer is
     // the reliable path because UE4SS can keep an append-only file open and some
     // Windows file-system notifications are coalesced during scene transitions.

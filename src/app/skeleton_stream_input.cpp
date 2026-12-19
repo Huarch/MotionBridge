@@ -1,4 +1,4 @@
-#include "fallen_doll_input.hpp"
+#include "skeleton_stream_input.hpp"
 
 #include <QDateTime>
 #include <QDir>
@@ -577,9 +577,10 @@ QString validate_public_packet(const QJsonObject& packet) {
 
 } // namespace
 
-FallenDollInput::FallenDollInput(QObject* parent) : QObject(parent) {
+SkeletonStreamInput::SkeletonStreamInput(QObject* parent) : QObject(parent) {
     watcher_ = new QFileSystemWatcher(this);
     stream_file_ = new QFile(this);
+    pipe_server_ = new QLocalServer(this);
     poll_timer_ = new QTimer(this);
     poll_timer_->setInterval(20);
     coalesce_timer_ = new QTimer(this);
@@ -587,14 +588,100 @@ FallenDollInput::FallenDollInput(QObject* parent) : QObject(parent) {
     coalesce_timer_->setInterval(1);
     discovery_timer_ = new QTimer(this);
     discovery_timer_->setInterval(kDiscoveryIntervalMs);
-    connect(watcher_, &QFileSystemWatcher::fileChanged, this, &FallenDollInput::read_appended);
-    connect(watcher_, &QFileSystemWatcher::directoryChanged, this, &FallenDollInput::read_appended);
-    connect(poll_timer_, &QTimer::timeout, this, &FallenDollInput::read_appended);
-    connect(coalesce_timer_, &QTimer::timeout, this, &FallenDollInput::emit_pending_frame);
-    connect(discovery_timer_, &QTimer::timeout, this, &FallenDollInput::discover_streams);
+    connect(watcher_, &QFileSystemWatcher::fileChanged, this, &SkeletonStreamInput::read_appended);
+    connect(watcher_, &QFileSystemWatcher::directoryChanged, this, &SkeletonStreamInput::read_appended);
+    connect(poll_timer_, &QTimer::timeout, this, &SkeletonStreamInput::read_appended);
+    connect(coalesce_timer_, &QTimer::timeout, this, &SkeletonStreamInput::emit_pending_frame);
+    connect(discovery_timer_, &QTimer::timeout, this, &SkeletonStreamInput::discover_streams);
+    connect(pipe_server_, &QLocalServer::newConnection, this, &SkeletonStreamInput::accept_pipe_client);
 }
 
-void FallenDollInput::set_spool_path(const QString& path) {
+void SkeletonStreamInput::set_pipe_name(const QString& name) {
+    const auto trimmed = name.trimmed();
+    if (pipe_name_ == trimmed) return;
+    pipe_name_ = trimmed;
+    if (pipe_client_ != nullptr) {
+        pipe_client_->disconnect(this);
+        pipe_client_->close();
+        pipe_client_->deleteLater();
+        pipe_client_ = nullptr;
+    }
+    if (pipe_server_->isListening()) {
+        pipe_server_->close();
+        start_pipe_server();
+    }
+}
+
+void SkeletonStreamInput::start_pipe_server() {
+    if (pipe_name_.isEmpty() || pipe_server_->isListening()) return;
+    QLocalServer::removeServer(pipe_name_);
+    pipe_server_->listen(pipe_name_);
+}
+
+void SkeletonStreamInput::accept_pipe_client() {
+    while (pipe_server_->hasPendingConnections()) {
+        auto* client = pipe_server_->nextPendingConnection();
+        if (client == nullptr) continue;
+        if (pipe_client_ != nullptr) {
+            pipe_client_->disconnect(this);
+            pipe_client_->close();
+            pipe_client_->deleteLater();
+        }
+        pipe_client_ = client;
+        pipe_partial_line_.clear();
+        pipe_discarding_oversized_line_ = false;
+        reset_pending_frame();
+        connect(pipe_client_, &QLocalSocket::readyRead, this, &SkeletonStreamInput::read_pipe_data);
+        connect(pipe_client_, &QLocalSocket::disconnected, this, &SkeletonStreamInput::handle_pipe_disconnected);
+        if (pipe_client_->bytesAvailable() > 0) read_pipe_data();
+    }
+}
+
+void SkeletonStreamInput::read_pipe_data() {
+    if (pipe_client_ == nullptr) return;
+    const auto chunk = pipe_client_->readAll();
+    if (chunk.isEmpty()) return;
+    qsizetype cursor = 0;
+    while (cursor < chunk.size()) {
+        const auto newline = chunk.indexOf('\n', cursor);
+        if (newline < 0) {
+            const auto remaining = chunk.size() - cursor;
+            if (!pipe_discarding_oversized_line_) {
+                if (pipe_partial_line_.size() + remaining > kMaximumLineBytes) {
+                    pipe_partial_line_.clear();
+                    pipe_discarding_oversized_line_ = true;
+                } else {
+                    pipe_partial_line_.append(chunk.constData() + cursor, remaining);
+                }
+            }
+            break;
+        }
+        const auto segment_len = newline - cursor;
+        if (pipe_discarding_oversized_line_) {
+            pipe_discarding_oversized_line_ = false;
+        } else if (pipe_partial_line_.size() + segment_len <= kMaximumLineBytes) {
+            pipe_partial_line_.append(chunk.constData() + cursor, segment_len);
+            consume_line(pipe_partial_line_);
+            pipe_partial_line_.clear();
+        } else {
+            pipe_partial_line_.clear();
+        }
+        cursor = newline + 1;
+    }
+    publish_freshness();
+}
+
+void SkeletonStreamInput::handle_pipe_disconnected() {
+    if (pipe_client_ == nullptr) return;
+    pipe_client_->deleteLater();
+    pipe_client_ = nullptr;
+    pipe_partial_line_.clear();
+    pipe_discarding_oversized_line_ = false;
+    reset_pending_frame();
+    publish_freshness();
+}
+
+void SkeletonStreamInput::set_spool_path(const QString& path) {
     if (spool_path_ == path) return;
     if (!watcher_->files().isEmpty()) watcher_->removePaths(watcher_->files());
     if (!watcher_->directories().isEmpty()) watcher_->removePaths(watcher_->directories());
@@ -617,14 +704,14 @@ void FallenDollInput::set_spool_path(const QString& path) {
     emit active_spool_path_changed(spool_path_);
 }
 
-void FallenDollInput::set_discovery_root(const QString& path) {
+void SkeletonStreamInput::set_discovery_root(const QString& path) {
     const auto normalized = QDir::cleanPath(path);
     if (discovery_root_ == normalized) return;
     discovery_root_ = normalized;
     discover_streams();
 }
 
-void FallenDollInput::set_auto_discovery(const bool enabled) {
+void SkeletonStreamInput::set_auto_discovery(const bool enabled) {
     if (auto_discovery_ == enabled) return;
     auto_discovery_ = enabled;
     if (auto_discovery_) {
@@ -635,9 +722,10 @@ void FallenDollInput::set_auto_discovery(const bool enabled) {
     }
 }
 
-QString FallenDollInput::spool_path() const { return spool_path_; }
+QString SkeletonStreamInput::spool_path() const { return spool_path_; }
 
-void FallenDollInput::start() {
+void SkeletonStreamInput::start() {
+    start_pipe_server();
     if (auto_discovery_) {
         discover_streams();
         if (!discovery_timer_->isActive()) discovery_timer_->start();
@@ -658,7 +746,7 @@ void FallenDollInput::start() {
     if (!poll_timer_->isActive()) poll_timer_->start();
 }
 
-void FallenDollInput::discover_streams() {
+void SkeletonStreamInput::discover_streams() {
     if (!auto_discovery_ || discovery_root_.isEmpty()) return;
     const QDir root(discovery_root_);
     if (!root.exists()) return;
@@ -696,7 +784,7 @@ void FallenDollInput::discover_streams() {
     }
 }
 
-void FallenDollInput::watch_current_path() {
+void SkeletonStreamInput::watch_current_path() {
     if (spool_path_.isEmpty()) return;
     const QFileInfo info(spool_path_);
     const auto directory = info.absolutePath();
@@ -704,7 +792,11 @@ void FallenDollInput::watch_current_path() {
     if (info.exists() && !watcher_->files().contains(spool_path_)) watcher_->addPath(spool_path_);
 }
 
-void FallenDollInput::read_appended() {
+void SkeletonStreamInput::read_appended() {
+    if (pipe_client_ != nullptr && pipe_client_->state() == QLocalSocket::ConnectedState) {
+        publish_freshness();
+        return;
+    }
     watch_current_path();
     if (!QFileInfo::exists(spool_path_)) {
         if (stream_file_->isOpen()) stream_file_->close();
@@ -770,14 +862,14 @@ void FallenDollInput::read_appended() {
     publish_freshness();
 }
 
-void FallenDollInput::set_reference_participant(const QString& reference) {
+void SkeletonStreamInput::set_reference_participant(const QString& reference) {
     const auto next_reference = reference.trimmed().toStdString();
     if (preferred_reference_participant_ == next_reference) return;
     preferred_reference_participant_ = next_reference;
     target_selector_.reset();
 }
 
-void FallenDollInput::record_valid_frame(const MotionFrame& frame) {
+void SkeletonStreamInput::record_valid_frame(const MotionFrame& frame) {
     validation_error_.clear();
     valid_frame_timer_.restart();
     valid_frame_seen_ = true;
@@ -790,7 +882,7 @@ void FallenDollInput::record_valid_frame(const MotionFrame& frame) {
     publish_connection(true, last_frame_detail_);
 }
 
-void FallenDollInput::publish_freshness() {
+void SkeletonStreamInput::publish_freshness() {
     if (!validation_error_.isEmpty()) {
         publish_connection(false, validation_error_);
         return;
@@ -801,7 +893,7 @@ void FallenDollInput::publish_freshness() {
                                    : tr("Waiting for fresh motion frames"));
 }
 
-void FallenDollInput::publish_connection(const bool connected, const QString& detail) {
+void SkeletonStreamInput::publish_connection(const bool connected, const QString& detail) {
     if (connection_known_ && connected_ == connected && connection_detail_ == detail) return;
     connection_known_ = true;
     connected_ = connected;
@@ -809,7 +901,7 @@ void FallenDollInput::publish_connection(const bool connected, const QString& de
     emit connection_changed(connected, detail);
 }
 
-void FallenDollInput::consume_line(const QByteArray& line) {
+void SkeletonStreamInput::consume_line(const QByteArray& line) {
     const auto document = QJsonDocument::fromJson(line);
     if (!document.isObject()) return;
     const auto packet = document.object();
@@ -967,7 +1059,7 @@ void FallenDollInput::consume_line(const QByteArray& line) {
     if (!pending_explicit_boundary_ && !coalesce_timer_->isActive()) coalesce_timer_->start();
 }
 
-void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
+void SkeletonStreamInput::consume_frame_end(const QJsonObject& packet) {
     if (!valid_capture_timing(packet)) { reset_pending_frame(); return; }
     if(packet.contains("contactSelection")&&packet.value("contactSelection").toString()!=u"all") {reset_pending_frame();return;}
     const auto session = packet.value("sessionId").toString();
@@ -1029,7 +1121,7 @@ void FallenDollInput::consume_frame_end(const QJsonObject& packet) {
     emit_pending_frame();
 }
 
-void FallenDollInput::reset_pending_frame() {
+void SkeletonStreamInput::reset_pending_frame() {
     coalesce_timer_->stop();
     pending_frame_ = {};
     pending_timestamp_ = -1;
@@ -1046,7 +1138,7 @@ void FallenDollInput::reset_pending_frame() {
     pending_target_bones_by_slot_.clear();
 }
 
-void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
+void SkeletonStreamInput::consume_motion_frame(const QJsonObject& packet) {
     // The public adapter protocol is deliberately accepted by the same spool
     // reader as Fallen Doll's compact stream. An external game only needs to
     // append one complete motion-frame/v1 JSON object per line; no DLL loading
@@ -1181,7 +1273,7 @@ void FallenDollInput::consume_motion_frame(const QJsonObject& packet) {
     emit frame_ready(std::move(frame));
 }
 
-void FallenDollInput::emit_pending_frame() {
+void SkeletonStreamInput::emit_pending_frame() {
     if (pending_timestamp_ < 0) return;
     if (pending_frame_.participants.empty()) {
         reset_pending_frame();

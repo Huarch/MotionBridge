@@ -1,6 +1,6 @@
 // Feed archived wire packets through the production parser/router/engine.
 // This executable intentionally has no GUI, implicit settings or device transport.
-#include "fallen_doll_input.hpp"
+#include "skeleton_stream_input.hpp"
 #include "pipeline_settings.hpp"
 #include "motion_bridge/tcode.hpp"
 #include <QCoreApplication>
@@ -123,13 +123,13 @@ int main(int argc, char** argv) {
     QFile wire(temporary.filePath("replay.ndjson"));
     if (!wire.open(QIODevice::WriteOnly)) return 2;
     wire.close();
-    FallenDollInput input;
+    SkeletonStreamInput input;
     input.set_auto_discovery(false);
     input.set_spool_path(wire.fileName());
     if (options.isSet("archive-root")) input.set_development_capture(true, options.value("name"), options.value("archive-root"), {});
     Summary summary;
     std::optional<std::chrono::microseconds> previous_time;
-    QObject::connect(&input, &FallenDollInput::frame_ready, [&](MotionFrame frame) {
+    QObject::connect(&input, &SkeletonStreamInput::frame_ready, [&](MotionFrame frame) {
         // An empty waiting frame must not undo a slot resolution: changing the
         // reference clears the engine's hold/return history.
         if (frame.action_active) {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "device_router.hpp"
-#include "fallen_doll_input.hpp"
+#include "skeleton_stream_input.hpp"
 #include "motion_bridge/motion_engine.hpp"
 #include "motion_bridge/motion_timeline.hpp"
 #include "motion_bridge/output_signal_processor.hpp"
@@ -118,7 +118,7 @@ private:
     motion_bridge::ContactRouter contact_router_;
     motion_bridge::MotionTimeline timeline_;
     motion_bridge::OutputSignalProcessor output_processor_;
-    FallenDollInput* input_{};
+    SkeletonStreamInput* input_{};
     DeviceRouter* device_{};
     QElapsedTimer clock_;
     QTimer* output_timer_{};
