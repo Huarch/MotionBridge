@@ -47,4 +47,5 @@ private:
     bool refresh_after_frame_ = false;
     bool rebind_on_activate_ = false;
     QTimer refresh_timer_;
+    QTimer settle_timer_;
 };

@@ -16,6 +16,12 @@ WindowMaterial::WindowMaterial(QObject* parent) : QObject(parent) {
     refresh_timer_.setSingleShot(true);
     refresh_timer_.setInterval(0);
     connect(&refresh_timer_, &QTimer::timeout, this, &WindowMaterial::refresh);
+    settle_timer_.setSingleShot(true);
+    settle_timer_.setInterval(150);
+    connect(&settle_timer_, &QTimer::timeout, this, [this] {
+        rebind_backdrop_ = true;
+        refresh();
+    });
     QCoreApplication::instance()->installNativeEventFilter(this);
 }
 
@@ -35,6 +41,7 @@ void WindowMaterial::set_target(QWindow* window) {
     refresh_after_frame_ = true;
     rebind_on_activate_ = true;
     refresh_timer_.stop();
+    settle_timer_.stop();
     update_state(false, false);
     if (target_) {
         target_->installEventFilter(this);
@@ -45,12 +52,14 @@ void WindowMaterial::set_target(QWindow* window) {
             connect(quick, &QQuickWindow::sceneGraphInitialized, this,
                     &WindowMaterial::schedule_rebind, Qt::QueuedConnection);
             connect(quick, &QQuickWindow::frameSwapped, this, [this] {
-                // A reopen can reset composition after the Show event. Rebind
-                // once after its first rendered frame, never on every frame.
+                // A cold start or reopen can reset DWM composition after Show
+                // and fitToScreen/WM_SIZE. Rebind once after the first rendered
+                // frame and schedule one settle pass after DWM attaches the swapchain.
                 if (!refresh_after_frame_) return;
                 refresh_after_frame_ = false;
                 rebind_backdrop_ = true;
                 schedule_refresh();
+                settle_timer_.start();
             }, Qt::QueuedConnection);
         }
     }
@@ -127,6 +136,7 @@ void WindowMaterial::refresh() {
             DwmExtendFrameIntoClientArea(hwnd, &frame);
             owns_frame_ = false;
         }
+        DwmFlush();
     }
     const BOOL dark = dark_ ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(20), &dark, sizeof(dark));
@@ -161,6 +171,7 @@ void WindowMaterial::refresh() {
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                      SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
                      | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) quick->update();
     }
     update_state(applied && frame_applied, allowed);
     rebind_backdrop_ = false;
@@ -177,6 +188,7 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
             rebind_backdrop_ = true;
             refresh_after_frame_ = false;
             refresh_timer_.stop();
+            settle_timer_.stop();
             update_state(false, false);
         } else {
             schedule_rebind();
@@ -205,6 +217,7 @@ bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qi
             || (msg->message == WM_ACTIVATE && LOWORD(msg->wParam) != WA_INACTIVE)
             || msg->message == WM_DWMNCRENDERINGCHANGED);
         if (own_window && ((msg->message == WM_SHOWWINDOW && msg->wParam)
+                           || (msg->message == WM_SIZE && msg->wParam != SIZE_MINIMIZED)
                            || msg->message == WM_DWMNCRENDERINGCHANGED)) {
             rebind_backdrop_ = true;
         } else if (own_window && msg->message == WM_ACTIVATE
