@@ -7,8 +7,7 @@ import "WorkbenchText.js" as Texts
 ColumnLayout {
     id: root
     required property var controller
-    property bool darkTheme: true
-    property var theme: localTheme
+    required property var theme
     property string title: qsTr("Driving strategy")
     readonly property var config: controller.contactRouting || ({})
     readonly property var status: controller.contactRoutingStatus || ({})
@@ -22,7 +21,6 @@ ColumnLayout {
     property int responseAxis: 0
     readonly property int formColumns: width >= 560 ? 2 : 1
     spacing: 8
-    WorkbenchTheme { id: localTheme; dark: root.darkTheme }
     function update(key,value) {
         if (typeof value === "number" && !Number.isFinite(value)) return
         let changes={};changes[key]=value;controller.set_contact_routing(changes)

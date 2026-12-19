@@ -9,11 +9,7 @@ ScrollView {
     id: root
     required property var theme
     required property var controller
-    property bool showHeading: true
-    signal sourceRequested()
-    signal axesRequested()
     signal deviceRequested()
-    signal previewRequested()
     readonly property var route: controller.contactRoutingStatus || ({})
     readonly property var names: ["L0","L1","L2","R0","R1","R2"]
     readonly property var descriptions: Texts.axisLabels()
@@ -26,7 +22,6 @@ ScrollView {
     ScrollBar.vertical: AppScrollBar { id: pageScrollBar; darkTheme: root.theme.dark }
     ColumnLayout {
         width: root.availableWidth - (pageScrollBar.visible ? 10 : 0); spacing: 16
-        WorkbenchControls.TextLabel { visible: root.showHeading; theme: root.theme; kind: "title"; text: qsTr("Overview") }
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true; glyph: "device"
             title: qsTr("Device output")

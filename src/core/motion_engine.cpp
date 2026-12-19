@@ -625,11 +625,6 @@ double MotionEngine::contact_distance(const ContactTargetGeometry& target,
     return contact_projection(target,reference_origin,reference_axis,reference_length).distance;
 }
 
-Vec3 MotionEngine::contact_point(const ContactTargetGeometry& target,
-    Vec3 reference_origin, Vec3 reference_axis, double reference_length) {
-    return contact_projection(target,reference_origin,reference_axis,reference_length).point;
-}
-
 std::optional<ContactReferenceBasis> MotionEngine::reference_basis(
     const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config,
     const ReferenceContactFrame* spec) {
@@ -962,7 +957,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         const auto statuses = enhance_axes(raw, frame, binding, learning_time, weight, window, source[0] * length);
         const auto phase = stroke_phase_tracker_.update(source[0], frame);
         return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw,
-            tune(raw, frame.active_axes, orientation_.binding), statuses, {true,false,"driven",length,0,0,0,0,0,0,"driven",true},
+            tune(raw, frame.active_axes, orientation_.binding), statuses, {true,false,"driven",length,0,0,0,0,0,"driven",true},
             frame.action_id,frame.action_category,frame.action_phase,phase};
     }
     if (frame.target_selection_required && frame.target_participant_key.empty()) return std::nullopt;
@@ -1124,7 +1119,7 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         learning_time, frame.nominal_interval_us.value_or(20000)) : raw;
     return EngineSnapshot{frame.sequence, frame.monotonic_time, MotionState::Active, raw, tune(intent, frame.active_axes, binding_key), travel_statuses,
         {true, contact_valid, !rotation_valid ? (vaginal_contact ? "vaginal_orientation_unavailable" : "contact_orientation_unavailable")
-                : contact_valid ? "ok" : "outside_contact_radius", length, position->radius, axial, position->radial_distance, twist, roll, pitch,
+                : contact_valid ? "ok" : "outside_contact_radius", length, axial, position->radial_distance, twist, roll, pitch,
             vaginal_contact ? "vaginal_contact_frame"
                 : entrance_contact ? (frame.target_frame->contact_semantic == "anal_origin" ? "anal_contact_frame" : "mouth_contact_frame")
                 : model == ContactModel::Hand ? "hand_contact_frame"

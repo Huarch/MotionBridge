@@ -267,7 +267,6 @@ struct ContactStatus {
     bool contact_valid{};
     std::string reason{"missing_input"};
     double reference_length{};
-    double reference_radius{};
     double axial_meters{};
     double radial_meters{};
     double twist_degrees{};

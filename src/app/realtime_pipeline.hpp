@@ -57,7 +57,6 @@ public slots:
     void set_axis_smart_limit_target(int axis, double value);
     void set_axis_smart_limit_curve(int axis, double lower_input, double lower_factor,
                                     double upper_input, double upper_factor);
-    void set_stream_path(const QString& path);
     void set_development_capture(bool enabled, const QString& name);
     void set_theme(const QString& theme);
     void set_reference_participant(const QString& reference);
@@ -66,12 +65,11 @@ public slots:
 signals:
     void development_capture_changed(bool enabled, const QString& name, const QString& status);
     void runtime_diagnostics_changed(const QVariantMap& diagnostics);
-    void snapshot_ready(const QString& state, const QString& action, const QString& reference_plane,
-                        const QVariantList& raw, const QVariantList& smart_limit_inputs,
+    void snapshot_ready(const QString& state, const QString& action,
+                        const QVariantList& raw,
                         const QVariantList& device, const QVariantList& preferred_travel_statuses);
-    void stream_status_changed(bool connected, const QString& text);
+    void stream_status_changed(bool connected);
     void output_status_changed(const QString& text, bool armed, bool connecting, const QString& mode);
-    void spool_path_changed(const QString& path);
     void connection_settings_changed(const QString& usb_port, const QString& wifi_host, int wifi_port,
                                      const QString& intiface_url, bool auto_reconnect);
     void axis_gains_changed(const QVariantList& gains);
@@ -146,7 +144,6 @@ private:
     QString theme_{"dark"};
     bool development_capture_enabled_{};
     QString development_experiment_name_;
-    QString reference_plane_label_;
     QVariantList reference_participants_;
     QString participant_cache_action_id_;
     std::vector<std::string> current_reference_keys_;

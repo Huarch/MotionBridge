@@ -8,7 +8,6 @@ QtObject {
     property Item acrylicSource: null
     readonly property color background: dark ? "#202020" : "#F3F3F3"
     readonly property color windowSurface: materialsActive && !solidPanels ? (dark ? "#18202020" : "#1AFFFFFF") : background
-    readonly property color contentSurface: "transparent"
     readonly property color cardBorder: dark ? "#0CFFFFFF" : "#0D000000"
     readonly property color paper: solidPanels ? (dark ? "#2B2B2B" : "#FFFFFF") : dark ? "#0DFFFFFF" : "#A6FFFFFF"
     readonly property color field: solidPanels ? (dark ? "#353535" : "#F9F9F9") : dark ? "#12FFFFFF" : "#B3FFFFFF"

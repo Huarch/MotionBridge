@@ -173,7 +173,7 @@ bool reconnect_soft_start_test() {
     auto frame = test_pose();
     double preview = 0;
     QObject::connect(&pipeline, &RealtimePipeline::snapshot_ready,
-        [&](const QString&, const QString&, const QString&, const QVariantList&, const QVariantList&,
+        [&](const QString&, const QString&, const QVariantList&,
             const QVariantList& device, const QVariantList&) { preview = device.at(0).toDouble(); });
     const auto tick = [&] {
         ++frame.sequence;

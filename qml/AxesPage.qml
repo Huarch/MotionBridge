@@ -9,7 +9,6 @@ Item {
     id: root
     required property var theme
     required property var controller
-    property bool showHeading: true
     property int selectedAxis: 0
     readonly property var names: ["L0","L1","L2","R0","R1","R2"]
     readonly property var descriptions: Texts.axisLabels()
@@ -17,7 +16,6 @@ Item {
     clip: true
     ColumnLayout {
         anchors.fill: parent; spacing: 16
-        WorkbenchControls.TextLabel { visible: root.showHeading; theme: root.theme; kind: "title"; text: qsTr("Axis tuning") }
         GridLayout {
             Layout.fillWidth: true
             columns: width < 540 ? 3 : 6

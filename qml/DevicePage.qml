@@ -8,7 +8,6 @@ ScrollView {
     id: root
     required property var theme
     required property var controller
-    property bool showHeading: true
     property bool advancedExpanded: false
     readonly property string mode: controller.outputMode
     readonly property int formColumns: availableWidth >= 560 ? 2 : 1
@@ -17,7 +16,6 @@ ScrollView {
     ScrollBar.vertical: AppScrollBar { id: pageScrollBar; darkTheme: root.theme.dark }
     ColumnLayout {
         width: root.availableWidth - (pageScrollBar.visible ? 10 : 0); spacing: 20
-        WorkbenchControls.TextLabel { visible: root.showHeading; theme: root.theme; kind: "title"; text: qsTr("Device connection") }
         WorkbenchControls.Section {
             Layout.fillWidth: true; theme: root.theme
             contentItem: ColumnLayout {

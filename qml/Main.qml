@@ -160,10 +160,10 @@ ApplicationWindow {
                             StackLayout {
                                 objectName: "workbenchPages"
                                 anchors.fill: parent; currentIndex: window.currentPage
-                                RuntimePage { objectName: "overviewPage"; theme: palette; controller: companion; showHeading: false; onSourceRequested: window.navigate(1); onAxesRequested: window.navigate(2); onDeviceRequested: window.navigate(3); onPreviewRequested: preview.toggle() }
-                                SourcePage { objectName: "sourcePage"; theme: palette; controller: companion; showHeading: false }
-                                AxesPage { objectName: "axesPage"; theme: palette; controller: companion; showHeading: false }
-                                DevicePage { objectName: "devicePage"; theme: palette; controller: companion; showHeading: false }
+                                RuntimePage { objectName: "overviewPage"; theme: palette; controller: companion; onDeviceRequested: window.navigate(3) }
+                                SourcePage { objectName: "sourcePage"; theme: palette; controller: companion }
+                                AxesPage { objectName: "axesPage"; theme: palette; controller: companion }
+                                DevicePage { objectName: "devicePage"; theme: palette; controller: companion }
                                 SettingsPage { objectName: "settingsPage"; theme: palette; controller: companion; languages: languageController; materialAvailable: windowMaterial.active }
                             }
                         }

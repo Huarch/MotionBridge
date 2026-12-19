@@ -29,7 +29,6 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
     const auto material = ui_settings.value("ui/windowMaterial", "acrylic").toString();
     if (material == "acrylic" || material == "mica" || material == "none") window_material_ = material;
     display_scale_percent_ = normalize_ui_scale_percent(ui_settings.value("ui/displayScalePercent", 0).toInt());
-    startup_display_scale_percent_ = display_scale_percent_;
     pipeline_->moveToThread(&realtime_thread_);
     connect(pipeline_, &RealtimePipeline::development_capture_changed, this,
         [this](bool enabled, const QString& name, const QString& status) {
@@ -41,18 +40,17 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
         runtime_diagnostics_ = values;
         emit runtimeDiagnosticsChanged();
     });
-    connect(pipeline_, &RealtimePipeline::snapshot_ready, this, [this](const QString& state, const QString& action, const QString& reference_plane, const QVariantList& raw, const QVariantList& smart_limit_inputs, const QVariantList& device, const QVariantList& preferred_travel_statuses) {
-        motion_state_ = state; action_name_ = action; reference_plane_ = reference_plane; raw_axes_ = raw; smart_limit_input_axes_ = smart_limit_inputs; device_axes_ = device;
+    connect(pipeline_, &RealtimePipeline::snapshot_ready, this, [this](const QString& state, const QString& action, const QVariantList& raw, const QVariantList& device, const QVariantList& preferred_travel_statuses) {
+        motion_state_ = state; action_name_ = action; raw_axes_ = raw; device_axes_ = device;
         axis_travel_statuses_ = preferred_travel_statuses;
         emit snapshotChanged();
     });
-    connect(pipeline_, &RealtimePipeline::stream_status_changed, this, [this](const bool connected, const QString& status) {
-        stream_connected_ = connected; stream_status_ = status; emit statusChanged();
+    connect(pipeline_, &RealtimePipeline::stream_status_changed, this, [this](const bool connected) {
+        stream_connected_ = connected; emit statusChanged();
     });
     connect(pipeline_, &RealtimePipeline::output_status_changed, this, [this](const QString& status, const bool armed, const bool connecting, const QString& mode) {
         output_status_ = status; armed_ = armed; output_connecting_ = connecting; output_mode_ = mode; emit statusChanged();
     });
-    connect(pipeline_, &RealtimePipeline::spool_path_changed, this, [this](const QString& path) { spool_path_ = path; emit statusChanged(); });
     connect(pipeline_, &RealtimePipeline::connection_settings_changed, this, [this](const QString& usb_port, const QString& wifi_host, const int wifi_port, const QString& intiface_url, const bool auto_reconnect) {
         usb_port_ = usb_port; wifi_host_ = wifi_host; wifi_port_ = wifi_port; intiface_url_ = intiface_url; auto_reconnect_ = auto_reconnect; emit settingsChanged();
     });
@@ -116,19 +114,15 @@ MotionBridgeController::~MotionBridgeController() {
     }
 }
 
-QString MotionBridgeController::stream_status() const { return stream_status_; }
 bool MotionBridgeController::stream_connected() const { return stream_connected_; }
 QString MotionBridgeController::output_status() const { return output_status_; }
 QString MotionBridgeController::motion_state() const { return motion_state_; }
 QString MotionBridgeController::action_name() const { return action_name_; }
-QString MotionBridgeController::reference_plane() const { return reference_plane_; }
 QVariantList MotionBridgeController::raw_axes() const { return raw_axes_; }
-QVariantList MotionBridgeController::smart_limit_input_axes() const { return smart_limit_input_axes_; }
 QVariantList MotionBridgeController::device_axes() const { return device_axes_; }
 bool MotionBridgeController::armed() const { return armed_; }
 bool MotionBridgeController::output_connecting() const { return output_connecting_; }
 QString MotionBridgeController::output_mode() const { return output_mode_; }
-QString MotionBridgeController::spool_path() const { return spool_path_; }
 QString MotionBridgeController::usb_port() const { return usb_port_; }
 QString MotionBridgeController::wifi_host() const { return wifi_host_; }
 int MotionBridgeController::wifi_port() const { return wifi_port_; }
@@ -152,11 +146,9 @@ QString MotionBridgeController::reference_participant() const { return reference
 QStringList MotionBridgeController::usb_ports() const { return usb_ports_; }
 QString MotionBridgeController::theme() const { return theme_; }
 int MotionBridgeController::display_scale_percent() const { return display_scale_percent_; }
-bool MotionBridgeController::display_scale_restart_required() const { return display_scale_percent_ != startup_display_scale_percent_; }
 QString MotionBridgeController::application_version() const { return QStringLiteral("v") + QStringLiteral(MOTION_BRIDGE_VERSION); }
 bool MotionBridgeController::update_check_in_progress() const { return update_check_in_progress_; }
 bool MotionBridgeController::update_available() const { return update_available_; }
-QString MotionBridgeController::latest_version() const { return latest_version_; }
 QString MotionBridgeController::update_status() const { return update_status_; }
 QString MotionBridgeController::update_url() const { return update_url_; }
 
@@ -202,7 +194,6 @@ void MotionBridgeController::set_axis_smart_limit_curve(const int axis, const do
                               Q_ARG(int, axis), Q_ARG(double, lower_input), Q_ARG(double, lower_factor),
                               Q_ARG(double, upper_input), Q_ARG(double, upper_factor));
 }
-void MotionBridgeController::set_stream_path(const QString& path) { QMetaObject::invokeMethod(pipeline_, "set_stream_path", Qt::QueuedConnection, Q_ARG(QString, path)); }
 void MotionBridgeController::set_development_capture(bool enabled, const QString& name) {
     QMetaObject::invokeMethod(pipeline_, "set_development_capture", Qt::QueuedConnection,
         Q_ARG(bool, enabled), Q_ARG(QString, name));

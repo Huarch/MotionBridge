@@ -12,20 +12,16 @@
 
 class MotionBridgeController final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString streamStatus READ stream_status NOTIFY statusChanged)
     Q_PROPERTY(bool streamConnected READ stream_connected NOTIFY statusChanged)
     Q_PROPERTY(QString outputStatus READ output_status NOTIFY statusChanged)
     Q_PROPERTY(QString motionState READ motion_state NOTIFY snapshotChanged)
     Q_PROPERTY(QString actionName READ action_name NOTIFY snapshotChanged)
-    Q_PROPERTY(QString referencePlane READ reference_plane NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantMap runtimeDiagnostics READ runtime_diagnostics NOTIFY runtimeDiagnosticsChanged)
     Q_PROPERTY(QVariantList rawAxes READ raw_axes NOTIFY snapshotChanged)
-    Q_PROPERTY(QVariantList smartLimitInputAxes READ smart_limit_input_axes NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList deviceAxes READ device_axes NOTIFY snapshotChanged)
     Q_PROPERTY(bool armed READ armed NOTIFY statusChanged)
     Q_PROPERTY(bool outputConnecting READ output_connecting NOTIFY statusChanged)
     Q_PROPERTY(QString outputMode READ output_mode NOTIFY statusChanged)
-    Q_PROPERTY(QString spoolPath READ spool_path NOTIFY statusChanged)
     Q_PROPERTY(bool developmentCaptureEnabled READ development_capture_enabled NOTIFY settingsChanged)
     Q_PROPERTY(QString developmentExperimentName READ development_experiment_name NOTIFY settingsChanged)
     Q_PROPERTY(QString developmentCaptureStatus READ development_capture_status NOTIFY settingsChanged)
@@ -55,11 +51,9 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QString theme READ theme NOTIFY themeChanged)
     Q_PROPERTY(QString windowMaterial READ window_material NOTIFY windowMaterialChanged)
     Q_PROPERTY(int displayScalePercent READ display_scale_percent NOTIFY settingsChanged)
-    Q_PROPERTY(bool displayScaleRestartRequired READ display_scale_restart_required NOTIFY settingsChanged)
     Q_PROPERTY(QString applicationVersion READ application_version CONSTANT)
     Q_PROPERTY(bool updateCheckInProgress READ update_check_in_progress NOTIFY updateStatusChanged)
     Q_PROPERTY(bool updateAvailable READ update_available NOTIFY updateStatusChanged)
-    Q_PROPERTY(QString latestVersion READ latest_version NOTIFY updateStatusChanged)
     Q_PROPERTY(QString updateStatus READ update_status NOTIFY updateStatusChanged)
     Q_PROPERTY(QString updateUrl READ update_url NOTIFY updateStatusChanged)
 
@@ -71,20 +65,16 @@ public:
     explicit MotionBridgeController(QObject* parent = nullptr);
     ~MotionBridgeController() override;
 
-    [[nodiscard]] QString stream_status() const;
     [[nodiscard]] bool stream_connected() const;
     [[nodiscard]] QString output_status() const;
     [[nodiscard]] QString motion_state() const;
     [[nodiscard]] QString action_name() const;
-    [[nodiscard]] QString reference_plane() const;
     [[nodiscard]] QVariantMap runtime_diagnostics() const { return runtime_diagnostics_; }
     [[nodiscard]] QVariantList raw_axes() const;
-    [[nodiscard]] QVariantList smart_limit_input_axes() const;
     [[nodiscard]] QVariantList device_axes() const;
     [[nodiscard]] bool armed() const;
     [[nodiscard]] bool output_connecting() const;
     [[nodiscard]] QString output_mode() const;
-    [[nodiscard]] QString spool_path() const;
     [[nodiscard]] QString usb_port() const;
     [[nodiscard]] QString wifi_host() const;
     [[nodiscard]] int wifi_port() const;
@@ -111,11 +101,9 @@ public:
     [[nodiscard]] QString theme() const;
     [[nodiscard]] QString window_material() const { return window_material_; }
     [[nodiscard]] int display_scale_percent() const;
-    [[nodiscard]] bool display_scale_restart_required() const;
     [[nodiscard]] QString application_version() const;
     [[nodiscard]] bool update_check_in_progress() const;
     [[nodiscard]] bool update_available() const;
-    [[nodiscard]] QString latest_version() const;
     [[nodiscard]] QString update_status() const;
     [[nodiscard]] QString update_url() const;
 
@@ -152,7 +140,6 @@ public:
     Q_INVOKABLE void set_axis_smart_limit_target(int axis, double value);
     Q_INVOKABLE void set_axis_smart_limit_curve(int axis, double lower_input, double lower_factor,
                                                 double upper_input, double upper_factor);
-    Q_INVOKABLE void set_stream_path(const QString& path);
     Q_INVOKABLE void refresh_usb_ports();
     Q_INVOKABLE void set_theme(const QString& theme);
     Q_INVOKABLE void set_window_material(const QString& material);
@@ -176,17 +163,13 @@ signals:
 private:
     QThread realtime_thread_;
     RealtimePipeline* pipeline_{};
-    QString stream_status_{tr("Starting real-time pipeline")};
     bool stream_connected_{};
     QString output_status_{tr("Output disarmed")};
     QString motion_state_{"idle"};
     QString action_name_;
-    QString reference_plane_;
     QVariantList raw_axes_{0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
-    QVariantList smart_limit_input_axes_{0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
     QVariantList device_axes_{0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
     QString output_mode_{"none"};
-    QString spool_path_;
     bool armed_{};
     bool output_connecting_{};
     QString usb_port_;
@@ -218,7 +201,6 @@ private:
     QString development_experiment_name_, development_capture_status_;
     QString window_material_{"acrylic"};
     int display_scale_percent_{};
-    int startup_display_scale_percent_{};
     QNetworkAccessManager update_network_;
     bool update_check_in_progress_{};
     bool update_available_{};

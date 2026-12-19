@@ -81,8 +81,6 @@ public:
         const Participant& participant, const TargetContactFrame& frame);
     [[nodiscard]] static double contact_distance(const ContactTargetGeometry& target,
         Vec3 reference_origin, Vec3 reference_axis, double reference_length);
-    [[nodiscard]] static Vec3 contact_point(const ContactTargetGeometry& target,
-        Vec3 reference_origin, Vec3 reference_axis, double reference_length);
     [[nodiscard]] static std::optional<ContactReferenceBasis> reference_basis(
         const MotionFrame& frame, const Participant& reference, Vec3 axis, const ContactConfig& config,
         const ReferenceContactFrame* spec = nullptr);

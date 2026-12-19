@@ -87,7 +87,7 @@ void RealtimePipeline::start() {
     // live independently of whether hardware output is currently armed.
     output_processor_.arm(now());
     connect(input_, &FallenDollInput::frame_ready, this, &RealtimePipeline::on_frame);
-    connect(input_, &FallenDollInput::connection_changed, this, [this](const bool connected, const QString& detail) { emit stream_status_changed(connected, detail); });
+    connect(input_, &FallenDollInput::connection_changed, this, [this](const bool connected, const QString&) { emit stream_status_changed(connected); });
     connect(input_, &FallenDollInput::active_spool_path_changed, this, [this](const QString& path) {
         spool_path_ = path;
         active_session_id_.clear();
@@ -102,7 +102,6 @@ void RealtimePipeline::start() {
         timeline_.reset();
         reset_participant_cache();
         emit reference_participants_changed(reference_participants_);
-        emit spool_path_changed(path);
     });
     connect(device_, &DeviceRouter::status_changed, this, [this](const QString& status, const bool) {
         emit output_status_changed(status, device_->armed(), device_->arming(), mode_name(device_->mode()));
@@ -455,21 +454,6 @@ void RealtimePipeline::set_axis_smart_limit_curve(const int axis, const double l
     publish_output_processing_settings();
 }
 
-void RealtimePipeline::set_stream_path(const QString& path) {
-    spool_path_ = path;
-    rate_window_start_.reset();
-    input_rate_hz_ = 0;
-    input_->set_auto_discovery(false);
-    input_->set_spool_path(path);
-    input_->start();
-    reset_participant_cache();
-    emit reference_participants_changed(reference_participants_);
-    auto settings = motion_bridge_settings();
-    settings.setValue("input/spoolPath", path);
-    settings.setValue("input/autoDiscoverStreams", false);
-    emit spool_path_changed(path);
-}
-
 void RealtimePipeline::set_development_capture(bool enabled, const QString& name) {
     development_capture_enabled_ = enabled;
     development_experiment_name_ = name.trimmed().left(120);
@@ -519,15 +503,6 @@ void RealtimePipeline::on_frame(MotionFrame frame) {
         active_session_id_ = frame.session_id;
         rate_window_start_.reset();
         timeline_.reset();
-    }
-    reference_plane_label_.clear();
-    if (frame.reference_plane) {
-        const auto& plane = *frame.reference_plane;
-        reference_plane_label_ = QString::fromStdString(plane.mode);
-        if (!plane.center_bone.empty()) {
-            reference_plane_label_ += " · " + QString::fromStdString(plane.center_bone) + " / "
-                + QString::fromStdString(plane.left_bone) + " / " + QString::fromStdString(plane.right_bone);
-        }
     }
     review_driven_selection(frame);
     review_reference_selection(frame);
@@ -684,16 +659,12 @@ void RealtimePipeline::publish_snapshot() {
     for (const auto& status : snapshot_.preferred_travel) {
         preferred_travel_statuses.push_back(QVariantMap{
             {"state", QString::fromLatin1(to_string(status.state))},
-            {"observedTravel", status.observed_travel * 100.0},
             {"automaticGain", status.applied_gain},
-            {"stableHalfStrokes", static_cast<int>(status.stable_half_strokes)},
         });
     }
     emit snapshot_ready(QString::fromLatin1(to_string(snapshot_.state)),
                         QString::fromStdString(snapshot_.action_id),
-                        reference_plane_label_,
                         axes_to_variant(snapshot_.raw_axes),
-                        axes_to_variant(output_processor_.smart_limit_inputs()),
                         axes_to_variant(snapshot_.device_axes),
                         preferred_travel_statuses);
 }
@@ -796,7 +767,6 @@ void RealtimePipeline::load_settings() {
     publish_reference_participant();
     emit reference_participants_changed(reference_participants_);
     emit theme_changed(theme_);
-    emit spool_path_changed(spool_path_);
 }
 
 void RealtimePipeline::publish_connection_settings() {

@@ -36,7 +36,6 @@ QtObject {
         property bool destructive: false
         property string glyph: ""
         property int glyphSize: 20
-        property int contentAlignment: Qt.AlignHCenter
         property real iconSpacing: 8
         implicitHeight: theme.controlHeight
         implicitWidth: Math.max(36, implicitContentWidth + leftPadding + rightPadding)
@@ -59,7 +58,7 @@ QtObject {
                 : button.selected ? button.theme.accent : button.quiet ? button.theme.secondary : button.theme.text
             RowLayout {
                 anchors.verticalCenter: parent.verticalCenter
-                x: button.contentAlignment===Qt.AlignLeft ? 0 : (parent.width-width)/2
+                x: (parent.width-width)/2
                 width: Math.max(0, Math.min(parent.width, implicitWidth))
                 spacing: button.glyph && button.text ? button.iconSpacing : 0
                 FluentIcon {

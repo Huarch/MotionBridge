@@ -162,7 +162,6 @@ if(MOTION_BRIDGE_BUILD_GUI)
             assets/models/sr6/lid.obj
             assets/models/sr6/receiver.obj
             assets/models/sr6/arm.obj
-            assets/models/sr6/bearing-arm.obj
             assets/models/sr6/left-pitcher.obj
             assets/models/sr6/right-pitcher.obj
             assets/models/sr6/main-arm-servos.obj
