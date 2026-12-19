@@ -17,7 +17,7 @@ ApplicationWindow {
     visible: false; color: "transparent"
     title: qsTr("3D preview")
     property bool alwaysOnTop: false
-    flags: Qt.Window | (alwaysOnTop ? Qt.WindowStaysOnTopHint : 0)
+    flags: Qt.Window
     onClosing: function(close) { close.accepted = false; root.hide() }
     font.family: typeof languageController !== "undefined" && languageController.effectiveLanguage === "zh_CN" ? "Microsoft YaHei UI" : "Segoe UI Variable"
     font.pixelSize: 14
@@ -44,7 +44,7 @@ ApplicationWindow {
     onWidthChanged: if(visible)keepOnScreen(false)
     onHeightChanged: if(visible)keepOnScreen(false)
     onScreenChanged: if(visible)keepOnScreen(false)
-    WindowMaterial { id: material; objectName: "previewMaterial"; target: root; dark: previewTheme.dark; material: root.controller.windowMaterial }
+    WindowMaterial { id: material; objectName: "previewMaterial"; target: root; dark: previewTheme.dark; material: root.controller.windowMaterial; alwaysOnTop: root.alwaysOnTop }
     WorkbenchTheme { id: previewTheme; objectName: "previewTheme"; dark: root.controller.theme!=="light"; materialsActive: material.active; solidPanels: root.controller.windowMaterial==="none"; material: root.controller.windowMaterial; transparencyAllowed: material.transparencyAllowed; windowActive: root.active; acrylicSource: frame }
     Rectangle {
         id: frame
@@ -59,11 +59,7 @@ ApplicationWindow {
                     objectName: "previewPin"; theme: previewTheme; glyph: "pin"; selected: root.alwaysOnTop; quiet: !selected
                     text: qsTr("Always on top")
                     Accessible.name: qsTr("Always on top")
-                    onClicked: {
-                        const oldX=root.x, oldY=root.y
-                        root.alwaysOnTop=!root.alwaysOnTop
-                        Qt.callLater(function(){root.show();root.x=oldX;root.y=oldY;root.keepOnScreen(false);root.raise()})
-                    }
+                    onClicked: root.alwaysOnTop = !root.alwaysOnTop
                 }
             }
             PreviewPanel {

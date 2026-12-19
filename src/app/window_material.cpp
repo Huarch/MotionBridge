@@ -79,6 +79,13 @@ void WindowMaterial::set_material(const QString& value) {
     refresh();
 }
 
+void WindowMaterial::set_always_on_top(bool value) {
+    if (always_on_top_ == value) return;
+    always_on_top_ = value;
+    emit alwaysOnTopChanged();
+    update_topmost();
+}
+
 void WindowMaterial::prepareBeforeShow() {
 #ifdef Q_OS_WIN
     if (!target_ || QGuiApplication::platformName() != "windows") return;
@@ -171,6 +178,7 @@ void WindowMaterial::refresh() {
     }
     update_state(applied && frame_applied, allowed);
     update_caption_color();
+    update_topmost();
     rebind_backdrop_ = false;
 #else
     update_state(false, false);
@@ -187,6 +195,15 @@ void WindowMaterial::update_caption_color() {
         ? (dark_ ? RGB(0x22, 0x23, 0x26) : RGB(0xEC, 0xEE, 0xF1))
         : static_cast<COLORREF>(0xFFFFFFFF); // DWMWA_COLOR_DEFAULT
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(35), &color, sizeof(color));
+#endif
+}
+
+void WindowMaterial::update_topmost() {
+#ifdef Q_OS_WIN
+    if (!target_ || !target_->handle() || QGuiApplication::platformName() != "windows") return;
+    const auto hwnd = reinterpret_cast<HWND>(target_->winId());
+    SetWindowPos(hwnd, always_on_top_ ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 #endif
 }
 
