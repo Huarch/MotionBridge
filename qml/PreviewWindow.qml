@@ -45,7 +45,7 @@ ApplicationWindow {
     onHeightChanged: if(visible)keepOnScreen(false)
     onScreenChanged: if(visible)keepOnScreen(false)
     WindowMaterial { id: material; objectName: "previewMaterial"; target: root; dark: previewTheme.dark; material: root.controller.windowMaterial }
-    WorkbenchTheme { id: previewTheme; objectName: "previewTheme"; dark: root.controller.theme!=="light"; materialsActive: material.active; solidPanels: root.controller.windowMaterial==="none"; transparencyAllowed: material.transparencyAllowed; acrylicSource: frame }
+    WorkbenchTheme { id: previewTheme; objectName: "previewTheme"; dark: root.controller.theme!=="light"; materialsActive: material.active; solidPanels: root.controller.windowMaterial==="none"; material: root.controller.windowMaterial; transparencyAllowed: material.transparencyAllowed; acrylicSource: frame }
     Rectangle {
         id: frame
         anchors.fill: parent; color: previewTheme.windowSurface; clip: true

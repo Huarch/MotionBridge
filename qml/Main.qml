@@ -22,7 +22,7 @@ ApplicationWindow {
     readonly property var pageTitles: [qsTr("Overview"),qsTr("Motion source"),qsTr("Axis tuning"),qsTr("Device connection"),qsTr("Settings")]
     readonly property var pageSubtitles: [qsTr("Live motion and output status"),qsTr("Choose participants and how motion is generated"),qsTr("Tune one axis while keeping all six in view"),qsTr("Connect a device and manage output timing"),qsTr("Personalize MotionBridge")]
     WindowMaterial { id: windowMaterial; target: window; dark: palette.dark; material: companion.windowMaterial }
-    WorkbenchTheme { id: palette; dark: companion.theme!=="light"; materialsActive: windowMaterial.active; solidPanels: companion.windowMaterial==="none"; transparencyAllowed: windowMaterial.transparencyAllowed; acrylicSource: shellSurface }
+    WorkbenchTheme { id: palette; dark: companion.theme!=="light"; materialsActive: windowMaterial.active; solidPanels: companion.windowMaterial==="none"; material: companion.windowMaterial; transparencyAllowed: windowMaterial.transparencyAllowed; acrylicSource: shellSurface }
 
     function navigate(index) { workspace.forceActiveFocus(Qt.OtherFocusReason); currentPage=index }
     function fitToScreen() {
@@ -121,7 +121,7 @@ ApplicationWindow {
                 }
                 Item {
                     Layout.fillWidth: true; Layout.fillHeight: true
-                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 14; width: 1; color: palette.cardBorder }
+                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 14; width: 1; color: palette.divider }
                     ColumnLayout {
                         anchors.fill: parent; anchors.leftMargin: window.width<850?24:36; anchors.rightMargin: window.width<850?24:36; anchors.topMargin: 24; anchors.bottomMargin: 12; spacing: 24
                         GridLayout {

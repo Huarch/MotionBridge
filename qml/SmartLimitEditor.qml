@@ -72,7 +72,7 @@ ColumnLayout {
                     x: plot.plotLeft+(index===0?root.lowerInput:root.upperInput)*plot.plotWidth-width/2
                     y: plot.plotBottom-(index===0?root.lowerFactor:root.upperFactor)*plot.plotHeight-height/2
                     width: 16; height: 16; radius: 8
-                    color: pointMouse.pressed ? root.theme.accent : (root.theme.dark ? "#2B2B2B" : "#FFFFFF")
+                    color: pointMouse.pressed ? root.theme.accent : (root.theme.dark ? "#454545" : "#FFFFFF")
                     border.color: root.theme.accent; border.width: 2
                     scale: pointMouse.pressed ? 1.12 : pointMouse.containsMouse ? 1.08 : 1
                     Behavior on scale { NumberAnimation { duration: 100 } }

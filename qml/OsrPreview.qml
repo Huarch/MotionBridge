@@ -38,9 +38,9 @@ Rectangle {
     readonly property real carriageX: l2Centered * 59.66
     readonly property real carriageY: 212.398 - l1Centered * 41.883
     readonly property real carriageZ: -14.996 + l0Centered * 78.045
-    readonly property color backgroundColor: solidSurface ? (darkTheme ? "#2B2B2B" : "#FFFFFF") : (darkTheme ? "#0AFFFFFF" : "#80FFFFFF")
-    readonly property color frameColor: darkTheme ? "#14FFFFFF" : "#14000000"
-    readonly property color mutedColor: darkTheme ? "#A4A4A4" : "#747474"
+    readonly property color backgroundColor: solidSurface ? (darkTheme ? "#2B2B2B" : "#FBFBFB") : "transparent"
+    readonly property color frameColor: darkTheme ? "#15FFFFFF" : "#14000000"
+    readonly property color mutedColor: darkTheme ? "#ABABAB" : "#6B6B6B"
     // Neutral value hierarchy carries the form. Reserve chroma for the small
     // joints, rather than coloring a large housing with the UI's bright accent.
     // Physical materials stay identical in both themes; the stage adapts.

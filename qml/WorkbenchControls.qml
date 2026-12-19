@@ -82,29 +82,6 @@ QtObject {
         }
     }
 
-    component CaptionButton: ActionButton {
-        id: caption
-        property bool closeAction: false
-        property bool roundedCorner: false
-        quiet: true; glyphSize: 16
-        implicitWidth: 46; implicitHeight: 40
-        leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
-        background: Rectangle {
-            color: caption.hovered || caption.down ? (caption.closeAction ? "#C42B1C" : caption.theme.hover)
-                : caption.selected ? caption.theme.selected : "transparent"
-            topRightRadius: caption.closeAction && caption.roundedCorner ? 8 : 0
-            border.width: 0
-        }
-        contentItem: Item {
-            implicitWidth: 16; implicitHeight: 16
-            FluentIcon {
-                anchors.centerIn: parent; width: 16; height: 16; name: caption.glyph
-                tint: caption.closeAction && (caption.hovered || caption.down) ? "white"
-                    : caption.selected ? caption.theme.accent : caption.theme.text
-            }
-        }
-    }
-
     component InputField: T.TextField {
         id: field
         required property var theme
@@ -137,7 +114,8 @@ QtObject {
             border.color: field.activeFocus ? field.theme.accent : field.theme.border
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1
-                height: 2; radius: 1; color: field.theme.accent; visible: field.activeFocus
+                height: field.activeFocus ? 2 : 1; radius: 1
+                color: field.activeFocus ? field.theme.accent : field.theme.strongBorder
             }
         }
     }
@@ -170,7 +148,8 @@ QtObject {
             border.color: edit.activeFocus ? number.theme.accent : number.theme.border
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1
-                height: 2; radius: 1; color: number.theme.accent; visible: edit.activeFocus
+                height: edit.activeFocus ? 2 : 1; radius: 1
+                color: edit.activeFocus ? number.theme.accent : number.theme.strongBorder
             }
         }
         contentItem: RowLayout {
