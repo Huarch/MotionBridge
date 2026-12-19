@@ -2,6 +2,7 @@
 
 #include "motion_bridge_settings.hpp"
 
+#include <QFont>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQmlApplicationEngine>
@@ -44,5 +45,13 @@ void LanguageController::apply() {
     if (effective_language_ == u"zh_CN" && translator_.load(QStringLiteral(":/i18n/motion_bridge_zh_CN.qm"))) {
         application_->installTranslator(&translator_);
     }
+    QFont app_font = application_->font();
+    if (effective_language_ == u"zh_CN") {
+        app_font.setFamilies({QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Segoe UI Variable")});
+    } else {
+        app_font.setFamilies({QStringLiteral("Segoe UI Variable"), QStringLiteral("Microsoft YaHei UI")});
+    }
+    app_font.setPixelSize(14);
+    application_->setFont(app_font);
     if (engine_ != nullptr) engine_->retranslate();
 }

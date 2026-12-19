@@ -14,9 +14,6 @@ ApplicationWindow {
     visible: false; color: "transparent"
     title: qsTr("MotionBridge")
     flags: Qt.Window
-    font.families: languageController.effectiveLanguage === "zh_CN"
-        ? ["Microsoft YaHei UI", "Segoe UI Variable"]
-        : ["Segoe UI Variable", "Microsoft YaHei UI"]
     font.pixelSize: 14
     property int currentPage: 0
     property bool navigationExpanded: false

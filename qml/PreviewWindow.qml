@@ -20,9 +20,6 @@ ApplicationWindow {
     property bool allowClose: false
     flags: Qt.Window
     onClosing: function(close) { if (!root.allowClose) { close.accepted = false; root.hide() } }
-    font.families: typeof languageController !== "undefined" && languageController.effectiveLanguage === "zh_CN"
-        ? ["Microsoft YaHei UI", "Segoe UI Variable"]
-        : ["Segoe UI Variable", "Microsoft YaHei UI"]
     font.pixelSize: 14
     function availableArea() {
         const area=controller.primary_screen_available_geometry()
