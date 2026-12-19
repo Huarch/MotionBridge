@@ -32,6 +32,7 @@ public:
     void set_reference_participant(const QString& reference);
     [[nodiscard]] QString spool_path() const;
     void start();
+    void stop();
     void set_development_capture(bool enabled, const QString& name, const QString& root, const QString& settings) {
         capture_.configure(enabled, name, root, settings); emit development_capture_status(capture_.status());
     }

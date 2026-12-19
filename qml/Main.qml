@@ -43,7 +43,11 @@ ApplicationWindow {
         raise()
         requestActivate()
     }
-    onClosing: Qt.quit()
+    onClosing: {
+        preview.allowClose = true
+        preview.close()
+        Qt.quit()
+    }
 
     component NavButton: WorkbenchControls.ActionButton {
         id: nav

@@ -91,6 +91,8 @@ int main(int argc, char* argv[]) {
     MotionBridgeController controller;
     QObject::connect(&language_controller, &LanguageController::languageChanged,
                      &controller, &MotionBridgeController::refresh_translations);
+    QObject::connect(&app, &QGuiApplication::aboutToQuit,
+                     &controller, &MotionBridgeController::shutdown);
     qmlRegisterType<ObjGeometry>("MotionBridge.Native", 1, 0, "ObjGeometry");
     qmlRegisterType<WindowMaterial>("MotionBridge.Native", 1, 0, "WindowMaterial");
     QQmlApplicationEngine engine;

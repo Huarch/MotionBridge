@@ -112,7 +112,7 @@ void RealtimePipeline::start() {
     emit output_status_changed(device_->armed() ? tr("Output armed") : tr("Output disarmed"), device_->armed(), device_->arming(), mode_name(device_->mode()));
 }
 
-void RealtimePipeline::stop() { input_->finish_development_capture(); output_timer_->stop(); output_processor_.disarm(); device_->emergency_stop(); }
+void RealtimePipeline::stop() { input_->stop(); input_->finish_development_capture(); output_timer_->stop(); output_processor_.disarm(); device_->emergency_stop(); }
 void RealtimePipeline::set_armed(const bool armed) {
     if (armed) {
         const auto current = now();

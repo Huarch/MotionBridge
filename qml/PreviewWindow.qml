@@ -17,8 +17,9 @@ ApplicationWindow {
     visible: false; color: "transparent"
     title: qsTr("3D preview")
     property bool alwaysOnTop: false
+    property bool allowClose: false
     flags: Qt.Window
-    onClosing: function(close) { close.accepted = false; root.hide() }
+    onClosing: function(close) { if (!root.allowClose) { close.accepted = false; root.hide() } }
     font.families: typeof languageController !== "undefined" && languageController.effectiveLanguage === "zh_CN"
         ? ["Microsoft YaHei UI", "Segoe UI Variable"]
         : ["Segoe UI Variable", "Microsoft YaHei UI"]

@@ -746,6 +746,25 @@ void SkeletonStreamInput::start() {
     if (!poll_timer_->isActive()) poll_timer_->start();
 }
 
+void SkeletonStreamInput::stop() {
+    if (poll_timer_) poll_timer_->stop();
+    if (coalesce_timer_) coalesce_timer_->stop();
+    if (discovery_timer_) discovery_timer_->stop();
+    if (watcher_) {
+        const auto files = watcher_->files();
+        if (!files.isEmpty()) watcher_->removePaths(files);
+        const auto dirs = watcher_->directories();
+        if (!dirs.isEmpty()) watcher_->removePaths(dirs);
+    }
+    if (pipe_client_) {
+        pipe_client_->abort();
+        pipe_client_->deleteLater();
+        pipe_client_ = nullptr;
+    }
+    if (pipe_server_) pipe_server_->close();
+    if (stream_file_ && stream_file_->isOpen()) stream_file_->close();
+}
+
 void SkeletonStreamInput::discover_streams() {
     if (!auto_discovery_ || discovery_root_.isEmpty()) return;
     const QDir root(discovery_root_);

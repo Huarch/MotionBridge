@@ -116,11 +116,20 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
 }
 
 MotionBridgeController::~MotionBridgeController() {
+    shutdown();
+}
+
+void MotionBridgeController::shutdown() {
+    usb_scan_timer_.stop();
     if (pipeline_ != nullptr && realtime_thread_.isRunning()) {
-        QMetaObject::invokeMethod(pipeline_, "stop", Qt::BlockingQueuedConnection);
+        QMetaObject::invokeMethod(pipeline_, "stop", Qt::QueuedConnection);
         realtime_thread_.quit();
-        realtime_thread_.wait();
+        if (!realtime_thread_.wait(1500)) {
+            realtime_thread_.terminate();
+            realtime_thread_.wait(300);
+        }
     }
+    pipeline_ = nullptr;
 }
 
 bool MotionBridgeController::stream_connected() const { return stream_connected_; }

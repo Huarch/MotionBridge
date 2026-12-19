@@ -157,6 +157,7 @@ public:
     Q_INVOKABLE void set_auto_check_updates(bool enabled);
     Q_INVOKABLE void check_for_updates();
     void refresh_translations();
+    void shutdown();
     Q_INVOKABLE QVariantMap primary_screen_available_geometry() const;
 
 signals:
