@@ -11,7 +11,7 @@ ApplicationWindow {
     id: window
     width: 1080; height: 780
     minimumWidth: 760; minimumHeight: 540
-    visible: true; color: "transparent"
+    visible: false; color: "transparent"
     title: qsTr("MotionBridge")
     flags: Qt.Window | Qt.FramelessWindowHint
     font.family: languageController.effectiveLanguage === "zh_CN" ? "Microsoft YaHei UI" : "Segoe UI Variable"
@@ -35,7 +35,11 @@ ApplicationWindow {
         x=area.x+Math.round((area.width-width)/2)
         y=area.y+Math.round((area.height-height)/2)
     }
-    Component.onCompleted: Qt.callLater(fitToScreen)
+    Component.onCompleted: {
+        fitToScreen()
+        windowMaterial.prepareBeforeShow()
+        visible = true
+    }
     onClosing: Qt.quit()
 
     component NavButton: WorkbenchControls.ActionButton {

@@ -24,6 +24,7 @@ public:
     void set_material(const QString& value);
     bool active() const { return active_; }
     bool transparency_allowed() const { return transparency_allowed_; }
+    Q_INVOKABLE void prepareBeforeShow();
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
 signals:
     void targetChanged();

@@ -17,7 +17,7 @@ WindowMaterial::WindowMaterial(QObject* parent) : QObject(parent) {
     refresh_timer_.setInterval(0);
     connect(&refresh_timer_, &QTimer::timeout, this, &WindowMaterial::refresh);
     settle_timer_.setSingleShot(true);
-    settle_timer_.setInterval(150);
+    settle_timer_.setInterval(30);
     connect(&settle_timer_, &QTimer::timeout, this, [this] {
         rebind_backdrop_ = true;
         refresh();
@@ -87,6 +87,17 @@ void WindowMaterial::set_material(const QString& value) {
     material_ = value;
     emit materialSelectionChanged();
     refresh();
+}
+
+void WindowMaterial::prepareBeforeShow() {
+#ifdef Q_OS_WIN
+    if (!target_ || QGuiApplication::platformName() != "windows") return;
+    if (!target_->handle()) target_->create();
+    rebind_backdrop_ = true;
+    refresh_after_frame_ = true;
+    rebind_on_activate_ = false;
+    refresh();
+#endif
 }
 
 void WindowMaterial::schedule_rebind() {
