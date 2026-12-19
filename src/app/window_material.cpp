@@ -46,7 +46,8 @@ void WindowMaterial::set_target(QWindow* window) {
             connect(quick, &QQuickWindow::frameSwapped, this, [this] {
                 if (!refresh_after_frame_) return;
                 refresh_after_frame_ = false;
-                schedule_refresh();
+                rebind_backdrop_ = true;
+                refresh();
             }, Qt::QueuedConnection);
         }
     }
@@ -130,6 +131,7 @@ void WindowMaterial::refresh() {
             DwmExtendFrameIntoClientArea(hwnd, &frame);
             owns_frame_ = false;
         }
+        DwmFlush();
         frame_changed = true;
     }
     const BOOL dark = dark_ ? TRUE : FALSE;
