@@ -16,9 +16,6 @@ WindowMaterial::WindowMaterial(QObject* parent) : QObject(parent) {
     refresh_timer_.setSingleShot(true);
     refresh_timer_.setInterval(0);
     connect(&refresh_timer_, &QTimer::timeout, this, &WindowMaterial::refresh);
-    cloak_fallback_timer_.setSingleShot(true);
-    cloak_fallback_timer_.setInterval(1500);
-    connect(&cloak_fallback_timer_, &QTimer::timeout, this, &WindowMaterial::uncloak_and_activate);
     QCoreApplication::instance()->installNativeEventFilter(this);
 }
 
@@ -29,46 +26,26 @@ WindowMaterial::~WindowMaterial() {
 void WindowMaterial::set_target(QWindow* window) {
     if (target_ == window) return;
     if (target_) {
-        set_cloaked(false);
         target_->removeEventFilter(this);
         disconnect(target_, nullptr, this, nullptr);
     }
     target_ = window;
     owns_frame_ = false;
-    cloaked_ = false;
     rebind_backdrop_ = true;
-    startup_frames_remaining_ = 0;
     refresh_after_frame_ = true;
     refresh_timer_.stop();
-    cloak_fallback_timer_.stop();
     update_state(false, false);
     if (target_) {
         target_->installEventFilter(this);
         connect(target_, &QWindow::visibleChanged, this, [this](bool visible) {
-            if (visible && !cloaked_) schedule_rebind();
+            if (visible) schedule_rebind();
         });
         if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) {
-            connect(quick, &QQuickWindow::sceneGraphInitialized, this, [this] {
-                if (!cloaked_) schedule_rebind();
-            }, Qt::QueuedConnection);
+            connect(quick, &QQuickWindow::sceneGraphInitialized, this,
+                    &WindowMaterial::schedule_refresh, Qt::QueuedConnection);
             connect(quick, &QQuickWindow::frameSwapped, this, [this] {
-                if (cloaked_) {
-                    if (startup_frames_remaining_ == 2) {
-                        // Frame 1 committed: OpenGL swapchain is now attached to the HWND.
-                        // Rebind NONE -> Acrylic while still cloaked, then paint one clean frame.
-                        startup_frames_remaining_ = 1;
-                        rebind_backdrop_ = true;
-                        refresh();
-                        if (auto* w = qobject_cast<QQuickWindow*>(target_.data())) w->update();
-                    } else if (startup_frames_remaining_ <= 1) {
-                        startup_frames_remaining_ = 0;
-                        uncloak_and_activate();
-                    }
-                    return;
-                }
                 if (!refresh_after_frame_) return;
                 refresh_after_frame_ = false;
-                rebind_backdrop_ = true;
                 schedule_refresh();
             }, Qt::QueuedConnection);
         }
@@ -100,58 +77,13 @@ void WindowMaterial::set_material(const QString& value) {
     refresh();
 }
 
-void WindowMaterial::set_cloaked(bool cloaked) {
-#ifdef Q_OS_WIN
-    if (!target_ || !target_->handle() || QGuiApplication::platformName() != "windows") {
-        cloaked_ = false;
-        return;
-    }
-    if (cloaked_ == cloaked) return;
-    const BOOL value = cloaked ? TRUE : FALSE;
-    const auto hwnd = reinterpret_cast<HWND>(target_->winId());
-    if (SUCCEEDED(DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(13) /* DWMWA_CLOAK */,
-                                        &value, sizeof(value)))) {
-        cloaked_ = cloaked;
-    } else {
-        cloaked_ = false;
-    }
-#else
-    Q_UNUSED(cloaked)
-    cloaked_ = false;
-#endif
-}
-
-void WindowMaterial::uncloak_and_activate() {
-    cloak_fallback_timer_.stop();
-    if (!cloaked_) return;
-    if (startup_frames_remaining_ > 0) {
-        startup_frames_remaining_ = 0;
-        rebind_backdrop_ = true;
-        refresh();
-    }
-    set_cloaked(false);
-    if (target_) {
-        target_->raise();
-        target_->requestActivate();
-    }
-}
-
 void WindowMaterial::prepareBeforeShow() {
 #ifdef Q_OS_WIN
     if (!target_ || QGuiApplication::platformName() != "windows") return;
     if (!target_->handle()) target_->create();
     rebind_backdrop_ = false;
-    refresh_after_frame_ = false;
+    refresh_after_frame_ = true;
     refresh();
-    // Keep the HWND visually cloaked until Qt finishes its first OpenGL frame
-    // and we rebind Desktop Acrylic onto the live swapchain.
-    if (active_) {
-        set_cloaked(true);
-        if (cloaked_) {
-            startup_frames_remaining_ = 2;
-            cloak_fallback_timer_.start();
-        }
-    }
 #endif
 }
 
@@ -184,10 +116,17 @@ void WindowMaterial::refresh() {
     const bool allowed = material_ != "none" && SUCCEEDED(DwmIsCompositionEnabled(&composition)) && composition
         && settings.value("EnableTransparency", 1).toBool() && !high_contrast && !energy_saver;
     const auto hwnd = reinterpret_cast<HWND>(target_->winId());
+    bool frame_changed = false;
+    // Qt's frameless+alpha OpenGL window sets WS_EX_LAYERED, which conflicts
+    // with Win11 DWMWA_SYSTEMBACKDROP_TYPE. DwmExtendFrameIntoClientArea(-1)
+    // already composites the OpenGL alpha buffer natively without WS_EX_LAYERED.
+    const auto exstyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((exstyle & WS_EX_LAYERED) != 0) {
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exstyle & ~static_cast<LONG_PTR>(WS_EX_LAYERED));
+        frame_changed = true;
+    }
     const bool rebinding = allowed && rebind_backdrop_;
     if (rebinding) {
-        // Clear legacy blur-behind and toggle DWMSBT_NONE so DWM attaches
-        // Desktop Acrylic cleanly onto the active OpenGL swapchain.
         DWM_BLURBEHIND disable_blur{};
         disable_blur.dwFlags = DWM_BB_ENABLE;
         disable_blur.fEnable = FALSE;
@@ -199,7 +138,7 @@ void WindowMaterial::refresh() {
             DwmExtendFrameIntoClientArea(hwnd, &frame);
             owns_frame_ = false;
         }
-        DwmFlush();
+        frame_changed = true;
     }
     const BOOL dark = dark_ ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(20), &dark, sizeof(dark));
@@ -210,7 +149,6 @@ void WindowMaterial::refresh() {
     const bool applied = SUCCEEDED(DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(38),
                                                        &backdrop, sizeof(backdrop))) && allowed;
     bool frame_applied = false;
-    bool frame_changed = rebinding;
     if (applied) {
         DWM_BLURBEHIND disable_blur{};
         disable_blur.dwFlags = DWM_BB_ENABLE;
@@ -248,14 +186,11 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
         const auto* surface = static_cast<QPlatformSurfaceEvent*>(event);
         if (surface->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
             owns_frame_ = false;
-            cloaked_ = false;
-            startup_frames_remaining_ = 0;
             rebind_backdrop_ = true;
             refresh_after_frame_ = false;
             refresh_timer_.stop();
-            cloak_fallback_timer_.stop();
             update_state(false, false);
-        } else if (!cloaked_) {
+        } else {
             schedule_rebind();
         }
     } else if (watched == target_ && event->type() == QEvent::Hide) {
@@ -263,7 +198,7 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
         refresh_after_frame_ = true;
     } else if (watched == target_ && (event->type() == QEvent::Show
                || event->type() == QEvent::WindowStateChange || event->type() == QEvent::WinIdChange)) {
-        if (!cloaked_) schedule_rebind();
+        schedule_refresh();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -278,13 +213,9 @@ bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qi
         if (msg->message == WM_DWMCOMPOSITIONCHANGED) rebind_backdrop_ = true;
         const bool own_window = target_ && target_->handle()
             && msg->hwnd == reinterpret_cast<HWND>(target_->winId());
-        const bool restored = own_window && !cloaked_ && ((msg->message == WM_SHOWWINDOW && msg->wParam)
+        const bool restored = own_window && ((msg->message == WM_SHOWWINDOW && msg->wParam)
             || (msg->message == WM_ACTIVATE && LOWORD(msg->wParam) != WA_INACTIVE)
             || msg->message == WM_DWMNCRENDERINGCHANGED);
-        if (own_window && !cloaked_ && ((msg->message == WM_SHOWWINDOW && msg->wParam)
-                           || msg->message == WM_DWMNCRENDERINGCHANGED)) {
-            rebind_backdrop_ = true;
-        }
         if (system_change || restored) schedule_refresh();
     }
 #else
