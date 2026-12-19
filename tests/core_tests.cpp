@@ -1641,7 +1641,24 @@ void test_decoupled_reference_scales_prevent_tentacle_inflation() {
     assert(std::abs(std::abs(inside.raw_axes[2] - 0.5) - 0.10) < 0.005);
 }
 
+void test_explicit_axial_span_anchors_first_contact_at_frame_one() {
+    MotionEngine engine;
+    auto frame = orthogonal_frame();
+    frame.all_contacts = true;
+    frame.l0_reference_length = true;
+    frame.l0_activity_window = false;
+    frame.participants[0].bones["Penis02"].position = {0.0, 0.80, 0.0};
+    frame.participants[0].bones["Penis09"].position = {0.0, 0.80, 0.0};
+    frame.reference_axial_span_meters = 0.18;
+    // Contact starts at 65 cm along an 80 cm tentacle: frame 1 anchors at 0.5,
+    // and +/-6 cm physical motion responds 1:1 immediately without learning delay.
+    require_close(process_l0(engine, frame, 0.65, 0).raw_axes[0], 0.5);
+    require_close(process_l0(engine, frame, 0.71, 20).raw_axes[0], 0.5 + 0.06 / 0.18);
+    require_close(process_l0(engine, frame, 0.59, 40).raw_axes[0], 0.5 - 0.06 / 0.18);
+}
+
 int main() {
+    test_explicit_axial_span_anchors_first_contact_at_frame_one();
     test_boundary_adaptation_recovers_tip_saturated_l0();
     test_decoupled_reference_scales_prevent_tentacle_inflation();
     test_dynamic_variation_keeps_extra_travel_and_uses_source_phase();

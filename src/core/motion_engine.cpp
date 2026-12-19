@@ -1219,7 +1219,13 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     if (!activity_window) activity_window_.reset();
     Axes raw;
     if (activity_window) {
-        const auto initial_center = !relative_surface && !frame.l0_activity_window && frame.all_contacts
+        // When an adapter declares an explicit axial mapping span (e.g. 18 cm
+        // physical device stroke on an 80 cm tentacle), anchor the 1:1 window
+        // to the first contact arc position so motion responds immediately from
+        // frame 1 without saturating or waiting for adaptive learning.
+        const bool explicit_axial_span = frame.reference_axial_span_meters
+            && std::isfinite(*frame.reference_axial_span_meters) && *frame.reference_axial_span_meters > kEpsilon;
+        const auto initial_center = !relative_surface && !frame.l0_activity_window && !explicit_axial_span && frame.all_contacts
             ? std::optional<double>{(invert_l0 ? -.5 : .5) * axial_span} : std::nullopt;
         raw[0] = activity_window_.update(physical_l0, axial_span,
             frame.session_id + "|" + frame.capture_clock_kind + "|" + binding_key, learning_time,
