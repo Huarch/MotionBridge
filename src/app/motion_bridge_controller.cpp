@@ -26,6 +26,8 @@ const QString kLatestReleasePage{QStringLiteral("https://github.com/Huarch/Motio
 
 MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent), pipeline_(new RealtimePipeline) {
     auto ui_settings = motion_bridge_settings();
+    const auto saved_theme = ui_settings.value("ui/theme", "dark").toString();
+    if (saved_theme == "dark" || saved_theme == "light") theme_ = saved_theme;
     const auto material = ui_settings.value("ui/windowMaterial", "acrylic").toString();
     if (material == "acrylic" || material == "mica" || material == "none") window_material_ = material;
     display_scale_percent_ = normalize_ui_scale_percent(ui_settings.value("ui/displayScalePercent", 0).toInt());

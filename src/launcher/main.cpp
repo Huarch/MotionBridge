@@ -203,6 +203,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int show) {
         CloseHandle(usage);
         return error(L"Unable to start MotionBridge from its portable runtime cache.");
     }
+    AllowSetForegroundWindow(process.dwProcessId);
     CloseHandle(process.hThread);
     WaitForSingleObject(process.hProcess, INFINITE);
     DWORD result = 1;

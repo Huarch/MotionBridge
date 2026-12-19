@@ -16,12 +16,6 @@ WindowMaterial::WindowMaterial(QObject* parent) : QObject(parent) {
     refresh_timer_.setSingleShot(true);
     refresh_timer_.setInterval(0);
     connect(&refresh_timer_, &QTimer::timeout, this, &WindowMaterial::refresh);
-    settle_timer_.setSingleShot(true);
-    settle_timer_.setInterval(30);
-    connect(&settle_timer_, &QTimer::timeout, this, [this] {
-        rebind_backdrop_ = true;
-        refresh();
-    });
     QCoreApplication::instance()->installNativeEventFilter(this);
 }
 
@@ -37,29 +31,29 @@ void WindowMaterial::set_target(QWindow* window) {
     }
     target_ = window;
     owns_frame_ = false;
-    rebind_backdrop_ = true;
+    was_hidden_ = false;
+    rebind_backdrop_ = false;
     refresh_after_frame_ = true;
-    rebind_on_activate_ = true;
     refresh_timer_.stop();
-    settle_timer_.stop();
     update_state(false, false);
     if (target_) {
         target_->installEventFilter(this);
         connect(target_, &QWindow::visibleChanged, this, [this](bool visible) {
-            if (visible) schedule_rebind();
+            if (!visible) return;
+            if (was_hidden_) {
+                was_hidden_ = false;
+                schedule_rebind();
+            } else {
+                schedule_refresh();
+            }
         });
         if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) {
             connect(quick, &QQuickWindow::sceneGraphInitialized, this,
-                    &WindowMaterial::schedule_rebind, Qt::QueuedConnection);
+                    &WindowMaterial::schedule_refresh, Qt::QueuedConnection);
             connect(quick, &QQuickWindow::frameSwapped, this, [this] {
-                // A cold start or reopen can reset DWM composition after Show
-                // and fitToScreen/WM_SIZE. Rebind once after the first rendered
-                // frame and schedule one settle pass after DWM attaches the swapchain.
                 if (!refresh_after_frame_) return;
                 refresh_after_frame_ = false;
-                rebind_backdrop_ = true;
                 schedule_refresh();
-                settle_timer_.start();
             }, Qt::QueuedConnection);
         }
     }
@@ -93,9 +87,9 @@ void WindowMaterial::prepareBeforeShow() {
 #ifdef Q_OS_WIN
     if (!target_ || QGuiApplication::platformName() != "windows") return;
     if (!target_->handle()) target_->create();
-    rebind_backdrop_ = true;
+    was_hidden_ = false;
+    rebind_backdrop_ = false;
     refresh_after_frame_ = true;
-    rebind_on_activate_ = false;
     refresh();
 #endif
 }
@@ -103,12 +97,10 @@ void WindowMaterial::prepareBeforeShow() {
 void WindowMaterial::schedule_rebind() {
     rebind_backdrop_ = true;
     refresh_after_frame_ = true;
-    rebind_on_activate_ = true;
     schedule_refresh();
 }
 
 void WindowMaterial::schedule_refresh() {
-    // Apply after Qt has finished restoring/recreating the native surface.
     if (!refresh_timer_.isActive()) refresh_timer_.start();
 }
 
@@ -133,9 +125,8 @@ void WindowMaterial::refresh() {
     const auto hwnd = reinterpret_cast<HWND>(target_->winId());
     const bool rebinding = allowed && rebind_backdrop_;
     if (rebinding) {
-        // The cached attribute can survive hide/show while its composition
-        // attachment does not. Clear legacy blur-behind and backdrop state
-        // before binding to the current surface.
+        // Only used when recovering a hidden/reopened window (e.g. PreviewWindow)
+        // whose cached DWM attribute outlived its composition attachment.
         DWM_BLURBEHIND disable_blur{};
         disable_blur.dwFlags = DWM_BB_ENABLE;
         disable_blur.fEnable = FALSE;
@@ -147,7 +138,6 @@ void WindowMaterial::refresh() {
             DwmExtendFrameIntoClientArea(hwnd, &frame);
             owns_frame_ = false;
         }
-        DwmFlush();
     }
     const BOOL dark = dark_ ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(20), &dark, sizeof(dark));
@@ -182,7 +172,6 @@ void WindowMaterial::refresh() {
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                      SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
                      | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-        if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) quick->update();
     }
     update_state(applied && frame_applied, allowed);
     rebind_backdrop_ = false;
@@ -196,20 +185,29 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
         const auto* surface = static_cast<QPlatformSurfaceEvent*>(event);
         if (surface->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
             owns_frame_ = false;
+            was_hidden_ = true;
             rebind_backdrop_ = true;
             refresh_after_frame_ = false;
             refresh_timer_.stop();
-            settle_timer_.stop();
             update_state(false, false);
-        } else {
+        } else if (was_hidden_) {
             schedule_rebind();
+        } else {
+            schedule_refresh();
         }
     } else if (watched == target_ && event->type() == QEvent::Hide) {
+        was_hidden_ = true;
         rebind_backdrop_ = true;
         refresh_after_frame_ = true;
-    } else if (watched == target_ && (event->type() == QEvent::Show
-               || event->type() == QEvent::WindowStateChange || event->type() == QEvent::WinIdChange)) {
-        schedule_rebind();
+    } else if (watched == target_ && event->type() == QEvent::Show) {
+        if (was_hidden_) {
+            was_hidden_ = false;
+            schedule_rebind();
+        } else {
+            schedule_refresh();
+        }
+    } else if (watched == target_ && (event->type() == QEvent::WindowStateChange || event->type() == QEvent::WinIdChange)) {
+        schedule_refresh();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -221,21 +219,11 @@ bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qi
         const auto* msg = static_cast<const MSG*>(message);
         const bool system_change = msg->message == WM_SETTINGCHANGE || msg->message == WM_THEMECHANGED
             || msg->message == WM_DWMCOMPOSITIONCHANGED || msg->message == WM_POWERBROADCAST;
+        if (msg->message == WM_DWMCOMPOSITIONCHANGED) rebind_backdrop_ = true;
         const bool own_window = target_ && target_->handle()
             && msg->hwnd == reinterpret_cast<HWND>(target_->winId());
-        const bool restored = own_window && ((msg->message == WM_SIZE && msg->wParam != SIZE_MINIMIZED)
-            || (msg->message == WM_SHOWWINDOW && msg->wParam)
-            || (msg->message == WM_ACTIVATE && LOWORD(msg->wParam) != WA_INACTIVE)
+        const bool restored = own_window && ((msg->message == WM_ACTIVATE && LOWORD(msg->wParam) != WA_INACTIVE)
             || msg->message == WM_DWMNCRENDERINGCHANGED);
-        if (own_window && ((msg->message == WM_SHOWWINDOW && msg->wParam)
-                           || (msg->message == WM_SIZE && msg->wParam != SIZE_MINIMIZED)
-                           || msg->message == WM_DWMNCRENDERINGCHANGED)) {
-            rebind_backdrop_ = true;
-        } else if (own_window && msg->message == WM_ACTIVATE
-                   && LOWORD(msg->wParam) != WA_INACTIVE && rebind_on_activate_) {
-            rebind_on_activate_ = false;
-            rebind_backdrop_ = true;
-        }
         if (system_change || restored) schedule_refresh();
     }
 #else

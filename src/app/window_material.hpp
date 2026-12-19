@@ -44,9 +44,8 @@ private:
     bool active_ = false;
     bool transparency_allowed_ = false;
     bool owns_frame_ = false;
-    bool rebind_backdrop_ = true;
+    bool was_hidden_ = false;
+    bool rebind_backdrop_ = false;
     bool refresh_after_frame_ = false;
-    bool rebind_on_activate_ = false;
     QTimer refresh_timer_;
-    QTimer settle_timer_;
 };

@@ -39,6 +39,8 @@ ApplicationWindow {
         fitToScreen()
         windowMaterial.prepareBeforeShow()
         visible = true
+        raise()
+        requestActivate()
     }
     onClosing: Qt.quit()
 
