@@ -19,86 +19,6 @@ struct Reader { long offset = 0; };
 struct Extraction { std::wstring root; bool failed = false; };
 bool quiet_errors = false;
 
-void pump_messages() {
-    MSG msg{};
-    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
-}
-
-LRESULT CALLBACK splash_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_PAINT) {
-        PAINTSTRUCT ps{};
-        HDC dc = BeginPaint(hwnd, &ps);
-        RECT rc{};
-        GetClientRect(hwnd, &rc);
-        HBRUSH bg = CreateSolidBrush(RGB(32, 32, 32));
-        FillRect(dc, &rc, bg);
-        DeleteObject(bg);
-        HPEN pen = CreatePen(PS_SOLID, 1, RGB(64, 64, 64));
-        HGDIOBJ old_pen = SelectObject(dc, pen);
-        HGDIOBJ old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        Rectangle(dc, rc.left, rc.top, rc.right, rc.bottom);
-        SelectObject(dc, old_brush);
-        SelectObject(dc, old_pen);
-        DeleteObject(pen);
-        SetBkMode(dc, TRANSPARENT);
-        HFONT title_font = CreateFontW(-18, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        HFONT sub_font = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        HGDIOBJ old_font = SelectObject(dc, title_font);
-        SetTextColor(dc, RGB(243, 243, 243));
-        RECT title_rc{rc.left, rc.top + 26, rc.right, rc.top + 56};
-        DrawTextW(dc, L"MotionBridge", -1, &title_rc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        SelectObject(dc, sub_font);
-        SetTextColor(dc, RGB(180, 180, 180));
-        RECT sub_rc{rc.left, rc.top + 58, rc.right, rc.top + 84};
-        DrawTextW(dc, L"Preparing runtime...", -1, &sub_rc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        SelectObject(dc, old_font);
-        DeleteObject(title_font);
-        DeleteObject(sub_font);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-HWND create_splash(HINSTANCE instance) {
-    WNDCLASSEXW wc{};
-    wc.cbSize = sizeof(wc);
-    wc.lpfnWndProc = splash_proc;
-    wc.hInstance = instance;
-    wc.lpszClassName = L"MotionBridgeLauncherSplash";
-    wc.hCursor = LoadCursorW(nullptr, IDC_WAIT);
-    RegisterClassExW(&wc);
-    constexpr int w = 320, h = 108;
-    const int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-    const int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"MotionBridge",
-        WS_POPUP | WS_VISIBLE, x, y, w, h, nullptr, nullptr, instance, nullptr);
-    if (hwnd) {
-        ShowWindow(hwnd, SW_SHOWNORMAL);
-        SetForegroundWindow(hwnd);
-        UpdateWindow(hwnd);
-        pump_messages();
-    }
-    return hwnd;
-}
-
-struct ChildWindowSearch { DWORD pid; HWND found; };
-BOOL CALLBACK find_child_window(HWND hwnd, LPARAM lp) {
-    auto* s = reinterpret_cast<ChildWindowSearch*>(lp);
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    if (pid != s->pid || !IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) != nullptr) return TRUE;
-    RECT rc{};
-    if (!GetWindowRect(hwnd, &rc) || (rc.right - rc.left) < 100 || (rc.bottom - rc.top) < 100) return TRUE;
-    s->found = hwnd;
-    return FALSE;
-}
-
 void* DIAMONDAPI allocate(ULONG size) { return HeapAlloc(GetProcessHeap(), 0, size); }
 void DIAMONDAPI release(void* memory) { HeapFree(GetProcessHeap(), 0, memory); }
 INT_PTR DIAMONDAPI open_archive(char*, int, int) {
@@ -180,7 +100,6 @@ std::wstring widen(const char* text) {
 INT_PTR DIAMONDAPI extract(FDINOTIFICATIONTYPE type, PFDINOTIFICATION notice) {
     auto& context = *static_cast<Extraction*>(notice->pv);
     if (type == fdintCOPY_FILE) {
-        pump_messages();
         auto relative = widen(notice->psz1);
         std::replace(relative.begin(), relative.end(), L'/', L'\\');
         if (relative.empty() || relative.front() == L'\\' || relative.find(L':') != std::wstring::npos) return -1;
@@ -244,19 +163,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int show) {
     const auto usage_path = runtime + L"\\.in-use.lock";
     const bool ready = current_marker(marker) && exists(executable) && exists(runtime + L"\\Qt6Core.dll")
         && exists(runtime + L"\\plugins\\platforms\\qwindows.dll");
-    HWND splash = nullptr;
     if (!ready) {
-        // Hold Explorer's foreground activation right during cold CAB extraction
-        // so we can hand foreground cleanly to MotionBridge.App.exe on first launch.
-        if (!quiet_errors && show != SW_HIDE && show != SW_MINIMIZE && show != SW_SHOWMINNOACTIVE) {
-            splash = create_splash(instance);
-        }
-        const auto close_splash = [&] {
-            if (splash) { DestroyWindow(splash); splash = nullptr; pump_messages(); }
-        };
         const auto exclusive = CreateFileW(usage_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (exclusive == INVALID_HANDLE_VALUE) { close_splash(); CloseHandle(lock); return error(L"Close the running MotionBridge before updating its portable runtime."); }
-        if (!clear_runtime(runtime)) { close_splash(); CloseHandle(exclusive); CloseHandle(lock); return error(L"Unable to refresh the portable runtime cache. Close MotionBridge and retry."); }
+        if (exclusive == INVALID_HANDLE_VALUE) { CloseHandle(lock); return error(L"Close the running MotionBridge before updating its portable runtime."); }
+        if (!clear_runtime(runtime)) { CloseHandle(exclusive); CloseHandle(lock); return error(L"Unable to refresh the portable runtime cache. Close MotionBridge and retry."); }
         const auto resource = FindResourceW(instance, MAKEINTRESOURCEW(101), RT_RCDATA);
         const auto data = resource ? LoadResource(instance, resource) : nullptr;
         archive = {data ? static_cast<const unsigned char*>(LockResource(data)) : nullptr, resource ? SizeofResource(instance, resource) : 0};
@@ -267,20 +177,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int show) {
             && FDICopy(decoder, const_cast<char*>("runtime.cab"), const_cast<char*>(""), 0, extract, nullptr, &context)
             && !context.failed && exists(executable);
         if (decoder) FDIDestroy(decoder);
-        if (!unpacked) { close_splash(); CloseHandle(exclusive); CloseHandle(lock); return error(L"Unable to prepare the embedded runtime. Check free space and write access, then retry."); }
+        if (!unpacked) { CloseHandle(exclusive); CloseHandle(lock); return error(L"Unable to prepare the embedded runtime. Check free space and write access, then retry."); }
         const auto complete = CreateFileW(marker.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (complete == INVALID_HANDLE_VALUE) { close_splash(); CloseHandle(exclusive); CloseHandle(lock); return error(L"Unable to finalize the portable runtime cache."); }
+        if (complete == INVALID_HANDLE_VALUE) { CloseHandle(exclusive); CloseHandle(lock); return error(L"Unable to finalize the portable runtime cache."); }
         constexpr wchar_t identity[] = MOTION_BRIDGE_PACKAGE_ID;
         DWORD written = 0;
         const auto saved = WriteFile(complete, identity, sizeof(identity), &written, nullptr) && written == sizeof(identity);
         CloseHandle(complete);
         CloseHandle(exclusive);
-        if (!saved) { DeleteFileW(marker.c_str()); close_splash(); CloseHandle(lock); return error(L"Unable to finalize the portable runtime cache."); }
+        if (!saved) { DeleteFileW(marker.c_str()); CloseHandle(lock); return error(L"Unable to finalize the portable runtime cache."); }
     }
     const auto usage = CreateFileW(usage_path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     CloseHandle(lock);
-    if (usage == INVALID_HANDLE_VALUE) { if (splash) DestroyWindow(splash); return error(L"Unable to access the portable runtime cache."); }
-    if (std::wstring(arguments) == L"--extract-runtime") { if (splash) DestroyWindow(splash); CloseHandle(usage); return 0; }
+    if (usage == INVALID_HANDLE_VALUE) return error(L"Unable to access the portable runtime cache.");
+    if (std::wstring(arguments) == L"--extract-runtime") { CloseHandle(usage); return 0; }
     SetEnvironmentVariableW(L"MOTIONBRIDGE_PORTABLE_ROOT", root.c_str());
     // Parent-shell Qt/MinGW paths must never override the bundled runtime.
     SetEnvironmentVariableW(L"QT_PLUGIN_PATH", (runtime + L"\\plugins").c_str());
@@ -290,28 +200,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int show) {
     STARTUPINFOW startup{}; startup.cb = sizeof(startup); startup.wShowWindow = static_cast<WORD>(show); startup.dwFlags = STARTF_USESHOWWINDOW;
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, root.c_str(), &startup, &process)) {
-        if (splash) DestroyWindow(splash);
         CloseHandle(usage);
         return error(L"Unable to start MotionBridge from its portable runtime cache.");
     }
     AllowSetForegroundWindow(process.dwProcessId);
-    if (splash) {
-        // Hand foreground explicitly to the child's main window BEFORE destroying
-        // our splash so Windows 11 Desktop Acrylic activates on the first frame.
-        const ULONGLONG deadline = GetTickCount64() + 15000;
-        HWND child_hwnd = nullptr;
-        while (GetTickCount64() < deadline && WaitForSingleObject(process.hProcess, 0) == WAIT_TIMEOUT) {
-            pump_messages();
-            ChildWindowSearch search{process.dwProcessId, nullptr};
-            EnumWindows(find_child_window, reinterpret_cast<LPARAM>(&search));
-            if (search.found) { child_hwnd = search.found; break; }
-            Sleep(20);
-        }
-        if (child_hwnd) SetForegroundWindow(child_hwnd);
-        DestroyWindow(splash);
-        splash = nullptr;
-        pump_messages();
-    }
     CloseHandle(process.hThread);
     WaitForSingleObject(process.hProcess, INFINITE);
     DWORD result = 1;
