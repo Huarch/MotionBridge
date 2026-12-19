@@ -38,7 +38,7 @@ void WindowMaterial::set_target(QWindow* window) {
     if (target_) {
         target_->installEventFilter(this);
         connect(target_, &QWindow::visibleChanged, this, [this](bool visible) {
-            if (visible) schedule_rebind();
+            if (visible) schedule_refresh();
         });
         if (auto* quick = qobject_cast<QQuickWindow*>(target_.data())) {
             connect(quick, &QQuickWindow::sceneGraphInitialized, this,
@@ -117,14 +117,6 @@ void WindowMaterial::refresh() {
         && settings.value("EnableTransparency", 1).toBool() && !high_contrast && !energy_saver;
     const auto hwnd = reinterpret_cast<HWND>(target_->winId());
     bool frame_changed = false;
-    // Qt's frameless+alpha OpenGL window sets WS_EX_LAYERED, which conflicts
-    // with Win11 DWMWA_SYSTEMBACKDROP_TYPE. DwmExtendFrameIntoClientArea(-1)
-    // already composites the OpenGL alpha buffer natively without WS_EX_LAYERED.
-    const auto exstyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    if ((exstyle & WS_EX_LAYERED) != 0) {
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exstyle & ~static_cast<LONG_PTR>(WS_EX_LAYERED));
-        frame_changed = true;
-    }
     const bool rebinding = allowed && rebind_backdrop_;
     if (rebinding) {
         DWM_BLURBEHIND disable_blur{};
@@ -191,7 +183,7 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
             refresh_timer_.stop();
             update_state(false, false);
         } else {
-            schedule_rebind();
+            schedule_refresh();
         }
     } else if (watched == target_ && event->type() == QEvent::Hide) {
         rebind_backdrop_ = true;
