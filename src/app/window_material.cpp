@@ -118,16 +118,6 @@ void WindowMaterial::refresh() {
         && settings.value("EnableTransparency", 1).toBool() && !high_contrast && !energy_saver;
     const auto hwnd = reinterpret_cast<HWND>(target_->winId());
     bool frame_changed = false;
-    // Standard Win11 frameless DWM backdrop pattern (QWindowKit / PyQt-Frameless-Window):
-    // restore native DWM frame style bits (WS_CAPTION | WS_THICKFRAME | min/max)
-    // and hide the system title bar via WM_NCCALCSIZE so DWMWA_SYSTEMBACKDROP_TYPE
-    // attaches reliably on first show instead of falling back to opaque gray.
-    const auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    const LONG_PTR native_frame = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU;
-    if ((style & native_frame) != native_frame || (style & WS_POPUP) != 0) {
-        SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~static_cast<LONG_PTR>(WS_POPUP)) | native_frame);
-        frame_changed = true;
-    }
     const bool rebinding = allowed && rebind_backdrop_;
     if (rebinding) {
         DWM_BLURBEHIND disable_blur{};
@@ -208,25 +198,12 @@ bool WindowMaterial::eventFilter(QObject* watched, QEvent* event) {
 }
 
 bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qintptr* result) {
+    Q_UNUSED(result)
 #ifdef Q_OS_WIN
     if (type == "windows_generic_MSG" || type == "windows_dispatcher_MSG") {
         const auto* msg = static_cast<const MSG*>(message);
         const bool own_window = target_ && target_->handle()
             && msg->hwnd == reinterpret_cast<HWND>(target_->winId());
-        if (own_window && msg->message == WM_NCCALCSIZE && msg->wParam) {
-            if (IsZoomed(msg->hwnd)) {
-                auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(msg->lParam);
-                const int pad = GetSystemMetrics(SM_CXPADDEDBORDER);
-                const int fx = GetSystemMetrics(SM_CXSIZEFRAME) + pad;
-                const int fy = GetSystemMetrics(SM_CYSIZEFRAME) + pad;
-                params->rgrc[0].left += fx;
-                params->rgrc[0].right -= fx;
-                params->rgrc[0].top += fy;
-                params->rgrc[0].bottom -= fy;
-            }
-            if (result) *result = 0;
-            return true;
-        }
         const bool system_change = msg->message == WM_SETTINGCHANGE || msg->message == WM_THEMECHANGED
             || msg->message == WM_DWMCOMPOSITIONCHANGED || msg->message == WM_POWERBROADCAST;
         if (msg->message == WM_DWMCOMPOSITIONCHANGED) rebind_backdrop_ = true;
@@ -238,7 +215,6 @@ bool WindowMaterial::nativeEventFilter(const QByteArray& type, void* message, qi
 #else
     Q_UNUSED(type)
     Q_UNUSED(message)
-    Q_UNUSED(result)
 #endif
     return false;
 }

@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumWidth: 760; minimumHeight: 540
     visible: false; color: "transparent"
     title: qsTr("MotionBridge")
-    flags: Qt.Window | Qt.FramelessWindowHint
+    flags: Qt.Window
     font.family: languageController.effectiveLanguage === "zh_CN" ? "Microsoft YaHei UI" : "Segoe UI Variable"
     font.pixelSize: 14
     property int currentPage: 0
@@ -66,11 +66,6 @@ ApplicationWindow {
         AppToolTip { theme: palette; visible: nav.hovered && !window.navigationExpanded; text: nav.text }
         onClicked: window.navigate(page)
     }
-    component CaptionButton: WorkbenchControls.CaptionButton {
-        theme: palette
-        roundedCorner: window.visibility!==Window.Maximized
-        Layout.preferredWidth: 46; Layout.preferredHeight: 40
-    }
     component StatusText: RowLayout {
         required property string caption
         required property string value
@@ -83,29 +78,11 @@ ApplicationWindow {
     Rectangle {
         id: shellSurface
         anchors.fill: parent; color: palette.windowSurface
-        radius: window.visibility===Window.Maximized?0:8
-        border.color: palette.cardBorder; clip: true
+        clip: true
         ColumnLayout {
             anchors.fill: parent; spacing: 0
-            Item {
-                Layout.fillWidth: true; Layout.preferredHeight: 40
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 16; spacing: 0
-                    Image { source: "qrc:/qt/qml/MotionBridge/App/assets/icons/motion-bridge.svg"; Layout.preferredWidth: 18; Layout.preferredHeight: 18; sourceSize.width: 36; sourceSize.height: 36; fillMode: Image.PreserveAspectFit }
-                    WorkbenchControls.TextLabel { theme: palette; text: "MotionBridge"; font.pixelSize: 12; Layout.leftMargin: 10 }
-                    Item { Layout.fillWidth: true }
-                    CaptionButton { glyph: "minimize"; onClicked: window.showMinimized(); Accessible.name: qsTr("Minimize") }
-                    CaptionButton { glyph: window.visibility===Window.Maximized?"restore":"maximize"; onClicked: window.visibility===Window.Maximized?window.showNormal():window.showMaximized(); Accessible.name: qsTr("Maximize or restore") }
-                    CaptionButton { glyph: "close"; closeAction: true; onClicked: window.close(); Accessible.name: qsTr("Close") }
-                }
-                MouseArea {
-                    anchors.fill: parent; anchors.rightMargin: 138
-                    onPressed: window.startSystemMove()
-                    onDoubleClicked: window.visibility===Window.Maximized?window.showNormal():window.showMaximized()
-                }
-            }
             RowLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.topMargin: 6; spacing: 0
                 Item {
                     Layout.preferredWidth: window.navigationExpanded?172:56; Layout.fillHeight: true
                     Behavior on Layout.preferredWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -185,12 +162,4 @@ ApplicationWindow {
         }
     }
     PreviewWindow { id: preview; controller: companion }
-    MouseArea { z: 20; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; cursorShape: Qt.SizeHorCursor; onPressed: window.startSystemResize(Qt.LeftEdge) }
-    MouseArea { z: 20; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 5; cursorShape: Qt.SizeHorCursor; onPressed: window.startSystemResize(Qt.RightEdge) }
-    MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: window.startSystemResize(Qt.TopEdge) }
-    MouseArea { z: 20; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 5; cursorShape: Qt.SizeVerCursor; onPressed: window.startSystemResize(Qt.BottomEdge) }
-    MouseArea { z: 21; anchors.left: parent.left; anchors.top: parent.top; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: window.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
-    MouseArea { z: 21; anchors.right: parent.right; anchors.top: parent.top; width: 8; height: 8; cursorShape: Qt.SizeBDiagCursor; onPressed: window.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
-    MouseArea { z: 21; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeBDiagCursor; onPressed: window.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
-    MouseArea { z: 21; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: window.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
 }
