@@ -119,8 +119,14 @@ ApplicationWindow {
                     }
                 }
                 Item {
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 14; width: 1; color: palette.divider }
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.rightMargin: -10; anchors.bottomMargin: -10
+                        radius: 8
+                        color: palette.contentSurface
+                        border.color: palette.divider; border.width: 1
+                    }
                     ColumnLayout {
                         anchors.fill: parent; anchors.leftMargin: window.width<850?24:36; anchors.rightMargin: window.width<850?24:36; anchors.topMargin: 24; anchors.bottomMargin: 12; spacing: 24
                         GridLayout {
