@@ -28,4 +28,24 @@ std::optional<ReleaseVersion> parse_release_version(std::string_view text) {
     return ReleaseVersion{parts[0], parts[1], parts[2]};
 }
 
+std::optional<std::string> extract_release_tag_from_redirect_url(
+    std::string_view location,
+    const std::string_view expected_repo_path) {
+    constexpr std::string_view kGithubOrigin = "https://github.com";
+    if (location.starts_with(kGithubOrigin)) {
+        location.remove_prefix(kGithubOrigin.size());
+    } else if (!location.starts_with('/')) {
+        return std::nullopt;
+    }
+
+    const std::string expected_prefix = std::string(expected_repo_path) + "/releases/tag/";
+    if (!location.starts_with(expected_prefix)) return std::nullopt;
+    location.remove_prefix(expected_prefix.size());
+
+    const auto stop = location.find_first_of("/?#");
+    const auto tag = location.substr(0, stop);
+    if (tag.empty()) return std::nullopt;
+    return std::string(tag);
+}
+
 } // namespace motion_bridge

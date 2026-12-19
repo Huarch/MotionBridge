@@ -31,6 +31,7 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
     const auto material = ui_settings.value("ui/windowMaterial", "acrylic").toString();
     if (material == "acrylic" || material == "mica" || material == "none") window_material_ = material;
     display_scale_percent_ = normalize_ui_scale_percent(ui_settings.value("ui/displayScalePercent", 0).toInt());
+    auto_check_updates_ = ui_settings.value("ui/autoCheckUpdates", true).toBool();
     pipeline_->moveToThread(&realtime_thread_);
     connect(pipeline_, &RealtimePipeline::development_capture_changed, this,
         [this](bool enabled, const QString& name, const QString& status) {
@@ -105,7 +106,9 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
     usb_scan_timer_.start();
     realtime_thread_.start(QThread::HighPriority);
     QMetaObject::invokeMethod(pipeline_, "start", Qt::QueuedConnection);
-    QTimer::singleShot(1200, this, &MotionBridgeController::check_for_updates);
+    if (auto_check_updates_) {
+        QTimer::singleShot(1200, this, &MotionBridgeController::check_for_updates);
+    }
 }
 
 MotionBridgeController::~MotionBridgeController() {
@@ -151,7 +154,29 @@ int MotionBridgeController::display_scale_percent() const { return display_scale
 QString MotionBridgeController::application_version() const { return QStringLiteral("v") + QStringLiteral(MOTION_BRIDGE_VERSION); }
 bool MotionBridgeController::update_check_in_progress() const { return update_check_in_progress_; }
 bool MotionBridgeController::update_available() const { return update_available_; }
-QString MotionBridgeController::update_status() const { return update_status_; }
+QString MotionBridgeController::update_status() const {
+    switch (update_state_) {
+    case UpdateCheckState::Idle:
+        return tr("Not checked yet");
+    case UpdateCheckState::Checking:
+        return tr("Checking for updates");
+    case UpdateCheckState::Available:
+        return tr("Update available: %1").arg(latest_version_);
+    case UpdateCheckState::UpToDate:
+        return tr("Up to date: %1").arg(application_version());
+    case UpdateCheckState::NoRelease:
+        return tr("No published releases yet");
+    case UpdateCheckState::Timeout:
+        return tr("Update check timed out");
+    case UpdateCheckState::RateLimited:
+        return tr("GitHub rate limit reached. Try again later.");
+    case UpdateCheckState::NetworkError:
+        return tr("Could not reach GitHub");
+    case UpdateCheckState::InvalidData:
+        return tr("Update information is invalid");
+    }
+    return {};
+}
 QString MotionBridgeController::update_url() const { return update_url_; }
 
 void MotionBridgeController::set_runtime_diagnostics_enabled(bool enabled) {
@@ -245,16 +270,96 @@ void MotionBridgeController::set_display_scale_percent(const int percent) {
     emit settingsChanged();
 }
 
+void MotionBridgeController::set_auto_check_updates(const bool enabled) {
+    if (auto_check_updates_ == enabled) return;
+    auto_check_updates_ = enabled;
+    auto ui_settings = motion_bridge_settings();
+    ui_settings.setValue("ui/autoCheckUpdates", auto_check_updates_);
+    ui_settings.sync();
+    emit settingsChanged();
+}
+
+void MotionBridgeController::refresh_translations() {
+    emit updateStatusChanged();
+}
+
+void MotionBridgeController::finish_update_check(const UpdateCheckState state) {
+    update_check_in_progress_ = false;
+    update_state_ = state;
+    emit updateStatusChanged();
+}
+
+void MotionBridgeController::apply_release_tag(const QString& tag, const QString& release_url) {
+    const auto trimmed_tag = tag.trimmed();
+    const auto current = motion_bridge::parse_release_version(application_version().toStdString());
+    const auto latest = motion_bridge::parse_release_version(trimmed_tag.toStdString());
+    if (!current || !latest) {
+        finish_update_check(UpdateCheckState::InvalidData);
+        return;
+    }
+
+    latest_version_ = trimmed_tag.startsWith(u'v', Qt::CaseInsensitive) ? trimmed_tag : QStringLiteral("v") + trimmed_tag;
+    if (release_url.startsWith(QStringLiteral("https://github.com/Huarch/MotionBridge/releases/"))) {
+        update_url_ = release_url;
+    } else {
+        update_url_ = QStringLiteral("https://github.com/Huarch/MotionBridge/releases/tag/") + trimmed_tag;
+    }
+    update_available_ = *latest > *current;
+    finish_update_check(update_available_ ? UpdateCheckState::Available : UpdateCheckState::UpToDate);
+}
+
 void MotionBridgeController::check_for_updates() {
     if (update_check_in_progress_) return;
 
     update_check_in_progress_ = true;
     update_available_ = false;
     latest_version_.clear();
-    update_status_ = tr("Checking for updates");
+    update_state_ = UpdateCheckState::Checking;
     update_url_ = kLatestReleasePage;
     emit updateStatusChanged();
 
+    // Prefer HEAD on /releases/latest with manual redirect to avoid the
+    // 60 req/hr unauthenticated GitHub REST API rate limit.
+    QNetworkRequest request(QUrl{kLatestReleasePage});
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("MotionBridge/") + QStringLiteral(MOTION_BRIDGE_VERSION));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(5000);
+    auto* reply = update_network_.head(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const auto error = reply->error();
+        const int http_status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+        const auto raw_location = QString::fromUtf8(reply->rawHeader("Location")).trimmed();
+        reply->deleteLater();
+
+        const QString location = redirect.isValid() ? redirect.toString() : raw_location;
+        if (http_status >= 300 && http_status < 400 && !location.isEmpty()) {
+            if (const auto tag = motion_bridge::extract_release_tag_from_redirect_url(location.toStdString())) {
+                const QString resolved_url = location.startsWith(u'/')
+                    ? QStringLiteral("https://github.com") + location
+                    : location;
+                apply_release_tag(QString::fromStdString(*tag), resolved_url);
+                return;
+            }
+            if (location.endsWith(QStringLiteral("/releases")) || location.contains(QStringLiteral("/releases?"))) {
+                finish_update_check(UpdateCheckState::NoRelease);
+                return;
+            }
+        }
+        if (http_status == 404) {
+            finish_update_check(UpdateCheckState::NoRelease);
+            return;
+        }
+        if (error == QNetworkReply::OperationCanceledError || error == QNetworkReply::TimeoutError) {
+            finish_update_check(UpdateCheckState::Timeout);
+            return;
+        }
+        check_updates_via_api();
+    });
+}
+
+void MotionBridgeController::check_updates_via_api() {
     QNetworkRequest request(kLatestReleaseApi);
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("MotionBridge/") + QStringLiteral(MOTION_BRIDGE_VERSION));
@@ -262,36 +367,30 @@ void MotionBridgeController::check_for_updates() {
     request.setTransferTimeout(5000);
     auto* reply = update_network_.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        update_check_in_progress_ = false;
-        if (reply->error() != QNetworkReply::NoError) {
-            update_status_ = tr("Update check unavailable");
-            reply->deleteLater();
-            emit updateStatusChanged();
-            return;
-        }
-
-        const auto document = QJsonDocument::fromJson(reply->readAll());
-        const auto release = document.object();
-        const auto tag = release.value("tag_name").toString().trimmed();
-        const auto current = motion_bridge::parse_release_version(application_version().toStdString());
-        const auto latest = motion_bridge::parse_release_version(tag.toStdString());
-        if (!current || !latest) {
-            update_status_ = tr("Update information is invalid");
-            reply->deleteLater();
-            emit updateStatusChanged();
-            return;
-        }
-
-        latest_version_ = tag.startsWith(u'v', Qt::CaseInsensitive) ? tag : QStringLiteral("v") + tag;
-        const auto release_url = release.value("html_url").toString();
-        if (release_url.startsWith(QStringLiteral("https://github.com/Huarch/MotionBridge/releases/"))) {
-            update_url_ = release_url;
-        }
-        update_available_ = *latest > *current;
-        update_status_ = update_available_
-            ? tr("Update available: %1").arg(latest_version_)
-            : tr("Up to date: %1").arg(application_version());
+        const auto error = reply->error();
+        const int http_status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto payload = reply->readAll();
         reply->deleteLater();
-        emit updateStatusChanged();
+
+        if (http_status == 404) {
+            finish_update_check(UpdateCheckState::NoRelease);
+            return;
+        }
+        if (http_status == 403 || http_status == 429) {
+            finish_update_check(UpdateCheckState::RateLimited);
+            return;
+        }
+        if (error == QNetworkReply::OperationCanceledError || error == QNetworkReply::TimeoutError) {
+            finish_update_check(UpdateCheckState::Timeout);
+            return;
+        }
+        if (error != QNetworkReply::NoError) {
+            finish_update_check(UpdateCheckState::NetworkError);
+            return;
+        }
+
+        const auto document = QJsonDocument::fromJson(payload);
+        const auto release = document.object();
+        apply_release_tag(release.value("tag_name").toString(), release.value("html_url").toString());
     });
 }

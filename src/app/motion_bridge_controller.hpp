@@ -52,6 +52,7 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(QString windowMaterial READ window_material NOTIFY windowMaterialChanged)
     Q_PROPERTY(int displayScalePercent READ display_scale_percent NOTIFY settingsChanged)
     Q_PROPERTY(QString applicationVersion READ application_version CONSTANT)
+    Q_PROPERTY(bool autoCheckUpdates READ auto_check_updates NOTIFY settingsChanged)
     Q_PROPERTY(bool updateCheckInProgress READ update_check_in_progress NOTIFY updateStatusChanged)
     Q_PROPERTY(bool updateAvailable READ update_available NOTIFY updateStatusChanged)
     Q_PROPERTY(QString updateStatus READ update_status NOTIFY updateStatusChanged)
@@ -102,6 +103,7 @@ public:
     [[nodiscard]] QString window_material() const { return window_material_; }
     [[nodiscard]] int display_scale_percent() const;
     [[nodiscard]] QString application_version() const;
+    [[nodiscard]] bool auto_check_updates() const { return auto_check_updates_; }
     [[nodiscard]] bool update_check_in_progress() const;
     [[nodiscard]] bool update_available() const;
     [[nodiscard]] QString update_status() const;
@@ -146,7 +148,9 @@ public:
     Q_INVOKABLE void set_reference_participant(const QString& reference);
     Q_INVOKABLE void set_contact_routing(const QVariantMap& changes);
     Q_INVOKABLE void set_display_scale_percent(int percent);
+    Q_INVOKABLE void set_auto_check_updates(bool enabled);
     Q_INVOKABLE void check_for_updates();
+    void refresh_translations();
     Q_INVOKABLE QVariantMap primary_screen_available_geometry() const;
 
 signals:
@@ -201,10 +205,26 @@ private:
     QString development_experiment_name_, development_capture_status_;
     QString window_material_{"acrylic"};
     int display_scale_percent_{};
+    enum class UpdateCheckState {
+        Idle,
+        Checking,
+        UpToDate,
+        Available,
+        NoRelease,
+        Timeout,
+        RateLimited,
+        NetworkError,
+        InvalidData,
+    };
+    void check_updates_via_api();
+    void apply_release_tag(const QString& tag, const QString& release_url);
+    void finish_update_check(UpdateCheckState state);
+
     QNetworkAccessManager update_network_;
+    bool auto_check_updates_{true};
     bool update_check_in_progress_{};
     bool update_available_{};
+    UpdateCheckState update_state_{UpdateCheckState::Idle};
     QString latest_version_;
-    QString update_status_;
     QString update_url_{"https://github.com/Huarch/MotionBridge/releases/latest"};
 };

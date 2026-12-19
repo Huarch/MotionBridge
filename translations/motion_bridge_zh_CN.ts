@@ -398,6 +398,10 @@
         <translation>检查更新</translation>
     </message>
     <message>
+        <source>Update available</source>
+        <translation>有可用更新</translation>
+    </message>
+    <message>
         <location filename="../qml/Main.qml" line="850"/>
         <source>Separate window</source>
         <translation>独立窗口</translation>
@@ -826,6 +830,26 @@
         <location filename="../src/app/motion_bridge_controller.cpp" line="223"/>
         <source>Checking for updates</source>
         <translation>检查更新中</translation>
+    </message>
+    <message>
+        <source>Not checked yet</source>
+        <translation>尚未检查</translation>
+    </message>
+    <message>
+        <source>No published releases yet</source>
+        <translation>暂无正式发布版本</translation>
+    </message>
+    <message>
+        <source>Update check timed out</source>
+        <translation>检查更新超时</translation>
+    </message>
+    <message>
+        <source>GitHub rate limit reached. Try again later.</source>
+        <translation>GitHub 请求受限，请稍后再试</translation>
+    </message>
+    <message>
+        <source>Could not reach GitHub</source>
+        <translation>无法连接 GitHub</translation>
     </message>
     <message>
         <location filename="../src/app/motion_bridge_controller.cpp" line="236"/>
@@ -1969,6 +1993,10 @@
         <location filename="../qml/SettingsPage.qml" line="67" />
         <source>Check for updates</source>
         <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Check for updates on startup</source>
+        <translation>启动时自动检查更新</translation>
     </message>
     <message>
         <source>None</source>

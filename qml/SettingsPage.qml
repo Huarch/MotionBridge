@@ -93,6 +93,16 @@ ScrollView {
         WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("About"); Layout.topMargin: 18; Layout.bottomMargin: 4 }
         WorkbenchControls.SettingRow {
             theme: root.theme; Layout.fillWidth: true
+            title: qsTr("Check for updates on startup")
+            WorkbenchControls.Switch {
+                objectName: "autoCheckUpdatesSwitch"
+                theme: root.theme
+                checked: root.controller.autoCheckUpdates
+                onToggled: root.controller.set_auto_check_updates(checked)
+            }
+        }
+        WorkbenchControls.SettingRow {
+            theme: root.theme; Layout.fillWidth: true
             title: "MotionBridge · "+root.controller.applicationVersion
             description: root.controller.updateStatus
             WorkbenchControls.ActionButton {

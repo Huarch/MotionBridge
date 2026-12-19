@@ -46,6 +46,7 @@ ApplicationWindow {
     component NavButton: WorkbenchControls.ActionButton {
         id: nav
         required property int page
+        property bool badge: false
         theme: palette; selected: window.currentPage===page; quiet: true
         text: window.pageTitles[page]; Accessible.name: text
         objectName: "navigate"+page
@@ -59,10 +60,22 @@ ApplicationWindow {
         }
         contentItem: RowLayout {
             spacing: 12
-            NavigationIcon { kind: nav.page; strokeColor: palette.text; Layout.minimumWidth: 20; Layout.maximumWidth: 20; Layout.preferredWidth: 20; Layout.minimumHeight: 20; Layout.maximumHeight: 20; Layout.preferredHeight: 20; Layout.alignment: Qt.AlignVCenter }
+            Item {
+                Layout.minimumWidth: 20; Layout.maximumWidth: 20; Layout.preferredWidth: 20
+                Layout.minimumHeight: 20; Layout.maximumHeight: 20; Layout.preferredHeight: 20
+                Layout.alignment: Qt.AlignVCenter
+                NavigationIcon { anchors.fill: parent; kind: nav.page; strokeColor: palette.text }
+                Rectangle {
+                    visible: nav.badge
+                    width: 6; height: 6; radius: 3
+                    anchors.top: parent.top; anchors.right: parent.right
+                    anchors.topMargin: -1; anchors.rightMargin: -1
+                    color: palette.accent
+                }
+            }
             WorkbenchControls.TextLabel { visible: window.navigationExpanded; theme: palette; text: nav.text; Layout.fillWidth: true; elide: Text.ElideRight }
         }
-        AppToolTip { theme: palette; visible: nav.hovered && !window.navigationExpanded; text: nav.text }
+        AppToolTip { theme: palette; visible: nav.hovered && !window.navigationExpanded; text: nav.badge ? nav.text + " · " + qsTr("Update available") : nav.text }
         onClicked: window.navigate(page)
     }
     component StatusText: RowLayout {
@@ -115,7 +128,7 @@ ApplicationWindow {
                             AppToolTip { theme: palette; visible: previewNavButton.hovered && !window.navigationExpanded; text: qsTr("3D preview") }
                             onClicked: preview.toggle()
                         }
-                        NavButton { objectName: "displaySettingsButton"; page: 4 }
+                        NavButton { objectName: "displaySettingsButton"; page: 4; badge: companion.updateAvailable }
                     }
                 }
                 Item {
