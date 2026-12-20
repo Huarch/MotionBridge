@@ -314,6 +314,30 @@ void RealtimePipeline::set_rotation_flip_guard_threshold_deg(const double degree
     publish_contact_settings();
 }
 
+void RealtimePipeline::set_axial_span_override_enabled(const bool enabled) {
+    auto contact = engine_.contact_config();
+    if (contact.axial_span_override_enabled == enabled) return;
+    contact.axial_span_override_enabled = enabled;
+    engine_.set_contact_config(contact);
+    auto settings = motion_bridge_settings();
+    settings.setValue("contact/axialSpanOverrideEnabled", enabled);
+    last_ui_snapshot_.reset();
+    publish_contact_settings();
+}
+
+void RealtimePipeline::set_axial_span_override_cm(const double centimeters) {
+    const auto normalized = std::clamp(centimeters, 5.0, 50.0);
+    auto contact = engine_.contact_config();
+    const auto meters = normalized / 100.0;
+    if (std::abs(contact.axial_span_override_meters - meters) < 0.0001) return;
+    contact.axial_span_override_meters = meters;
+    engine_.set_contact_config(contact);
+    auto settings = motion_bridge_settings();
+    settings.setValue("contact/axialSpanOverrideCm", normalized);
+    last_ui_snapshot_.reset();
+    publish_contact_settings();
+}
+
 void RealtimePipeline::refresh_translations() {
     if (!device_) return;
     QString status;
@@ -856,7 +880,8 @@ void RealtimePipeline::publish_axis_travel_preferences() {
 void RealtimePipeline::publish_contact_settings() {
     const auto& contact = engine_.contact_config();
     emit contact_settings_changed(contact.safety_distance_enabled, contact.safety_distance_meters * 100.0,
-                                  contact.rotation_flip_guard_enabled, contact.rotation_flip_guard_threshold_degrees);
+                                  contact.rotation_flip_guard_enabled, contact.rotation_flip_guard_threshold_degrees,
+                                  contact.axial_span_override_enabled, contact.axial_span_override_meters * 100.0);
 }
 
 void RealtimePipeline::set_contact_routing(const QVariantMap& changes) {

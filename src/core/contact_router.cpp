@@ -255,8 +255,10 @@ std::optional<MotionFrame> ContactRouter::route(const MotionFrame& source,const 
             }
             const double effective_radius=(spec.radius_meters&&std::isfinite(*spec.radius_meters)&&*spec.radius_meters>1e-4)
                 ?*spec.radius_meters:span*contact.radius_scale;
-            const double effective_axial_span=(spec.axial_span_meters&&std::isfinite(*spec.axial_span_meters)&&*spec.axial_span_meters>1e-4)
-                ?*spec.axial_span_meters:span;
+            const double effective_axial_span=(contact.axial_span_override_enabled&&std::isfinite(contact.axial_span_override_meters)&&contact.axial_span_override_meters>1e-4)
+                ?contact.axial_span_override_meters
+                :(spec.axial_span_meters&&std::isfinite(*spec.axial_span_meters)&&*spec.axial_span_meters>1e-4)
+                    ?*spec.axial_span_meters:span;
             const double effective_lateral_span=(spec.lateral_span_meters&&std::isfinite(*spec.lateral_span_meters)&&*spec.lateral_span_meters>1e-4)
                 ?*spec.lateral_span_meters:span*0.5;
             const ContactReferenceGeometry reference{origin,*axis,span,*basis,

@@ -251,6 +251,8 @@ struct ContactConfig {
     bool safety_distance_enabled{};
     bool rotation_flip_guard_enabled{true};
     double rotation_flip_guard_threshold_degrees{60.0};
+    bool axial_span_override_enabled{};
+    double axial_span_override_meters{0.18};
 };
 
 enum class MotionCurve { Linear, Smoothstep, Smootherstep };

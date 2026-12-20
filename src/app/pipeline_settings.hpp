@@ -122,6 +122,10 @@ inline void apply_engine(const QSettings& settings, MotionEngine& engine, const 
     contact.rotation_flip_guard_threshold_degrees = std::clamp(
         settings.value("contact/rotationFlipGuardThresholdDeg", contact.rotation_flip_guard_threshold_degrees).toDouble(),
         15.0, 120.0);
+    contact.axial_span_override_enabled = settings.value("contact/axialSpanOverrideEnabled", contact.axial_span_override_enabled).toBool();
+    contact.axial_span_override_meters = std::clamp(
+        settings.value("contact/axialSpanOverrideCm", contact.axial_span_override_meters * 100.0).toDouble(),
+        5.0, 50.0) / 100.0;
     contact.safety_distance_enabled = settings.value(
         "contact/safetyDistanceEnabled", settings.value("contact/workingDistanceEnabled", false)).toBool();
     contact.safety_distance_meters = std::clamp(settings.value(

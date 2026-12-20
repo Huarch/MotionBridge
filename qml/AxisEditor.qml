@@ -80,6 +80,18 @@ WorkbenchControls.Section {
                 theme: root.theme; Layout.fillWidth: true; title: qsTr("Reverse direction")
                 WorkbenchControls.Switch { objectName: "axisInverted"; theme: root.theme; checked: root.settings.inverted===true; onToggled: root.controller.set_axis_inverted(root.axisIndex,checked); Accessible.name: qsTr("Reverse direction") }
             }
+            WorkbenchControls.SettingRow {
+                visible: root.axisIndex === 0
+                theme: root.theme; Layout.fillWidth: true
+                title: qsTr("Custom physical span")
+                WorkbenchControls.Switch { objectName: "axialSpanOverrideEnabled"; theme: root.theme; checked: root.controller.axialSpanOverrideEnabled === true; onToggled: root.controller.set_axial_span_override_enabled(checked); Accessible.name: qsTr("Custom physical span") }
+            }
+            WorkbenchControls.SettingRow {
+                visible: root.axisIndex === 0
+                theme: root.theme; Layout.fillWidth: true; enabled: root.controller.axialSpanOverrideEnabled === true
+                title: qsTr("Physical span (cm)")
+                WorkbenchControls.NumberBox { objectName: "axialSpanOverrideCm"; theme: root.theme; value: root.controller.axialSpanOverrideCm ?? 18; from: 5; to: 50; stepSize: .5; decimals: 1; Layout.preferredWidth: 132; onValueModified: nextValue => root.controller.set_axial_span_override_cm(nextValue) }
+            }
         }
         ColumnLayout {
             visible: root.sectionIndex === 1

@@ -1363,6 +1363,14 @@
         <translation>单帧跳变阈值（°）</translation>
     </message>
     <message>
+        <source>Custom physical span</source>
+        <translation>自定义物理映射跨度</translation>
+    </message>
+    <message>
+        <source>Physical span (cm)</source>
+        <translation>物理映射跨度（cm）</translation>
+    </message>
+    <message>
         <location filename="../qml/AxisEditor.qml" line="158" />
         <source>Maximum travel per second</source>
         <translation>每秒最大行程</translation>

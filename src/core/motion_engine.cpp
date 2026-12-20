@@ -1206,8 +1206,14 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
     }
     // Reflect the coordinate and its center together. Unlike length - axial,
     // this cannot introduce a false stroke when the measured length varies.
-    const double axial_span = (frame.reference_axial_span_meters && std::isfinite(*frame.reference_axial_span_meters)
-        && *frame.reference_axial_span_meters > kEpsilon) ? *frame.reference_axial_span_meters : length;
+    const bool override_axial_span = contact_.axial_span_override_enabled
+        && std::isfinite(contact_.axial_span_override_meters)
+        && contact_.axial_span_override_meters > kEpsilon;
+    const double axial_span = override_axial_span
+        ? contact_.axial_span_override_meters
+        : (frame.reference_axial_span_meters && std::isfinite(*frame.reference_axial_span_meters)
+            && *frame.reference_axial_span_meters > kEpsilon)
+            ? *frame.reference_axial_span_meters : length;
     const double physical_l0 = invert_l0 ? -axial : axial;
     const auto l0_expansion_weight = l0_preference_gate_.update(
         {physical_l0, dot(translation_delta, reference_forward), dot(translation_delta, reference_right), twist, roll, pitch},
@@ -1232,8 +1238,8 @@ std::optional<EngineSnapshot> MotionEngine::calculate(const MotionFrame& frame) 
         // physical device stroke on an 80 cm tentacle), anchor the 1:1 window
         // to the first contact arc position so motion responds immediately from
         // frame 1 without saturating or waiting for adaptive learning.
-        const bool explicit_axial_span = frame.reference_axial_span_meters
-            && std::isfinite(*frame.reference_axial_span_meters) && *frame.reference_axial_span_meters > kEpsilon;
+        const bool explicit_axial_span = override_axial_span || (frame.reference_axial_span_meters
+            && std::isfinite(*frame.reference_axial_span_meters) && *frame.reference_axial_span_meters > kEpsilon);
         const auto initial_center = !relative_surface && !frame.l0_activity_window && !explicit_axial_span && frame.all_contacts
             ? std::optional<double>{(invert_l0 ? -.5 : .5) * axial_span} : std::nullopt;
         raw[0] = activity_window_.update(physical_l0, axial_span,

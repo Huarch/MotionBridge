@@ -69,11 +69,14 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
     });
     connect(pipeline_, &RealtimePipeline::contact_settings_changed, this,
         [this](const bool safety_distance_enabled, const double safety_distance_cm,
-               const bool rotation_flip_guard_enabled, const double rotation_flip_guard_threshold_deg) {
+               const bool rotation_flip_guard_enabled, const double rotation_flip_guard_threshold_deg,
+               const bool axial_span_override_enabled, const double axial_span_override_cm) {
         safety_distance_enabled_ = safety_distance_enabled;
         safety_distance_cm_ = safety_distance_cm;
         rotation_flip_guard_enabled_ = rotation_flip_guard_enabled;
         rotation_flip_guard_threshold_deg_ = rotation_flip_guard_threshold_deg;
+        axial_span_override_enabled_ = axial_span_override_enabled;
+        axial_span_override_cm_ = axial_span_override_cm;
         emit settingsChanged();
     });
     connect(pipeline_, &RealtimePipeline::contact_routing_changed,this,[this](const QVariantMap& values) {
@@ -219,6 +222,8 @@ void MotionBridgeController::set_safety_distance_enabled(const bool enabled) { Q
 void MotionBridgeController::set_safety_distance_cm(const double centimeters) { QMetaObject::invokeMethod(pipeline_, "set_safety_distance_cm", Qt::QueuedConnection, Q_ARG(double, centimeters)); }
 void MotionBridgeController::set_rotation_flip_guard_enabled(const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_rotation_flip_guard_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled)); }
 void MotionBridgeController::set_rotation_flip_guard_threshold_deg(const double degrees) { QMetaObject::invokeMethod(pipeline_, "set_rotation_flip_guard_threshold_deg", Qt::QueuedConnection, Q_ARG(double, degrees)); }
+void MotionBridgeController::set_axial_span_override_enabled(const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_axial_span_override_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled)); }
+void MotionBridgeController::set_axial_span_override_cm(const double centimeters) { QMetaObject::invokeMethod(pipeline_, "set_axial_span_override_cm", Qt::QueuedConnection, Q_ARG(double, centimeters)); }
 void MotionBridgeController::set_output_rate_hz(const int value) { QMetaObject::invokeMethod(pipeline_, "set_output_rate_hz", Qt::QueuedConnection, Q_ARG(int, value)); }
 void MotionBridgeController::set_soft_start_enabled(const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_soft_start_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled)); }
 void MotionBridgeController::set_soft_start_duration_ms(const int value) { QMetaObject::invokeMethod(pipeline_, "set_soft_start_duration_ms", Qt::QueuedConnection, Q_ARG(int, value)); }
