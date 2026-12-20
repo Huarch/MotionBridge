@@ -2148,6 +2148,11 @@
         <translation>参考网格</translation>
     </message>
     <message>
+        <location filename="../qml/PreviewPanel.qml" line="36" />
+        <source>Always on top</source>
+        <translation>窗口始终置顶</translation>
+    </message>
+    <message>
         <location filename="../qml/PreviewPanel.qml" line="89" />
         <source>Device targets · not physical position feedback</source>
         <translation>设备目标 · 非实际位置反馈</translation>

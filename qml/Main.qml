@@ -21,6 +21,8 @@ ApplicationWindow {
     readonly property var pageTitles: [qsTr("Overview"),qsTr("Motion source"),qsTr("Axis tuning"),qsTr("Device connection"),qsTr("Settings")]
     WindowMaterial { id: windowMaterial; target: window; dark: palette.dark; material: companion.windowMaterial }
     WorkbenchTheme { id: palette; dark: companion.theme!=="light"; materialsActive: windowMaterial.active; solidPanels: companion.windowMaterial==="none"; material: companion.windowMaterial; transparencyAllowed: windowMaterial.transparencyAllowed; windowActive: window.active; acrylicSource: shellSurface }
+    TextMetrics { id: armEnableMetrics; font.pixelSize: 14; font.weight: Font.DemiBold; text: qsTr("Enable output") }
+    TextMetrics { id: armStopMetrics; font.pixelSize: 14; font.weight: Font.DemiBold; text: qsTr("Stop output") }
 
     function navigate(index) { workspace.forceActiveFocus(Qt.OtherFocusReason); currentPage=index }
     function fitToScreen() {
@@ -145,7 +147,18 @@ ApplicationWindow {
                             RowLayout {
                                 Layout.alignment: Qt.AlignRight; spacing: 8
                                 WorkbenchControls.ActionButton { objectName: "emergencyStopButton"; theme: palette; glyph: "reset"; text: qsTr("Center & disarm"); onClicked: companion.emergency_stop() }
-                                WorkbenchControls.ActionButton { objectName: "armOutputButton"; theme: palette; primary: !companion.armed&&!companion.outputConnecting; destructive: companion.armed||companion.outputConnecting; glyph: companion.armed||companion.outputConnecting?"stop":"play"; text: companion.armed||companion.outputConnecting?qsTr("Stop output"):qsTr("Enable output"); enabled: companion.outputMode!=="none"||companion.armed||companion.outputConnecting; onClicked: companion.set_armed(!(companion.armed||companion.outputConnecting)) }
+                                WorkbenchControls.ActionButton {
+                                    id: armOutputButton
+                                    objectName: "armOutputButton"; theme: palette
+                                    primary: !companion.armed&&!companion.outputConnecting
+                                    destructive: companion.armed||companion.outputConnecting
+                                    glyph: companion.armed||companion.outputConnecting?"stop":"play"
+                                    text: companion.armed||companion.outputConnecting?qsTr("Stop output"):qsTr("Enable output")
+                                    enabled: companion.outputMode!=="none"||companion.armed||companion.outputConnecting
+                                    Layout.preferredWidth: Math.ceil(Math.max(armEnableMetrics.advanceWidth, armStopMetrics.advanceWidth)) + glyphSize + iconSpacing + leftPadding + rightPadding + 2
+                                    Layout.minimumWidth: Layout.preferredWidth
+                                    onClicked: companion.set_armed(!(companion.armed||companion.outputConnecting))
+                                }
                             }
                         }
                         Item {

@@ -72,7 +72,7 @@ QtObject {
                     text: button.text; visible: button.text.length > 0
                     Layout.fillWidth: true
                     font.pixelSize: 14
-                    font.weight: button.primary || button.selected ? Font.DemiBold : Font.Normal
+                    font.weight: button.primary || button.selected || button.destructive ? Font.DemiBold : Font.Normal
                     color: parent.parent.ink
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
