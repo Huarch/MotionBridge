@@ -21,30 +21,30 @@ ScrollView {
     contentWidth: availableWidth; clip: true
     ScrollBar.vertical: AppScrollBar { id: pageScrollBar; darkTheme: root.theme.dark }
     ColumnLayout {
-        width: root.availableWidth - (pageScrollBar.visible ? 10 : 0); spacing: 16
+        width: root.availableWidth - (pageScrollBar.visible ? 10 : 0); spacing: 12
         WorkbenchControls.SettingRow {
-            theme: root.theme; Layout.fillWidth: true; glyph: "device"
+            theme: root.theme; Layout.fillWidth: true; glyph: "device"; padding: 14
             title: qsTr("Device output")
             description: root.controller.outputStatus
             WorkbenchControls.ActionButton { theme: root.theme; text: qsTr("Connection settings →"); onClicked: root.deviceRequested() }
         }
         GridLayout {
             Layout.fillWidth: true; columns: width < 620 ? 1 : 2
-            columnSpacing: 16; rowSpacing: 16; uniformCellWidths: true
+            columnSpacing: 12; rowSpacing: 12; uniformCellWidths: true
             Repeater {
                 model: 2
                 WorkbenchControls.Section {
                     id: group
                     required property int index
-                    theme: root.theme; padding: 20
+                    theme: root.theme; padding: 14
                     Layout.fillWidth: true; Layout.minimumWidth: 0
                     contentItem: ColumnLayout {
-                        spacing: 0
+                        spacing: 9
                         RowLayout {
-                            Layout.fillWidth: true; Layout.bottomMargin: 8
+                            Layout.fillWidth: true
                             WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: group.index===0?qsTr("Linear axes"):qsTr("Rotation axes") }
                             Item { Layout.fillWidth: true }
-                            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Motion signal") }
+                            WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Motion signal") + " / " + qsTr("Device target") }
                         }
                         Repeater {
                             model: 3
@@ -54,24 +54,19 @@ ScrollView {
                                 readonly property int axis: group.index*3+index
                                 readonly property real target: Number(root.controller.deviceAxes[axis]??.5)
                                 readonly property bool outputEnabled: (root.controller.axisOutputSettings[axis]||{}).axisEnabled!==false
-                                Layout.fillWidth: true; spacing: 8
+                                Layout.fillWidth: true; spacing: 5
                                 RowLayout {
-                                    Layout.fillWidth: true; Layout.topMargin: 12; spacing: 10
-                                    WorkbenchControls.TextLabel { theme: root.theme; text: root.names[row.axis]; font.weight: Font.DemiBold }
+                                    Layout.fillWidth: true; spacing: 8
+                                    WorkbenchControls.TextLabel { theme: root.theme; text: root.names[row.axis]; font.weight: Font.DemiBold; font.pixelSize: 13 }
                                     WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: row.outputEnabled?root.descriptions[row.axis]:qsTr("Output off"); Layout.fillWidth: true; elide: Text.ElideRight }
-                                    WorkbenchControls.TextLabel { objectName: "motionSignal"+row.axis; theme: root.theme; font.pixelSize: 22; font.weight: Font.DemiBold; text: root.controller.streamConnected?Number((root.controller.rawAxes[row.axis]??.5)*100).toFixed(1)+"%":"—" }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 3; radius: 1.5; color: root.theme.border
-                                    Rectangle { width: parent.width*Math.max(0,Math.min(1,row.target)); height: parent.height; radius: 1.5; color: row.outputEnabled?root.theme.accent:root.theme.muted; opacity: root.controller.streamConnected?.95:.28 }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true; Layout.bottomMargin: 12
-                                    WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: qsTr("Device target") }
-                                    Item { Layout.fillWidth: true }
+                                    WorkbenchControls.TextLabel { objectName: "motionSignal"+row.axis; theme: root.theme; font.pixelSize: 14; font.weight: Font.DemiBold; text: root.controller.streamConnected?Number((root.controller.rawAxes[row.axis]??.5)*100).toFixed(1)+"%":"—" }
+                                    WorkbenchControls.TextLabel { theme: root.theme; kind: "caption"; text: "→" }
                                     WorkbenchControls.TextLabel { objectName: "deviceTarget"+row.axis; theme: root.theme; kind: "caption"; text: (row.target*100).toFixed(1)+"%" }
                                 }
-                                WorkbenchControls.Divider { visible: row.index<2; theme: root.theme; Layout.fillWidth: true; opacity: .45 }
+                                Rectangle {
+                                    Layout.fillWidth: true; Layout.preferredHeight: 4; radius: 2; color: root.theme.border
+                                    Rectangle { width: parent.width*Math.max(0,Math.min(1,row.target)); height: parent.height; radius: 2; color: row.outputEnabled?root.theme.accent:root.theme.muted; opacity: root.controller.streamConnected?.95:.3 }
+                                }
                             }
                         }
                     }
@@ -80,7 +75,7 @@ ScrollView {
         }
         WorkbenchControls.Section {
             id: quickTuning
-            theme: root.theme; Layout.fillWidth: true; padding: 20
+            theme: root.theme; Layout.fillWidth: true; padding: 14
             readonly property real l0Offset: Number((root.controller.axisOutputSettings[0] || {}).offset ?? 0)
             readonly property real smoothing: Number(root.controller.outputSmoothing ?? 0)
             readonly property string activePreset: {
@@ -94,7 +89,7 @@ ScrollView {
                 return ""
             }
             contentItem: ColumnLayout {
-                spacing: 14
+                spacing: 10
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
                     WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("Quick tuning") }
@@ -219,9 +214,9 @@ ScrollView {
             }
         }
         WorkbenchControls.Section {
-            theme: root.theme; Layout.fillWidth: true; padding: 20
+            theme: root.theme; Layout.fillWidth: true; padding: 14
             contentItem: ColumnLayout {
-                spacing: 16
+                spacing: 10
                 RowLayout {
                     Layout.fillWidth: true
                     WorkbenchControls.TextLabel { theme: root.theme; kind: "heading"; text: qsTr("Current route") }
@@ -258,7 +253,7 @@ ScrollView {
         }
         WorkbenchControls.Section {
             theme: root.theme; Layout.fillWidth: true; Layout.minimumWidth: 0
-            padding: 20; topPadding: 12; bottomPadding: monitor.expanded ? 20 : 12
+            padding: 14; topPadding: 10; bottomPadding: monitor.expanded ? 14 : 10
             contentItem: ColumnLayout {
                 spacing: 12
                 WorkbenchControls.ExpanderButton {
