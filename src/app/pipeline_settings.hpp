@@ -59,6 +59,7 @@ inline OutputSignalConfig read_output(const QSettings& settings, OutputSignalCon
     output_config.soft_start_enabled = settings.value("output/softStartEnabled", true).toBool();
     output_config.soft_start_for = std::chrono::milliseconds{
         std::clamp(settings.value("output/softStartDurationMs", 600).toInt(), 0, 3000)};
+    output_config.smoothing = std::clamp(settings.value("output/smoothing", 0.0).toDouble(), 0.0, 0.85);
     const auto legacy_speed_enabled = settings.value("output/speedLimitEnabled", false).toBool();
     for (int index = 0; index < 6; ++index) {
         const auto axis_name = QString::fromLatin1(kAxisNames[static_cast<std::size_t>(index)]);
@@ -168,6 +169,7 @@ inline void apply_engine(const QSettings& settings, MotionEngine& engine, const 
         auto& item = tuning[static_cast<std::size_t>(index)]; const auto axis_name = QString::fromLatin1(kAxisNames[static_cast<std::size_t>(index)]);
         item.gain = settings.value(QString("motion/%1/gain").arg(axis_name), 1.0).toDouble();
         item.center = settings.value(QString("motion/%1/center").arg(axis_name), item.center).toDouble();
+        item.offset = std::clamp(settings.value(QString("motion/%1/offset").arg(axis_name), item.offset).toDouble(), -0.30, 0.30);
         item.dead_zone = settings.value(QString("motion/%1/deadZone").arg(axis_name), item.dead_zone).toDouble();
         item.output_min = settings.value(QString("motion/%1/min").arg(axis_name), item.output_min).toDouble();
         item.output_max = settings.value(QString("motion/%1/max").arg(axis_name), item.output_max).toDouble();

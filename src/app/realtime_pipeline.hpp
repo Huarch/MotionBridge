@@ -35,6 +35,7 @@ public slots:
     void set_intiface_target_time_automatic(bool automatic);
     void set_intiface_target_time_ms(int duration_ms);
     void set_axis_gain(int axis, double value);
+    void set_axis_offset(int axis, double offset);
     void set_axis_inverted(int axis, bool inverted);
     void set_axis_range(int axis, double minimum, double maximum);
     void set_axis_preferred_travel_enabled(int axis, bool enabled);
@@ -52,6 +53,8 @@ public slots:
     void set_output_rate_hz(int value);
     void set_soft_start_enabled(bool enabled);
     void set_soft_start_duration_ms(int value);
+    void set_output_smoothing(double smoothing);
+    void apply_feel_preset(const QString& preset);
     void set_axis_output_enabled(int axis, bool enabled);
     void set_axis_return_position(int axis, double value);
     void set_axis_speed_limit_enabled(int axis, bool enabled);
@@ -87,6 +90,7 @@ signals:
                                             bool intiface_target_time_automatic,
                                             int intiface_target_time_ms,
                                             bool soft_start_enabled, int soft_start_duration_ms,
+                                            double output_smoothing,
                                             const QVariantList& axis_output_settings);
     void theme_changed(const QString& theme);
     void reference_participants_changed(const QVariantList& references);

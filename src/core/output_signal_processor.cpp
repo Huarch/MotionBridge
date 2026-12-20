@@ -198,6 +198,16 @@ Axes OutputSignalProcessor::process(
         }
     }
 
+    const double smooth = std::clamp(config_.smoothing, 0.0, 0.85);
+    if (smooth > 1e-4 && speed_dt > 0.0) {
+        const double tau = smooth * 0.14;
+        const double alpha = 1.0 - std::exp(-speed_dt / tau);
+        for (std::size_t index = 0; index < candidate.values.size(); ++index) {
+            if (!config_.axis_output_enabled[index]) continue;
+            candidate[index] = current_[index] + (candidate[index] - current_[index]) * alpha;
+        }
+    }
+
     for (std::size_t index = 0; index < candidate.values.size(); ++index) {
         if (config_.speed_limit_enabled[index]) {
             const auto maximum_delta = config_.max_speed_per_second[index] * elapsed;

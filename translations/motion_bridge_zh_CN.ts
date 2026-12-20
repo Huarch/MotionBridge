@@ -1371,6 +1371,14 @@
         <translation>物理映射跨度（cm）</translation>
     </message>
     <message>
+        <source>Center offset (%)</source>
+        <translation>中心偏移（%）</translation>
+    </message>
+    <message>
+        <source>Output smoothing (%)</source>
+        <translation>输出平滑度（%）</translation>
+    </message>
+    <message>
         <location filename="../qml/AxisEditor.qml" line="158" />
         <source>Maximum travel per second</source>
         <translation>每秒最大行程</translation>
@@ -1653,6 +1661,62 @@
         <location filename="../qml/RuntimePage.qml" line="126"/>
         <source>Signal monitor</source>
         <translation>实时信号</translation>
+    </message>
+    <message>
+        <source>L0 stroke</source>
+        <translation>L0 行程调节</translation>
+    </message>
+    <message>
+        <source>Quick tuning</source>
+        <translation>快捷手感</translation>
+    </message>
+    <message>
+        <source>Gentle</source>
+        <translation>柔和</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <source>Responsive</source>
+        <translation>高灵敏</translation>
+    </message>
+    <message>
+        <source>Smoothing</source>
+        <translation>平滑度</translation>
+    </message>
+    <message>
+        <source>L0 center offset</source>
+        <translation>L0 中心偏移</translation>
+    </message>
+    <message>
+        <source>Custom physical span</source>
+        <translation>自定义物理映射跨度</translation>
+    </message>
+    <message>
+        <source>Physical span (cm)</source>
+        <translation>物理映射跨度（cm）</translation>
+    </message>
+    <message>
+        <source>Center offset (%)</source>
+        <translation>中心偏移（%）</translation>
+    </message>
+    <message>
+        <source>Output smoothing (%)</source>
+        <translation>输出平滑度（%）</translation>
+    </message>
+    <message>
+        <source>Motion gain</source>
+        <translation>动作增益</translation>
+    </message>
+    <message>
+        <source>Minimum position (%)</source>
+        <translation>最小位置（%）</translation>
+    </message>
+    <message>
+        <source>Maximum position (%)</source>
+        <translation>最大位置（%）</translation>
     </message>
 </context>
 <context>

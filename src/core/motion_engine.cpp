@@ -331,7 +331,8 @@ enum class ContactModel { Generic, Entrance, Hand, Foot, Breast };
     // Gain changes the device's excursion around its selected center.  Apply
     // it after dead-zone and curve shaping so it controls travel, not input
     // sensitivity or the shape of the response curve.
-    auto output = center_output + (unscaled_output - center_output) * gain;
+    auto output = center_output + (unscaled_output - center_output) * gain
+        + std::clamp(tuning.offset, -0.30, 0.30);
     output = std::clamp(output, lower, upper);
     if (tuning.inverted) output = lower + upper - output;
     return tuning.enabled ? clamp01(output) : 0.5;

@@ -170,6 +170,91 @@ void RealtimePipeline::set_axis_gain(const int axis, const double value) {
     publish_axis_gains();
 }
 
+void RealtimePipeline::set_axis_offset(const int axis, const double offset) {
+    if (axis < 0 || axis >= 6) return;
+    auto tuning = engine_.axis_tuning();
+    auto& item = tuning[static_cast<std::size_t>(axis)];
+    const auto next = std::clamp(offset, -0.30, 0.30);
+    if (std::abs(item.offset - next) < 0.0001) return;
+    item.offset = next;
+    engine_.set_axis_tuning(tuning);
+    const auto axis_name = QString::fromLatin1(kAxisNames[static_cast<std::size_t>(axis)]);
+    auto settings = motion_bridge_settings();
+    settings.setValue(QString("motion/%1/offset").arg(axis_name), item.offset);
+    publish_output_processing_settings();
+}
+
+void RealtimePipeline::set_output_smoothing(const double smoothing) {
+    auto config = output_processor_.config();
+    const auto next = std::clamp(smoothing, 0.0, 0.85);
+    if (std::abs(config.smoothing - next) < 0.0001) return;
+    config.smoothing = next;
+    output_processor_.set_config(config);
+    auto settings = motion_bridge_settings();
+    settings.setValue("output/smoothing", next);
+    publish_output_processing_settings();
+}
+
+void RealtimePipeline::apply_feel_preset(const QString& preset) {
+    const auto key = preset.trimmed().toLower();
+    if (key != "gentle" && key != "balanced" && key != "responsive") return;
+
+    auto tuning = engine_.axis_tuning();
+    auto output = output_processor_.config();
+    auto contact = engine_.contact_config();
+    auto settings = motion_bridge_settings();
+
+    if (key == "gentle") {
+        output.smoothing = 0.55;
+        contact.axial_span_override_enabled = true;
+        contact.axial_span_override_meters = 0.22;
+        for (std::size_t i = 0; i < 6; ++i) {
+            tuning[i].gain = i < 3 ? 0.85 : 0.80;
+            output.speed_limit_enabled[i] = true;
+            output.max_speed_per_second[i] = 2.5;
+        }
+    } else if (key == "balanced") {
+        output.smoothing = 0.20;
+        contact.axial_span_override_enabled = false;
+        contact.axial_span_override_meters = 0.18;
+        for (std::size_t i = 0; i < 6; ++i) {
+            tuning[i].gain = 1.0;
+            output.speed_limit_enabled[i] = false;
+            output.max_speed_per_second[i] = 4.0;
+        }
+    } else {
+        output.smoothing = 0.0;
+        contact.axial_span_override_enabled = true;
+        contact.axial_span_override_meters = 0.14;
+        tuning[0].gain = 1.35;
+        tuning[1].gain = 1.20;
+        tuning[2].gain = 1.20;
+        for (std::size_t i = 3; i < 6; ++i) tuning[i].gain = 1.25;
+        for (std::size_t i = 0; i < 6; ++i) {
+            output.speed_limit_enabled[i] = false;
+            output.max_speed_per_second[i] = 4.0;
+        }
+    }
+
+    engine_.set_axis_tuning(tuning);
+    engine_.set_contact_config(contact);
+    output_processor_.set_config(output);
+
+    settings.setValue("output/smoothing", output.smoothing);
+    settings.setValue("contact/axialSpanOverrideEnabled", contact.axial_span_override_enabled);
+    settings.setValue("contact/axialSpanOverrideCm", contact.axial_span_override_meters * 100.0);
+    for (std::size_t i = 0; i < 6; ++i) {
+        const auto axis_name = QString::fromLatin1(kAxisNames[i]);
+        settings.setValue(QString("motion/%1/gain").arg(axis_name), tuning[i].gain);
+        settings.setValue(QString("output/%1/speedLimitEnabled").arg(axis_name), output.speed_limit_enabled[i]);
+        settings.setValue(QString("output/%1/maxSpeed").arg(axis_name), output.max_speed_per_second[i]);
+    }
+    last_ui_snapshot_.reset();
+    publish_axis_gains();
+    publish_contact_settings();
+    publish_output_processing_settings();
+}
+
 void RealtimePipeline::set_axis_inverted(const int axis, const bool inverted) {
     if (axis < 0 || axis >= 6) return;
     auto tuning = engine_.axis_tuning();
@@ -915,6 +1000,7 @@ void RealtimePipeline::publish_output_processing_settings() {
             {"speedEnabled", config.speed_limit_enabled[index]},
             {"maxSpeed", config.max_speed_per_second[index]},
             {"inverted", tuning[index].inverted},
+            {"offset", tuning[index].offset},
             {"smartLimitEnabled", smart_limit.enabled},
             {"smartLimitInputAxis", static_cast<int>(smart_limit.input_axis)},
             {"smartLimitMode", smart_limit.mode == SmartLimitMode::Speed ? "speed" : "value"},
@@ -931,6 +1017,7 @@ void RealtimePipeline::publish_output_processing_settings() {
         intiface_target_time_ms_,
         config.soft_start_enabled,
         static_cast<int>(config.soft_start_for.count()),
+        config.smoothing,
         axis_settings);
 }
 

@@ -88,13 +88,14 @@ MotionBridgeController::MotionBridgeController(QObject* parent) : QObject(parent
     connect(pipeline_, &RealtimePipeline::output_processing_settings_changed, this,
         [this](const int rate_hz, const bool intiface_target_time_automatic,
                const int intiface_target_time_ms, const bool soft_start_enabled,
-               const int soft_start_duration_ms,
+               const int soft_start_duration_ms, const double output_smoothing,
                const QVariantList& axis_output_settings) {
             output_rate_hz_ = rate_hz;
             intiface_target_time_automatic_ = intiface_target_time_automatic;
             intiface_target_time_ms_ = intiface_target_time_ms;
             soft_start_enabled_ = soft_start_enabled;
             soft_start_duration_ms_ = soft_start_duration_ms;
+            output_smoothing_ = output_smoothing;
             axis_output_settings_ = axis_output_settings;
             emit settingsChanged();
         });
@@ -211,6 +212,7 @@ void MotionBridgeController::set_auto_reconnect(const bool enabled) { QMetaObjec
 void MotionBridgeController::set_intiface_target_time_automatic(const bool automatic) { QMetaObject::invokeMethod(pipeline_, "set_intiface_target_time_automatic", Qt::QueuedConnection, Q_ARG(bool, automatic)); }
 void MotionBridgeController::set_intiface_target_time_ms(const int duration_ms) { QMetaObject::invokeMethod(pipeline_, "set_intiface_target_time_ms", Qt::QueuedConnection, Q_ARG(int, duration_ms)); }
 void MotionBridgeController::set_axis_gain(const int axis, const double value) { QMetaObject::invokeMethod(pipeline_, "set_axis_gain", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(double, value)); }
+void MotionBridgeController::set_axis_offset(const int axis, const double offset) { QMetaObject::invokeMethod(pipeline_, "set_axis_offset", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(double, offset)); }
 void MotionBridgeController::set_axis_inverted(const int axis, const bool inverted) { QMetaObject::invokeMethod(pipeline_, "set_axis_inverted", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(bool, inverted)); }
 void MotionBridgeController::set_axis_range(const int axis, const double minimum, const double maximum) { QMetaObject::invokeMethod(pipeline_, "set_axis_range", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(double, minimum), Q_ARG(double, maximum)); }
 void MotionBridgeController::set_axis_preferred_travel_enabled(const int axis, const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_axis_preferred_travel_enabled", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(bool, enabled)); }
@@ -227,6 +229,8 @@ void MotionBridgeController::set_axial_span_override_cm(const double centimeters
 void MotionBridgeController::set_output_rate_hz(const int value) { QMetaObject::invokeMethod(pipeline_, "set_output_rate_hz", Qt::QueuedConnection, Q_ARG(int, value)); }
 void MotionBridgeController::set_soft_start_enabled(const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_soft_start_enabled", Qt::QueuedConnection, Q_ARG(bool, enabled)); }
 void MotionBridgeController::set_soft_start_duration_ms(const int value) { QMetaObject::invokeMethod(pipeline_, "set_soft_start_duration_ms", Qt::QueuedConnection, Q_ARG(int, value)); }
+void MotionBridgeController::set_output_smoothing(const double smoothing) { QMetaObject::invokeMethod(pipeline_, "set_output_smoothing", Qt::QueuedConnection, Q_ARG(double, smoothing)); }
+void MotionBridgeController::apply_feel_preset(const QString& preset) { QMetaObject::invokeMethod(pipeline_, "apply_feel_preset", Qt::QueuedConnection, Q_ARG(QString, preset)); }
 void MotionBridgeController::set_axis_output_enabled(const int axis, const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_axis_output_enabled", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(bool, enabled)); }
 void MotionBridgeController::set_axis_return_position(const int axis, const double value) { QMetaObject::invokeMethod(pipeline_, "set_axis_return_position", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(double, value)); }
 void MotionBridgeController::set_axis_speed_limit_enabled(const int axis, const bool enabled) { QMetaObject::invokeMethod(pipeline_, "set_axis_speed_limit_enabled", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(bool, enabled)); }

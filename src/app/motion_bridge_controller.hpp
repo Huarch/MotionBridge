@@ -46,6 +46,7 @@ class MotionBridgeController final : public QObject {
     Q_PROPERTY(int intifaceTargetTimeMs READ intiface_target_time_ms NOTIFY settingsChanged)
     Q_PROPERTY(bool softStartEnabled READ soft_start_enabled NOTIFY settingsChanged)
     Q_PROPERTY(int softStartDurationMs READ soft_start_duration_ms NOTIFY settingsChanged)
+    Q_PROPERTY(double outputSmoothing READ output_smoothing NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList axisOutputSettings READ axis_output_settings NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList referenceParticipants READ reference_participants NOTIFY participantChoicesChanged)
     Q_PROPERTY(QString referenceParticipant READ reference_participant NOTIFY settingsChanged)
@@ -101,6 +102,7 @@ public:
     [[nodiscard]] int intiface_target_time_ms() const;
     [[nodiscard]] bool soft_start_enabled() const;
     [[nodiscard]] int soft_start_duration_ms() const;
+    [[nodiscard]] double output_smoothing() const { return output_smoothing_; }
     [[nodiscard]] QVariantList axis_output_settings() const;
     [[nodiscard]] QVariantList reference_participants() const;
     [[nodiscard]] QString reference_participant() const;
@@ -128,6 +130,7 @@ public:
     Q_INVOKABLE void set_intiface_target_time_automatic(bool automatic);
     Q_INVOKABLE void set_intiface_target_time_ms(int duration_ms);
     Q_INVOKABLE void set_axis_gain(int axis, double value);
+    Q_INVOKABLE void set_axis_offset(int axis, double offset);
     Q_INVOKABLE void set_axis_inverted(int axis, bool inverted);
     Q_INVOKABLE void set_axis_range(int axis, double minimum, double maximum);
     Q_INVOKABLE void set_axis_preferred_travel_enabled(int axis, bool enabled);
@@ -144,6 +147,8 @@ public:
     Q_INVOKABLE void set_output_rate_hz(int value);
     Q_INVOKABLE void set_soft_start_enabled(bool enabled);
     Q_INVOKABLE void set_soft_start_duration_ms(int value);
+    Q_INVOKABLE void set_output_smoothing(double smoothing);
+    Q_INVOKABLE void apply_feel_preset(const QString& preset);
     Q_INVOKABLE void set_axis_output_enabled(int axis, bool enabled);
     Q_INVOKABLE void set_axis_return_position(int axis, double value);
     Q_INVOKABLE void set_axis_speed_limit_enabled(int axis, bool enabled);
@@ -210,6 +215,7 @@ private:
     int intiface_target_time_ms_{50};
     bool soft_start_enabled_{true};
     int soft_start_duration_ms_{600};
+    double output_smoothing_{};
     QVariantList axis_output_settings_;
     QVariantList reference_participants_;
     QString reference_participant_;

@@ -53,6 +53,7 @@ Pane {
         property int outputRateHz: 50
         property bool softStartEnabled: true
         property int softStartDurationMs: 800
+        property real outputSmoothing: 0
         property bool intifaceTargetTimeAutomatic: true
         property int intifaceTargetTimeMs: 50
         property var calls: []
@@ -60,6 +61,7 @@ Pane {
         function settings(axis,key,value) { let next=axisOutputSettings.slice();next[axis]=Object.assign({},next[axis]);next[axis][key]=value;axisOutputSettings=next;record(key,axis,value) }
         function preference(axis,key,value) { let next=axisTravelPreferences.slice();next[axis]=Object.assign({},next[axis]);next[axis][key]=value;axisTravelPreferences=next;record(key,axis,value) }
         function set_axis_gain(axis,value) { let next=axisGains.slice();next[axis]=value;axisGains=next;record("gain",axis,value) }
+        function set_axis_offset(axis,value) { settings(axis,"offset",value) }
         function set_axis_range(axis,minimum,maximum) { let low=axisMinimums.slice(),high=axisMaximums.slice();low[axis]=minimum;high[axis]=maximum;axisMinimums=low;axisMaximums=high;record("range",axis,[minimum,maximum]) }
         function set_axis_output_enabled(axis,value) { settings(axis,"axisEnabled",value) }
         function set_axis_inverted(axis,value) { settings(axis,"inverted",value) }
@@ -93,6 +95,8 @@ Pane {
         function set_output_rate_hz(value) { outputRateHz=value }
         function set_soft_start_enabled(value) { softStartEnabled=value }
         function set_soft_start_duration_ms(value) { softStartDurationMs=value }
+        function set_output_smoothing(value) { outputSmoothing=value;record("smoothing",-1,value) }
+        function apply_feel_preset(preset) { record("preset",-1,preset) }
         function set_intiface_target_time_automatic(value) { intifaceTargetTimeAutomatic=value }
         function set_intiface_target_time_ms(value) { intifaceTargetTimeMs=value }
     }

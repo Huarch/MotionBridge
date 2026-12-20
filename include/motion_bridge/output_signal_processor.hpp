@@ -32,6 +32,7 @@ struct OutputSignalConfig {
     std::array<AxisSmartLimit, 6> smart_limit;
     std::array<bool, 6> speed_limit_enabled{};
     std::array<double, 6> max_speed_per_second{4.0, 4.0, 4.0, 4.0, 4.0, 4.0};
+    double smoothing{};
 };
 
 // Converts the tuned device target into the value that is actually sent.

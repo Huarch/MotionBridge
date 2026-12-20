@@ -64,6 +64,12 @@ WorkbenchControls.Section {
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true
+                title: qsTr("Center offset (%)")
+                WorkbenchControls.ValueSlider { objectName: "axisOffsetSlider"; theme: root.theme; Layout.preferredWidth: 180; Layout.fillWidth: true; Layout.minimumWidth: 60; from: -.30; to: .30; stepSize: .01; value: Number(root.settings.offset ?? 0); onMoved: root.controller.set_axis_offset(root.axisIndex, value) }
+                WorkbenchControls.NumberBox { objectName: "axisOffset"; theme: root.theme; Layout.preferredWidth: 112; value: Number(root.settings.offset ?? 0) * 100; from: -30; to: 30; stepSize: 1; decimals: 0; onValueModified: nextValue => root.controller.set_axis_offset(root.axisIndex, nextValue / 100) }
+            }
+            WorkbenchControls.SettingRow {
+                theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Device output range")
                 ColumnLayout {
                     spacing: 5
@@ -140,6 +146,12 @@ WorkbenchControls.Section {
                 theme: root.theme; Layout.fillWidth: true
                 title: qsTr("Return position (%)")
                 WorkbenchControls.NumberBox { objectName: "axisReturnPosition"; theme: root.theme; value: (root.settings.returnPosition ?? .5)*100; stepSize: .5; decimals: 1; Layout.preferredWidth: 132; onValueModified: nextValue => root.controller.set_axis_return_position(root.axisIndex, nextValue/100) }
+            }
+            WorkbenchControls.SettingRow {
+                theme: root.theme; Layout.fillWidth: true
+                title: qsTr("Output smoothing (%)")
+                WorkbenchControls.ValueSlider { objectName: "outputSmoothingSlider"; theme: root.theme; Layout.preferredWidth: 160; Layout.fillWidth: true; Layout.minimumWidth: 60; from: 0; to: .85; stepSize: .05; value: Number(root.controller.outputSmoothing ?? 0); onMoved: root.controller.set_output_smoothing(value) }
+                WorkbenchControls.NumberBox { objectName: "outputSmoothing"; theme: root.theme; Layout.preferredWidth: 112; value: Number(root.controller.outputSmoothing ?? 0) * 100; from: 0; to: 85; stepSize: 5; decimals: 0; onValueModified: nextValue => root.controller.set_output_smoothing(nextValue / 100) }
             }
             WorkbenchControls.SettingRow {
                 theme: root.theme; Layout.fillWidth: true

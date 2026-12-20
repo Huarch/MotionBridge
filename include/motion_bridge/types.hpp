@@ -260,6 +260,7 @@ enum class MotionCurve { Linear, Smoothstep, Smootherstep };
 struct AxisTuning {
     double gain{1.0};
     double center{0.5};
+    double offset{};
     double dead_zone{};
     MotionCurve curve{MotionCurve::Linear};
     double output_min{};
