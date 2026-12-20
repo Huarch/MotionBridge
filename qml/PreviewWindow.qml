@@ -12,8 +12,8 @@ ApplicationWindow {
     objectName: "previewWindow"
     // A nested QML Window otherwise becomes owned by the main native window.
     transientParent: null
-    width: 720; height: 700
-    minimumWidth: 480; minimumHeight: 500
+    width: 440; height: 460
+    minimumWidth: 340; minimumHeight: 360
     visible: false; color: "transparent"
     title: qsTr("3D preview")
     property bool alwaysOnTop: false
@@ -28,8 +28,8 @@ ApplicationWindow {
     function keepOnScreen(center) {
         const area=availableArea(); if(!area)return
         const pad=16
-        minimumWidth=Math.min(480,Math.max(320,area.width-pad*2))
-        minimumHeight=Math.min(500,Math.max(320,area.height-pad*2))
+        minimumWidth=Math.min(340,Math.max(300,area.width-pad*2))
+        minimumHeight=Math.min(360,Math.max(300,area.height-pad*2))
         width=Math.min(width,Math.max(minimumWidth,area.width-pad*2))
         height=Math.min(height,Math.max(minimumHeight,area.height-pad*2))
         if(center) { x=area.x+Math.round((area.width-width)/2); y=area.y+Math.round((area.height-height)/2) }
@@ -49,24 +49,12 @@ ApplicationWindow {
     Rectangle {
         id: frame
         anchors.fill: parent; color: previewTheme.windowSurface; clip: true
-        ColumnLayout {
-            anchors.fill: parent; anchors.margins: 16; spacing: 10
-            RowLayout {
-                Layout.fillWidth: true; spacing: 8
-                Item { Layout.fillWidth: true }
-                WorkbenchControls.ActionButton {
-                    id: pinButton
-                    objectName: "previewPin"; theme: previewTheme; glyph: "pin"; selected: root.alwaysOnTop; quiet: !selected
-                    text: qsTr("Always on top")
-                    Accessible.name: qsTr("Always on top")
-                    onClicked: root.alwaysOnTop = !root.alwaysOnTop
-                }
-            }
-            PreviewPanel {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                theme: previewTheme; axes: root.controller.deviceAxes
-                streamConnected: root.controller.streamConnected; outputEnabled: root.controller.armed
-            }
+        PreviewPanel {
+            anchors.fill: parent; anchors.margins: 12
+            theme: previewTheme; axes: root.controller.deviceAxes
+            streamConnected: root.controller.streamConnected; outputEnabled: root.controller.armed
+            alwaysOnTop: root.alwaysOnTop
+            onToggleAlwaysOnTop: root.alwaysOnTop = !root.alwaysOnTop
         }
     }
 }
