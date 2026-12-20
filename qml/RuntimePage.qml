@@ -88,9 +88,9 @@ ScrollView {
                 const sp = root.controller.axialSpanOverrideEnabled === true
                 const cm = Number(root.controller.axialSpanOverrideCm ?? 18)
                 const s0 = (root.controller.axisOutputSettings[0] || {}).speedEnabled === true
-                if (Math.abs(smoothing - 0.55) < 0.02 && Math.abs(g0 - 0.85) < 0.02 && sp && Math.abs(cm - 22) < 0.2 && s0) return "gentle"
-                if (Math.abs(smoothing - 0.20) < 0.02 && Math.abs(g0 - 1.00) < 0.02 && !sp && !s0) return "balanced"
-                if (smoothing < 0.02 && Math.abs(g0 - 1.35) < 0.02 && sp && Math.abs(cm - 14) < 0.2 && !s0) return "responsive"
+                if (Math.abs(smoothing - 0.45) < 0.02 && Math.abs(g0 - 0.90) < 0.02 && sp && Math.abs(cm - 14) < 0.2 && s0) return "gentle"
+                if (Math.abs(smoothing - 0.15) < 0.02 && Math.abs(g0 - 1.05) < 0.02 && sp && Math.abs(cm - 10) < 0.2 && !s0) return "balanced"
+                if (smoothing < 0.02 && Math.abs(g0 - 1.30) < 0.02 && sp && Math.abs(cm - 8) < 0.2 && !s0) return "responsive"
                 return ""
             }
             contentItem: ColumnLayout {

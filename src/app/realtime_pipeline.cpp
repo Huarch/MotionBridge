@@ -205,28 +205,32 @@ void RealtimePipeline::apply_feel_preset(const QString& preset) {
     auto settings = motion_bridge_settings();
 
     if (key == "gentle") {
-        output.smoothing = 0.55;
+        output.smoothing = 0.45;
         contact.axial_span_override_enabled = true;
-        contact.axial_span_override_meters = 0.22;
+        contact.axial_span_override_meters = 0.14;
+        tuning[0].gain = 0.90;
+        tuning[1].gain = 0.85;
+        tuning[2].gain = 0.85;
+        for (std::size_t i = 3; i < 6; ++i) tuning[i].gain = 0.80;
         for (std::size_t i = 0; i < 6; ++i) {
-            tuning[i].gain = i < 3 ? 0.85 : 0.80;
             output.speed_limit_enabled[i] = true;
             output.max_speed_per_second[i] = 2.5;
         }
     } else if (key == "balanced") {
-        output.smoothing = 0.20;
-        contact.axial_span_override_enabled = false;
-        contact.axial_span_override_meters = 0.18;
+        output.smoothing = 0.15;
+        contact.axial_span_override_enabled = true;
+        contact.axial_span_override_meters = 0.10;
+        tuning[0].gain = 1.05;
+        for (std::size_t i = 1; i < 6; ++i) tuning[i].gain = 1.0;
         for (std::size_t i = 0; i < 6; ++i) {
-            tuning[i].gain = 1.0;
             output.speed_limit_enabled[i] = false;
             output.max_speed_per_second[i] = 4.0;
         }
     } else {
         output.smoothing = 0.0;
         contact.axial_span_override_enabled = true;
-        contact.axial_span_override_meters = 0.14;
-        tuning[0].gain = 1.35;
+        contact.axial_span_override_meters = 0.08;
+        tuning[0].gain = 1.30;
         tuning[1].gain = 1.20;
         tuning[2].gain = 1.20;
         for (std::size_t i = 3; i < 6; ++i) tuning[i].gain = 1.25;
